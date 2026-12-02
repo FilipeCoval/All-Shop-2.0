@@ -48,6 +48,7 @@ export const cancelOrderItem = async (
             }
 
             const orderData = orderDoc.data() as Order;
+            if (orderData.afterSalesCount) throw new Error('Esta encomenda tem pós-venda registado. Use Devoluções e trocas na dashboard para preservar o stock e os custos.');
             const itemIndex = orderData.items.findIndex((item: any) => typeof item === 'object' && (item as OrderItem).productId === productId);
             
             if (itemIndex === -1) {

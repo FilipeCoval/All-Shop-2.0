@@ -27,6 +27,7 @@ export const forceStockDeduction = async (
         }
 
         const updatedUnits = [...(product.units || [])];
+        if ((updatedUnits[unitIndex] as any).afterSalesCaseId || (updatedUnits[unitIndex] as any).afterSalesReplacementFor) throw new Error('Este S/N tem pós-venda registado. Use Devoluções e trocas na dashboard.');
         updatedUnits[unitIndex] = {
             ...updatedUnits[unitIndex],
             status: 'SOLD'
@@ -50,6 +51,9 @@ export const manualFixStockStatus = async (
     serialNumber: string
 ): Promise<{ success: boolean, message: string }> => {
     try {
+        const orderRef = doc(modularDb, 'orders', orderId);
+        const orderSnap = await getDoc(orderRef);
+        if (orderSnap.data()?.afterSalesCount) throw new Error('Esta encomenda tem pós-venda registado. Use Devoluções e trocas na dashboard.');
         let productRef = doc(modularDb, 'products_inventory', productId);
         let productSnap = await getDoc(productRef);
         
@@ -69,6 +73,7 @@ export const manualFixStockStatus = async (
             console.error(`Serial not found. Target: "${targetSN}". Units in product: ${product.units?.map(u => u.id).join(', ')}`);
             throw new Error(`Serial ${targetSN} não encontrado neste produto.`);
         }
+        if ((product.units![unitIndex] as any).afterSalesCaseId || (product.units![unitIndex] as any).afterSalesReplacementFor) throw new Error('Este S/N tem pós-venda registado. Use Devoluções e trocas na dashboard.');
 
         const updatedUnits = [...(product.units || [])];
         updatedUnits[unitIndex] = {
@@ -84,7 +89,6 @@ export const manualFixStockStatus = async (
         });
         
         // Ensure order also has it
-        const orderRef = doc(modularDb, 'orders', orderId);
         await updateDoc(orderRef, {
             serialNumbersUsed: arrayUnion(serialNumber)
         });
@@ -104,6 +108,7 @@ export const backfillOrderSerials = async (orderId: string, inventorySnap?: any)
         if (!orderSnap.exists()) throw new Error("Encomenda não encontrada.");
         
         const order = orderSnap.data() as Order;
+        if (order.afterSalesCount) return { success: false, message: 'Encomenda com pós-venda: os S/N originais e de substituição são preservados separadamente.' };
         
         // Find units in inventory sold to this order
         const docs = inventorySnap ? inventorySnap.docs : (await getDocs(collection(modularDb, 'products_inventory'))).docs;

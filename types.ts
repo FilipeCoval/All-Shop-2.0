@@ -51,6 +51,8 @@ export interface OrderPackage {
 }
 
 export interface Order {
+  afterSalesCount?: number;
+  afterSalesUnits?: import('./src/domain/afterSales').AfterSalesPublicUnit[];
   id: string;
   date: string;
   total: number;
@@ -63,6 +65,8 @@ export interface Order {
   packages?: OrderPackage[]; // NOVO: Suporte para múltiplos volumes
   pointsAwarded?: boolean;
   stockDeducted?: boolean;
+  stockReservationMode?: 'QUANTITY';
+  stockReservationReleasedAt?: string;
   cancellationReason?: string;
   statusHistory?: StatusHistory[];
   cancellationRequest?: {

@@ -12,6 +12,7 @@ import { STORE_NAME, PUBLIC_URL, SHARE_URL } from '../constants';
 import { modularDb } from '../services/firebaseConfig';
 import { doc, updateDoc, increment, arrayUnion, collection, addDoc } from 'firebase/firestore';
 import { effectiveProductAvailability } from '../src/domain/productAvailability';
+import { effectiveProductPrice } from '../src/domain/productPricing';
 import { formatPreorderDate, getPreorderOffer, getPreorderRemainingForVariant } from '../src/domain/preorder';
 import PreorderModal from './PreorderModal';
 import FilamentRequestPanel from './FilamentRequestPanel';
@@ -694,7 +695,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                     <div className="p-4">
                       <p className="text-[10px] font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-400">{related.category}</p>
                       <h3 className="mt-1 line-clamp-2 min-h-10 text-sm font-bold leading-5 text-slate-900 transition-colors group-hover:text-orange-600 dark:text-white">{related.name}</h3>
-                      <p className="mt-3 text-lg font-black text-slate-950 dark:text-white">{related.variants?.length ? `Desde ${formatCurrency(Math.min(...related.variants.map((variant) => variant.price)))}` : formatCurrency(related.price)}</p>
+                      <p className="mt-3 text-lg font-black text-slate-950 dark:text-white">{related.variants?.length ? 'Desde ' : ''}{formatCurrency(effectiveProductPrice(related))}</p>
                     </div>
                   </a>
                 );

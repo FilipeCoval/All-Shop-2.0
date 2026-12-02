@@ -12,6 +12,10 @@ import { applyFulfillmentToPackages, FulfillmentError, fulfillmentItemsFromPacka
 import { cancelledOrderDeletionIssue } from '../cancelledOrderDeletion.js';
 import { adminAuditEntry, adminRequestId } from '../adminAudit.js';
 import { notifyTelegramOfFulfilledPreorder } from '../../../services/server/preorder-telegram.js';
+import { mutateAfterSales } from '../afterSales.js';
+import { applyQuantityRelease, orderQuantityHolds, ownsOrderHold, prepareQuantityRelease, QUANTITY_RESERVATION_MODE } from '../orderQuantityReservations.js';
+import { allocateReservationSummaries, syncInventoryReservedSummary, toReservationRecord } from '../../../services/server/stock-utils.js';
+import { releasePendingSerials } from '../releasePendingSerials.js';
 
 const STATUSES = new Set(['Pendente', 'Processamento', 'Pago', 'Enviado', 'Entregue', 'Cancelado', 'Reclamação', 'Devolvido', 'Levantamento em Loja']);
 const text = (value: unknown, max = 1200) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -206,8 +210,21 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const database = getAdminDb();
     const action = text(request.body?.action, 40);
     const requestId = adminRequestId(request.headers);
+    if (action === 'after_sales_list') {
+      const snapshot = await database.collection('order_after_sales').get();
+      response.setHeader('Cache-Control', 'no-store');
+      return response.status(200).json({ success: true, cases: snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id })) });
+    }
     const orderId = cleanOrderId(request.body?.orderId);
     if (!orderId) throw new ApiError(400, 'A encomenda não foi indicada.');
+    if (action === 'release_pending_serials') {
+      const result = await releasePendingSerials(database, await resolveExistingOrderRef(database, orderId), orderId, admin);
+      return response.status(200).json({ success: true, ...result });
+    }
+    if (action === 'after_sales') {
+      const result = await mutateAfterSales(await resolveExistingOrderRef(database, orderId), { ...request.body, orderId }, admin);
+      return response.status(200).json({ success: true, ...result });
+    }
     if (!['set_status', 'update_tracking', 'review_request', 'recover_telegram_order', 'create_manual_order', 'fulfill_order', 'correct_fulfillment_serials', 'link_customer_account', 'confirm_preorder_deposit', 'confirm_preorder_balance', 'cancel_preorder', 'delete_cancelled_order'].includes(action)) throw new ApiError(400, 'Ação de encomenda inválida.');
     const creatingOrder = action === 'recover_telegram_order' || action === 'create_manual_order';
 
@@ -351,7 +368,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
           return { productId, name: String(product.name ?? 'Produto'), quantity: item.quantity, price: Math.round(price * 100) / 100, selectedVariant: item.variantName, image: String(variant?.image ?? product.image ?? ''), unitIds: [], serialNumbers: [] };
         });
         const touchedProducts = new Set<number>();
-        let stockDeducted = true;
+        const stockDeducted = false;
+        let quantityReserved = true;
         let stockReconciliationRequired = false;
 
         // Trabalhamos numa cópia dos lotes. Assim, se qualquer artigo não tiver stock livre,
@@ -375,36 +393,19 @@ export default async function handler(request: VercelRequest, response: VercelRe
           const reserved = activeReservedQuantity(reservations, productId, item.variantName);
           try {
             const allocation = allocateSale(lots, productId, item.variantName, item.quantity, reserved);
-            const unitIds: string[] = [];
-            const serialNumbers: string[] = [];
             for (const { lot, sold } of allocation) {
               lot.quantitySold = Number(lot.quantitySold ?? 0) + sold;
-              if (lot.units?.length) {
-                let remaining = sold;
-                lot.units = lot.units.map((unit: DocumentData) => {
-                  if (remaining > 0 && unit?.status === 'AVAILABLE') {
-                    remaining -= 1;
-                    if (unit.id) unitIds.push(String(unit.id));
-                    const serialNumber = fulfillmentUnitSerial(unit);
-                    if (serialNumber) serialNumbers.push(serialNumber);
-                    return { ...unit, status: 'SOLD', soldAt: now, soldToOrder: orderId, soldToCustomerName: customerName, soldToCustomerEmail: email };
-                  }
-                  return unit;
-                });
-              }
             }
-            canonicalItems[index].unitIds = unitIds;
-            canonicalItems[index].serialNumbers = serialNumbers;
             touchedProducts.add(productId);
           } catch {
             if (!allowWithoutStock) throw new ApiError(409, `Não existe stock livre suficiente para “${String(product.name ?? 'produto')}”.`);
-            stockDeducted = false;
+            quantityReserved = false;
             stockReconciliationRequired = true;
             break;
           }
         }
 
-        if (!stockDeducted) {
+        if (!quantityReserved) {
           // Nunca fazemos abatimentos parciais numa recuperação histórica.
           // Se um artigo falhar, nenhum lote é alterado e a encomenda fica marcada para acerto de stock.
           touchedProducts.clear();
@@ -415,15 +416,14 @@ export default async function handler(request: VercelRequest, response: VercelRe
         } else {
           for (const productId of touchedProducts) {
             const context = productContexts.get(productId)!;
-            const lots = workingLots.get(productId) ?? context.lots;
-            for (const lot of lots) {
-              transaction.update(database.collection('products_inventory').doc(String(lot.id)), {
-                quantitySold: Number(lot.quantitySold ?? 0),
-                ...(lot.units ? { units: lot.units } : {}),
-              });
-            }
+            const holds = orderQuantityHolds(orderId, canonicalItems).filter(h => h.productId === productId);
+            for (const hold of holds) transaction.set(database.collection('stock_reservations').doc(hold.id), { ...hold, createdAt: FieldValue.serverTimestamp() });
+            const reservations = [...context.reservations, ...holds];
+            const snapshots = context.lots.map(lot => ({ id: lot.id, ref: database.collection('products_inventory').doc(String(lot.id)), data: () => lot }));
+            const records = reservations.map(r => toReservationRecord({ id: r.id, data: () => r } as any)).filter((r): r is NonNullable<typeof r> => !!r);
+            syncInventoryReservedSummary(transaction, snapshots as any, records);
             transaction.update(context.productRef, {
-              ...projectPublicStock(productId, context.product, lots, context.reservations),
+              ...projectPublicStock(productId, context.product, context.lots, reservations),
               stockUpdatedAt: FieldValue.serverTimestamp(),
             });
           }
@@ -452,9 +452,10 @@ export default async function handler(request: VercelRequest, response: VercelRe
         if (deliveryMethod === 'Shipping' && (!shippingAddress.street || !shippingAddress.zip || !shippingAddress.city)) throw new ApiError(400, 'Preencha a morada, código postal e localidade do envio.');
         const order: DocumentData = {
           date: now, status: initialStatus, total: Math.round(total * 100) / 100, subtotal: Math.round(itemSubtotal * 100) / 100, discountValue: Math.round(discountValue * 100) / 100, shippingCost: Math.round(customerShippingCost * 100) / 100, storeShippingCost: Math.round(storeShippingCost * 100) / 100, stockDeducted, stockReconciliationRequired,
+          ...(quantityReserved ? { stockReservationMode: QUANTITY_RESERVATION_MODE } : {}),
           ...(manualSource ? { createdManually: true, manualOrderCreatedAt: now, manualOrderCreatedBy: admin.uid } : { recoveredFromTelegram: true, recoveredAt: now, recoveredByUserId: admin.uid }),
           shippingInfo: { name: customerName, phone, email, paymentMethod: text(request.body?.paymentMethod, 60) || 'MB Way', deliveryMethod, ...shippingAddress },
-          items: canonicalItems, statusHistory: [{ status: initialStatus, date: now, notes: stockDeducted ? (manualSource ? 'Encomenda criada manualmente na administração com stock abatido' : 'Pedido recuperado manualmente a partir da mensagem do Telegram') : (manualSource ? 'Encomenda manual criada sem abatimento; inventário requer acerto manual' : 'Pedido recuperado do Telegram sem abatimento de stock; inventário requer acerto manual') }], createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+          items: canonicalItems, statusHistory: [{ status: initialStatus, date: now, notes: quantityReserved ? 'Quantidade reservada. S/N por escolher na preparação da encomenda.' : 'Encomenda criada sem reserva; inventário requer acerto manual.' }], createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         };
         transaction.set(orderRef, order);
         transaction.set(database.collection('admin_audit_log').doc(), adminAuditEntry({
@@ -472,6 +473,11 @@ export default async function handler(request: VercelRequest, response: VercelRe
 
       if (!orderSnapshot.exists) throw new ApiError(404, 'Encomenda não encontrada.');
       const order = orderSnapshot.data() ?? {};
+      if (Number(order.afterSalesCount ?? 0) > 0 && (
+        ['correct_fulfillment_serials', 'delete_cancelled_order', 'cancel_preorder'].includes(action)
+        || (action === 'set_status' && !['Enviado', 'Entregue'].includes(String(request.body?.status)))
+        || (action === 'review_request' && request.body?.requestKind === 'cancellation' && request.body?.decision === 'approve')
+      )) throw new ApiError(409, 'Esta encomenda tem pós-venda registado. Use Devoluções e trocas para preservar os S/N, o stock e os movimentos financeiros.');
 
       if (action === 'link_customer_account') {
         const account = accountToLink!;
@@ -531,6 +537,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
           status: order.status,
           stockDeducted: order.stockDeducted,
           stockRestoredAt: order.stockRestoredAt,
+          stockReservationMode: order.stockReservationMode,
+          stockReservationReleasedAt: order.stockReservationReleasedAt,
           hasInventoryItems: cleanItems(order).length > 0,
           preorder,
         });
@@ -678,6 +686,15 @@ export default async function handler(request: VercelRequest, response: VercelRe
         const preparedCorrection = correctingSerials
           ? prepareLotsForFulfillmentSerialCorrection(contexts.flatMap((context) => context.lots), serialNumbers)
           : { lots: contexts.flatMap((context) => context.lots), movedUnits: [] };
+        if (!correctingSerials && order.stockReservationMode === QUANTITY_RESERVATION_MODE) {
+          for (const context of contexts) {
+            const holds = context.reservations.filter(r => ownsOrderHold(r, orderId));
+            const expected = orderQuantityHolds(orderId, inventoryItems).filter(h => h.productId === context.productId);
+            if (expected.some(h => holds.filter(r => normalizeVariant(r.variantKey ?? r.variantName) === h.variantKey).reduce((sum, r) => sum + Number(r.quantity ?? 0), 0) !== h.quantity)) {
+              throw new ApiError(409, 'A quantidade reservada já não corresponde à encomenda. Atualize os dados.');
+            }
+          }
+        }
         let plan: { updatedLots: FulfillmentLot[]; itemUnitIds: string[][]; itemSerials: string[][]; serialNumbers: string[]; totalProductCost: number };
         if (!inventoryItems.length) {
           plan = { updatedLots: [], itemUnitIds: orderItems.map(() => []), itemSerials: orderItems.map(() => []), serialNumbers: [], totalProductCost: 0 };
@@ -691,6 +708,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
               ...(selections.length ? { serialItemIndexes: selections.map((selection) => selection.itemIndex) } : {}),
               ...(correctingSerials ? { stockDeducted: true } : typeof order.stockDeducted === 'boolean' ? { stockDeducted: order.stockDeducted } : {}),
               ...(!correctingSerials && order.stockReconciliationRequired === true ? { stockReconciliationRequired: true } : {}),
+              ...(!correctingSerials ? { stockReservationMode: order.stockReservationMode } : {}),
               customerName: text(order.shippingInfo?.name, 140),
               customerEmail: text(order.shippingInfo?.email, 180).toLowerCase(),
               fulfilledAt: now,
@@ -702,6 +720,14 @@ export default async function handler(request: VercelRequest, response: VercelRe
         }
 
         const updatedById = new Map<string, FulfillmentLot>(plan.updatedLots.map((lot: FulfillmentLot) => [lot.id, lot]));
+        if (!correctingSerials && order.stockReservationMode === QUANTITY_RESERVATION_MODE) {
+          for (const context of contexts) {
+            const lots = context.lots.map(lot => updatedById.get(lot.id) ?? lot);
+            const otherRecords = context.reservations.filter(r => !ownsOrderHold(r, orderId)).map(r => toReservationRecord({ id: r.id, data: () => r } as any)).filter((r): r is NonNullable<typeof r> => !!r);
+            const allocated = allocateReservationSummaries(lots.map(lot => ({ id: lot.id, data: () => lot })) as any, otherRecords);
+            if ([...allocated.values()].reduce((a,b) => a+b, 0) < otherRecords.reduce((n,r) => n+r.quantity, 0)) throw new ApiError(409, 'O stock restante não cobre as outras reservas. Verifique o inventário antes de expedir.');
+          }
+        }
         for (const context of contexts) {
           const projectedLots = context.lots.map((lot) => updatedById.get(lot.id) ?? lot);
           for (const lot of projectedLots) {
@@ -733,9 +759,10 @@ export default async function handler(request: VercelRequest, response: VercelRe
           }
           const preorderProductLines = preorder?.kind === 'PREORDER' ? preorderLines(preorder).filter((line) => line.productId === context.productId) : [];
           const releaseReservation = !correctingSerials && preorder?.kind === 'PREORDER' && preorder.capacityHeld === true && preorderProductLines.length > 0;
+          const releaseOrderHold = !correctingSerials && order.stockReservationMode === QUANTITY_RESERVATION_MODE;
           const reservationsForProjection = releaseReservation
             ? context.reservations.filter((reservation: any) => String(reservation.id ?? '') !== preorderReservationId(orderId) && reservation.orderId !== orderId && reservation.ownerKey !== `preorder:${orderId}`)
-            : context.reservations;
+            : releaseOrderHold ? context.reservations.filter(r => !ownsOrderHold(r, orderId)) : context.reservations;
           const productUpdate: DocumentData = { ...projectPublicStock(context.productId, context.product, projectedLots, reservationsForProjection), stockUpdatedAt: FieldValue.serverTimestamp() };
           if (releaseReservation) {
             let productPreorder = context.product.preorder && typeof context.product.preorder === 'object' ? context.product.preorder as DocumentData : {};
@@ -745,6 +772,12 @@ export default async function handler(request: VercelRequest, response: VercelRe
               if (reservation.id) transaction.delete(database.collection('stock_reservations').doc(String(reservation.id)));
             }
           }
+          if (releaseOrderHold) {
+            for (const hold of context.reservations.filter(r => ownsOrderHold(r, orderId))) transaction.delete(database.collection('stock_reservations').doc(String(hold.id)));
+          }
+          const projectedSnapshots = projectedLots.map(lot => ({ id: lot.id, ref: context.lotRefs.get(lot.id), data: () => lot }));
+          const activeRecords = reservationsForProjection.map(r => toReservationRecord({ id: r.id, data: () => r } as any)).filter((r): r is NonNullable<typeof r> => !!r);
+          syncInventoryReservedSummary(transaction, projectedSnapshots as any, activeRecords);
           transaction.update(context.productRef, productUpdate);
         }
 
@@ -778,6 +811,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
           totalProductCost: Math.round((plan.totalProductCost + customProductCost) * 100) / 100,
           trackingNumber: trackingNumber || null,
           stockDeducted: true,
+          ...(order.stockReservationMode === QUANTITY_RESERVATION_MODE ? { stockReservationReleasedAt: now } : {}),
           stockReconciliationRequired: false,
           updatedAt: FieldValue.serverTimestamp(),
           statusHistory: FieldValue.arrayUnion({ status: correctingSerials ? 'S/N corrigidos' : status, date: now, notes: correctingSerials ? 'Identificadores da expedição corrigidos sem alterar a quantidade total vendida.' : inventoryItems.length ? (isPickup ? 'Levantamento validado por S/N na All-Shop 3.0' : `Expedição validada por S/N na All-Shop 3.0${trackingNumber ? ` · Rastreio: ${trackingNumber}` : ''}`) : (isPickup ? 'Levantamento de artigo por pedido confirmado' : `Artigo por pedido expedido${trackingNumber ? ` · Rastreio: ${trackingNumber}` : ''}`) }),
@@ -807,6 +841,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
 
       let update: DocumentData = { updatedAt: FieldValue.serverTimestamp() };
       let restockContexts: RestockContext[] = [];
+      let quantityRelease: Awaited<ReturnType<typeof prepareQuantityRelease>> = [];
 
       if (action === 'update_tracking') {
         const requestedTrackingNumber = text(request.body?.trackingNumber, 150);
@@ -847,7 +882,10 @@ export default async function handler(request: VercelRequest, response: VercelRe
         if (order.status === 'Entregue' && status === 'Enviado') throw new ApiError(409, 'Uma encomenda entregue não pode voltar ao estado enviado.');
         if (status === 'Enviado' && !isOrderFulfillmentComplete(order)) throw new ApiError(409, 'Use “Preparar e expedir” para validar os S/N antes de marcar como enviado.');
         if (status === 'Entregue' && !isOrderFulfillmentComplete(order) && order.status !== 'Enviado') throw new ApiError(409, 'Valide primeiro a expedição e os S/N desta encomenda.');
-        if (status === 'Cancelado') restockContexts = await prepareRestock(transaction, orderId, order);
+        if (status === 'Cancelado') {
+          if (order.stockReservationMode === QUANTITY_RESERVATION_MODE && order.stockDeducted !== true) quantityRelease = await prepareQuantityRelease(transaction, database, orderId, cleanItems(order).map(i => ({ ...i, selectedVariant: i.variant })));
+          else restockContexts = await prepareRestock(transaction, orderId, order);
+        }
         const userRef = typeof order.userId === 'string' && order.userId ? database.collection('users').doc(order.userId) : null;
         const needsUser = Boolean(userRef && ((status === 'Entregue' && !order.pointsAwarded) || status === 'Cancelado'));
         const userSnapshot = needsUser && userRef ? await transaction.get(userRef) : null;
@@ -890,7 +928,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
           const requested = partial && Array.isArray(order[field]?.items) ? order[field].items.map((item: DocumentData) => ({ productId: Number(item.productId), quantity: Math.max(0, Number(item.quantity ?? 0)), variant: text(item.selectedVariant, 120) })).filter((item: { productId: number; quantity: number }) => Number.isInteger(item.productId) && item.productId > 0 && item.quantity > 0) : allItems;
           if (!requested.length) throw new ApiError(409, 'O pedido não contém artigos válidos para cancelar.');
           if (!validateCancellationItems(order, requested)) throw new ApiError(409, 'O pedido de cancelamento contém quantidades inválidas.');
-          restockContexts = await prepareRestock(transaction, orderId, order, requested);
+          if (order.stockReservationMode === QUANTITY_RESERVATION_MODE && order.stockDeducted !== true) quantityRelease = await prepareQuantityRelease(transaction, database, orderId, requested.map((i: {productId: number; quantity: number; variant: string}) => ({ ...i, selectedVariant: i.variant })));
+          else restockContexts = await prepareRestock(transaction, orderId, order, requested);
           const refund = calculateCancellationRefund(order, requested, partial);
           if (partial) {
             const remaining = applyPartialCancellation(order, requested);
@@ -914,6 +953,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
       }
 
       applyRestock(transaction, restockContexts);
+      applyQuantityRelease(transaction, database, quantityRelease);
+      if (quantityRelease.length && update.status === 'Cancelado') update.stockReservationReleasedAt = now;
       transaction.update(orderRef, update);
       transaction.set(database.collection('admin_audit_log').doc(), adminAuditEntry({
         action,

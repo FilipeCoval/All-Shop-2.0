@@ -2,6 +2,7 @@ export type ReportTimelineRow = {
   date: Date;
   revenue: number;
   profit: number;
+  orderCount?: number;
 };
 
 export type ReportTimelinePoint = {
@@ -15,7 +16,7 @@ export type ReportTimelinePoint = {
 const summarize = (rows: ReportTimelineRow[], label: string, axisLabel: string): ReportTimelinePoint => ({
   label,
   axisLabel,
-  orders: rows.length,
+  orders: rows.reduce((sum, row) => sum + (row.orderCount ?? 1), 0),
   revenue: rows.reduce((sum, row) => sum + row.revenue, 0),
   profit: rows.reduce((sum, row) => sum + row.profit, 0),
 });

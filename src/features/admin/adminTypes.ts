@@ -1,4 +1,5 @@
 import type { Product, ProductReview } from '../../types/domain';
+import type { AfterSalesCase, AfterSalesPublicUnit } from '../../domain/afterSales';
 
 export type OrderStatus =
   | 'A confirmar'
@@ -13,6 +14,8 @@ export type OrderStatus =
   | 'Levantamento em Loja';
 
 export interface InventoryUnit {
+  afterSalesState?: string;
+  afterSalesCaseId?: string;
   id?: string;
   serialNumber?: string;
   internalLabel?: string;
@@ -87,6 +90,8 @@ export interface AdminOrderPackage {
 }
 
 export interface AdminOrder {
+  afterSalesCount?: number;
+  afterSalesUnits?: AfterSalesPublicUnit[];
   id: string;
   userId?: string | null;
   guestToken?: string;
@@ -103,6 +108,8 @@ export interface AdminOrder {
   fulfilledBy?: string;
   status: OrderStatus;
   stockDeducted?: boolean;
+  stockReservationMode?: 'QUANTITY';
+  stockReservationReleasedAt?: string;
   awaitingCustomerConfirmation?: boolean;
   confirmationDeadlineAt?: string;
   preorder?: {
@@ -129,6 +136,7 @@ export interface AdminOrder {
 }
 
 export interface AdminSnapshot {
+  afterSales: AfterSalesCase[];
   products: Product[];
   reviews: ProductReview[];
   lots: InventoryLot[];

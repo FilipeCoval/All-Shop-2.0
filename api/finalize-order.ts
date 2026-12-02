@@ -18,6 +18,7 @@ import {
 import { normalizeProductAvailabilityMode } from '../src/domain/productAvailability.js';
 import { notifyAdminsOfNewOrder } from '../services/server/admin-push.js';
 import { adminAuditEntry } from '../src/server/adminAudit.js';
+import { orderQuantityHolds, QUANTITY_RESERVATION_MODE } from '../src/server/orderQuantityReservations.js';
 
 type RequestedItem = {
   productId: number;
@@ -89,16 +90,16 @@ const parseItems = (itemsInput: unknown): RequestedItem[] => {
   return [...grouped.values()];
 };
 
-export default async function handler(req: Request, res: Response) {
+export function createFinalizeOrderHandler(firestore = db, identify = getRequestIdentity, notify = notifyAdminsOfNewOrder) {
+return async function handler(req: Request, res: Response) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido.' });
-  const firestore = db;
   if (!firestore) return res.status(503).json({ error: 'O checkout está temporariamente indisponível. Tente novamente dentro de momentos.' });
 
   try {
     const orderId = validateOrderId(req.body?.idempotencyKey ?? req.body?.order?.id);
     if (!orderId) return res.status(400).json({ error: 'Número de encomenda inválido. Volte ao carrinho e tente novamente.' });
 
-    const identity = await getRequestIdentity(req, req.body?.guestToken);
+    const identity = await identify(req, req.body?.guestToken);
     const requestedItems = parseItems(req.body?.items);
     const shippingInfo = validateShippingInfo(req.body?.shippingInfo ?? req.body?.order?.shippingInfo);
 
@@ -149,7 +150,6 @@ export default async function handler(req: Request, res: Response) {
       }
 
       const now = Date.now();
-      const checkoutAt = new Date().toISOString();
       const canonicalItems: any[] = [];
       type SalePlan = { saleByBatch: Map<string, number>; remainingReservations: ReservationRecord[]; reservationIdsToDelete: string[] };
       const salePlans = new Map<number, SalePlan>();
@@ -235,6 +235,7 @@ export default async function handler(req: Request, res: Response) {
         salePlans.set(requested.productId, previousPlan);
       }
 
+      let freebieUpdate: { ref: any; quota: number } | undefined;
       if (requestedFreebies > 0) {
         if (!identity.userId) throw new Error('As ofertas estão disponíveis apenas para clientes com sessão iniciada.');
         const freebieUserRef = firestore.collection('users').doc(identity.userId);
@@ -242,7 +243,7 @@ export default async function handler(req: Request, res: Response) {
         if (!userSnapshot.exists || Number(userSnapshot.data()?.freebieQuota || 0) < requestedFreebies) {
           throw new Error('Não tem ofertas disponíveis para adicionar a esta encomenda.');
         }
-        transaction.update(freebieUserRef, { freebieQuota: Number(userSnapshot.data()?.freebieQuota || 0) - requestedFreebies });
+        freebieUpdate = { ref: freebieUserRef, quota: Number(userSnapshot.data()?.freebieQuota || 0) - requestedFreebies };
       }
 
       let discountValue = 0;
@@ -275,53 +276,22 @@ export default async function handler(req: Request, res: Response) {
 
       const shippingCost = calculateShipping(roundMoney(subtotal - discountValue), shippingInfo);
       const total = roundMoney(subtotal - discountValue + shippingCost);
+      if (freebieUpdate) transaction.update(freebieUpdate.ref, { freebieQuota: freebieUpdate.quota });
+      const orderHolds = orderQuantityHolds(orderId, canonicalItems);
 
       for (const [productId, plan] of salePlans.entries()) {
         const context = productContexts.get(productId);
-        for (const batch of context.inventorySnapshot.docs) {
-          const soldNow = plan.saleByBatch.get(batch.id) || 0;
-          if (soldNow > 0) {
-            const beforeLot = batch.data();
-            const quantitySold = getBatchPhysical(beforeLot).sold + soldNow;
-            // A venda fica ligada à unidade concreta logo no checkout. Assim o
-            // inventário mostra a encomenda que lhe deu baixa, em vez de deixar
-            // S/N aparentemente disponíveis apesar de o stock já ter sido vendido.
-            let remainingUnitsToAssign = soldNow;
-            const units = Array.isArray(beforeLot.units)
-              ? beforeLot.units.map((unit: any) => {
-                if (remainingUnitsToAssign > 0 && String(unit?.status ?? '').trim().toUpperCase() === 'AVAILABLE') {
-                  remainingUnitsToAssign -= 1;
-                  return {
-                    ...unit,
-                    status: 'SOLD',
-                    soldAt: checkoutAt,
-                    soldToOrder: orderId,
-                    soldToCustomerName: shippingInfo.name,
-                    soldToCustomerEmail: shippingInfo.email,
-                  };
-                }
-                return unit;
-              })
-              : undefined;
-            const lotUpdate = { quantitySold, ...(units ? { units } : {}) };
-            transaction.update(batch.ref, lotUpdate);
-            transaction.set(firestore.collection('admin_audit_log').doc(), adminAuditEntry({
-              action: 'checkout_stock_deducted',
-              actor: { uid: identity.userId, kind: 'CLIENT' },
-              target: { type: 'Lote', id: batch.id, label: String(beforeLot.name || `Lote ${batch.id}`) },
-              before: beforeLot,
-              after: { ...beforeLot, ...lotUpdate },
-              summary: `Stock abatido automaticamente pela encomenda #${orderId}.`,
-              details: { orderId, productId, quantity: soldNow },
-            }));
-          }
+        // The allocation above validates capacity only. No physical unit is picked here.
+        for (const hold of orderHolds.filter(h => h.productId === productId)) {
+          transaction.set(firestore.collection('stock_reservations').doc(hold.id), { ...hold, createdAt: FieldValue.serverTimestamp() });
+          plan.remainingReservations.push(toReservationRecord({ id: hold.id, data: () => hold } as any)!);
         }
         for (const reservationId of [...new Set(plan.reservationIdsToDelete)]) {
           const reservationRef = firestore.collection('stock_reservations').doc(reservationId);
           transaction.delete(reservationRef);
         }
         syncInventoryReservedSummary(transaction, context.inventorySnapshot.docs, plan.remainingReservations);
-        syncPublicProductStock(transaction, context.publicSnapshot, context.publicRef, context.inventorySnapshot.docs, plan.remainingReservations, plan.saleByBatch);
+        syncPublicProductStock(transaction, context.publicSnapshot, context.publicRef, context.inventorySnapshot.docs, plan.remainingReservations);
       }
 
       const responseOrder = {
@@ -336,7 +306,8 @@ export default async function handler(req: Request, res: Response) {
         items: canonicalItems,
         userId: identity.userId,
         shippingInfo,
-        stockDeducted: true,
+        stockDeducted: false,
+        stockReservationMode: QUANTITY_RESERVATION_MODE,
         storeShippingCost: 5.4,
         ...(discountValue > 0 ? { discountValue } : {}),
         ...(couponCode ? { couponCode } : {}),
@@ -353,14 +324,14 @@ export default async function handler(req: Request, res: Response) {
         target: { type: 'Encomenda', id: orderId, label: `#${orderId}` },
         before: existingDraft,
         after: responseOrder,
-        summary: 'Encomenda confirmada pelo cliente e stock reservado abatido.',
+        summary: 'Encomenda confirmada. Quantidade reservada; S/N por escolher na preparação.',
       }));
       return { order: responseOrder, alreadyFinalized: false };
     });
 
     if (!result.alreadyFinalized) {
       try {
-        await notifyAdminsOfNewOrder(firestore, result.order);
+        await notify(firestore, result.order);
       } catch (pushError) {
         console.warn('[new-order-push] A encomenda foi guardada, mas o aviso aos administradores falhou.', pushError instanceof Error ? pushError.message : pushError);
       }
@@ -374,3 +345,5 @@ export default async function handler(req: Request, res: Response) {
     return res.status(conflict ? 409 : 400).json({ error: message });
   }
 }
+}
+export default createFinalizeOrderHandler();

@@ -1000,6 +1000,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                                 </div>
                                 
                                 <div className="lg:col-span-2 space-y-6">
+                                    {!!order.afterSalesUnits?.length && <div className="p-4 rounded-xl border border-orange-200 dark:border-orange-900 bg-orange-50 dark:bg-slate-800"><h4 className="font-bold text-gray-900 dark:text-white mb-2">Devoluções e substituições</h4>{order.afterSalesUnits.map((unit) => <div key={unit.caseId} className="text-sm text-gray-700 dark:text-gray-200 py-2 break-all"><p>{unit.state}</p>{unit.originalSerial && <p>S/N original: {unit.originalSerial}</p>}{unit.currentSerial && <p>S/N atual: <strong>{unit.currentSerial}</strong></p>}</div>)}</div>}
                                     <div>
                                         <h4 className="font-bold text-gray-800 dark:text-white mb-2">Itens</h4>
                                         <div className="space-y-3">

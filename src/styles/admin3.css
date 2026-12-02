@@ -2684,6 +2684,46 @@ html.dark .audit-details { border-color: #33445b; background: #0b1627; color: #c
 }
 .preorder-list { display: grid; gap: 12px; padding: 20px; }
 .preorder-kpis { margin-bottom: 20px; }
+.after-sales-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 20px; min-width: 0; }
+.after-sales-panel header { display: flex; align-items: flex-start; gap: 16px; justify-content: space-between; }
+.after-sales-panel h3 { margin: 0 0 8px; }
+.after-sales-panel p { line-height: 1.5; margin: 10px 0; }
+.after-sales-panel label { display: grid; gap: 7px; font-size: 13px; font-weight: 650; min-width: 0; }
+.after-sales-panel input, .after-sales-panel select, .after-sales-panel textarea { width: 100%; min-width: 0; max-width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--surface); color: inherit; font: inherit; }
+.after-sales-panel textarea { min-height: 84px; resize: vertical; }
+.after-sales-panel input:focus, .after-sales-panel select:focus, .after-sales-panel textarea:focus { outline: 2px solid var(--orange); outline-offset: 2px; }
+.after-sales-panel fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 14px; }
+.after-sales-panel form { display: grid; gap: 14px; margin: 14px 0; }
+.after-sales-panel summary { cursor: pointer; padding: 12px 0; font-weight: 700; }
+.after-sales-panel summary small, .after-sales-history small { display: block; font-weight: 400; color: var(--muted); margin-top: 5px; }
+.after-sales-panel button { white-space: normal; }
+.after-sales-panel button:disabled { opacity: .5; cursor: wait; }
+.after-sales-case { margin-top: 16px; padding: 0 16px 16px; border: 1px solid var(--line); border-radius: 14px; overflow-wrap: anywhere; }
+.after-sales-form { border-top: 1px solid var(--line); }
+.after-sales-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.after-sales-summary { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin: 18px 0; }
+.after-sales-summary span { padding: 10px; border: 1px solid var(--line); border-radius: 12px; font-size: 12px; }
+.after-sales-summary strong { display: block; font-size: 19px; margin-top: 8px; }
+.after-sales-replacement { border-left: 3px solid #059669; padding: 12px; display: grid; gap: 6px; }
+.after-sales-ledger { display: grid; gap: 10px; }
+.after-sales-ledger article { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; border: 1px solid var(--line); padding: 12px; border-radius: 12px; }
+.after-sales-ledger article > div:first-child { display: grid; gap: 5px; overflow-wrap: anywhere; }
+.after-sales-ledger small { color: var(--muted); }
+.after-sales-ledger a { text-decoration: underline; }
+.after-sales-actions { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: 8px; }
+.after-sales-actions button { border: 1px solid var(--line); padding: 9px; background: var(--surface); color: inherit; border-radius: 9px; cursor: pointer; font-size: 12px; }
+.after-sales-history { padding-left: 20px; display: grid; gap: 12px; font-size: 12px; }
+.after-sales-report { padding: 20px; margin: 20px 0; }
+.after-sales-report header { padding: 0 0 16px; }
+.after-sales-report summary { padding: 16px 0; cursor: pointer; }
+@media (max-width: 650px) {
+  .after-sales-panel { padding: 14px; }
+  .after-sales-panel header { flex-direction: column; }
+  .after-sales-fields { grid-template-columns: minmax(0,1fr); }
+  .after-sales-summary { grid-template-columns: minmax(0,1fr); }
+  .after-sales-case { padding-inline: 10px; }
+  .after-sales-panel input, .after-sales-panel select, .after-sales-panel textarea { font-size: 16px; }
+}
 .preorder-list-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, .8fr) auto; gap: 16px; align-items: center; border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
 .preorder-list-card small { display: block; margin-top: 7px; overflow-wrap: anywhere; }
 .preorder-list-card p { margin-top: 8px; overflow-wrap: anywhere; }

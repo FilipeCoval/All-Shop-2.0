@@ -306,11 +306,11 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
         {data && tab === 'imports' && <ImportsSection shipments={data.imports} search={search} onCreate={() => { setEditingImport(null); setImportEditorOpen(true); }} onOpen={(shipment) => { setEditingImport(shipment); setImportEditorOpen(true); }} />}
         {data && tab === 'cashback' && <AdminCashbackSection lots={data.lots} onChanged={refresh} />}
         {data && tab === 'categories' && <CategoriesSection categories={data.categories} search={search} onCreate={() => setActionTarget({ kind: 'category', value: null })} onEdit={(category) => setActionTarget({ kind: 'category', value: category })} onChanged={refresh} />}
-        {data && tab === 'reports' && <ReportsSection orders={data.orders} groups={stockGroups} users={data.users} categories={data.categories} />}
+{data && tab === 'reports' && <ReportsSection afterSales={data.afterSales} orders={data.orders} groups={stockGroups} users={data.users} categories={data.categories} />}
         {data && tab === 'audit' && <AuditSection entries={data.audit} search={search} />}
         {data && tab === 'backups' && <BackupsSection data={data} />}
       </section>
-      <AdminDetails order={selectedOrder} stock={currentSelectedStock} lots={data?.lots ?? []} orders={data?.orders ?? []} products={data?.products ?? []} onClose={() => { setSelectedOrder(null); setSelectedStock(null); }} onChanged={refresh} onOpenOrder={(order) => { setSelectedOrder(order); setSelectedStock(null); }} onEditLot={(lot) => { setEditingLot(lot); setInitialLotProductId(lot.publicProductId); setLotEditorOpen(true); }} />
+<AdminDetails afterSales={data?.afterSales ?? []} order={selectedOrder} stock={currentSelectedStock} lots={data?.lots ?? []} orders={data?.orders ?? []} products={data?.products ?? []} onClose={() => { setSelectedOrder(null); setSelectedStock(null); }} onChanged={refresh} onOpenOrder={(order) => { setSelectedOrder(order); setSelectedStock(null); }} onEditLot={(lot) => { setEditingLot(lot); setInitialLotProductId(lot.publicProductId); setLotEditorOpen(true); }} />
       {data && <CatalogEditor open={catalogEditorOpen} product={editingProduct} categories={data.categories} reviews={data.reviews} onClose={() => setCatalogEditorOpen(false)} onSaved={refresh} />}
       {data && <LotEditor open={lotEditorOpen} lot={editingLot} initialProductId={initialLotProductId} products={data.products} onClose={() => setLotEditorOpen(false)} onSaved={refresh} />}
       {data && <ImportEditor open={importEditorOpen} shipment={editingImport} products={data.products} onClose={() => setImportEditorOpen(false)} onSaved={refresh} />}

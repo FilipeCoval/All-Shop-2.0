@@ -3,10 +3,11 @@ import { AlertTriangle, BarChart3, CalendarDays, CheckCircle2, CircleDollarSign,
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Product } from '../../types/domain';
 import type { AdminCoupon, AdminOrder, AdminUser, ImportShipment, ProductRequest, StockGroup, StoreCategory, SupportTicket } from './adminTypes';
-import { unitMatchesCode } from './unitIdentity';
+import { calculateOrderProductValuation } from '../../domain/orderProductValuation';
 import { normalizeProductAvailabilityMode } from '../../domain/productAvailability';
 import { catalogContentIssues } from '../../domain/catalogContentHealth';
 import { buildReportTimeline, type ReportTimelinePoint } from './reportTimeline';
+import { afterSalesPeriod, afterSalesImpact, afterSalesTotals, AFTER_SALES_MONEY_LABELS, AFTER_SALES_STATES, type AfterSalesCase } from '../../domain/afterSales';
 
 const euro = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' });
 const shortDate = new Intl.DateTimeFormat('pt-PT', { dateStyle: 'short' });
@@ -100,19 +101,21 @@ export function StockSection({ groups, search, onOpen, onCreate }: { groups: Sto
 
 export function OrdersSection({ orders, search, onOpen }: { orders: AdminOrder[]; search: string; onOpen: (order: AdminOrder) => void }) {
   const [statusFilter, setStatusFilter] = useState('all');
-  const [stockFilter, setStockFilter] = useState<'all' | 'pending' | 'registered' | 'legacy'>('all');
+  const [stockFilter, setStockFilter] = useState<'all' | 'pending' | 'reserved' | 'registered' | 'legacy'>('all');
   const [requestFilter, setRequestFilter] = useState<'all' | 'cancellation' | 'return'>('all');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
   const now = new Date();
   const searchQuery = search.toLocaleLowerCase('pt');
   const statusOptions = Array.from(new Set(orders.map((order) => order.status).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt'));
   const activeOrders = orders.filter((order) => ['A confirmar', 'Pendente', 'Processamento', 'Pago'].includes(order.status)).length;
-  const pendingStock = orders.filter((order) => order.stockDeducted === false && !order.awaitingCustomerConfirmation && order.status !== 'A confirmar').length;
+  const quantityReserved = (order: AdminOrder) => order.stockReservationMode === 'QUANTITY' && !order.stockDeducted && !order.stockReservationReleasedAt && order.status !== 'Cancelado';
+  const stockPending = (order: AdminOrder) => order.stockDeducted === false && !quantityReserved(order) && !order.stockReservationReleasedAt && !order.awaitingCustomerConfirmation && !['A confirmar', 'Cancelado'].includes(order.status);
+  const pendingStock = orders.filter(stockPending).length;
   const pendingRequests = orders.filter((order) => order.cancellationRequest?.status === 'Pendente' || order.returnRequest?.status === 'Pendente').length;
   const visible = orders.filter((order) => {
     const textMatches = `${order.id} ${order.shippingInfo?.name ?? ''} ${order.shippingInfo?.email ?? ''}`.toLocaleLowerCase('pt').includes(searchQuery);
     const statusMatches = statusFilter === 'all' || (statusFilter === 'active' ? ['A confirmar', 'Pendente', 'Processamento', 'Pago'].includes(order.status) : order.status === statusFilter);
-    const stockMatches = stockFilter === 'all' || (stockFilter === 'pending' ? order.stockDeducted === false && !order.awaitingCustomerConfirmation && order.status !== 'A confirmar' : stockFilter === 'registered' ? order.stockDeducted === true : typeof order.stockDeducted === 'undefined');
+    const stockMatches = stockFilter === 'all' || (stockFilter === 'reserved' ? quantityReserved(order) : stockFilter === 'pending' ? stockPending(order) : stockFilter === 'registered' ? order.stockDeducted === true : typeof order.stockDeducted === 'undefined');
     const requestMatches = requestFilter === 'all' || (requestFilter === 'cancellation' ? order.cancellationRequest?.status === 'Pendente' : order.returnRequest?.status === 'Pendente');
     const date = order.date ? new Date(order.date) : null;
     const dateMatches = dateFilter === 'all' || (date && Number.isFinite(date.getTime()) && (dateFilter === 'today'
@@ -127,7 +130,7 @@ export function OrdersSection({ orders, search, onOpen }: { orders: AdminOrder[]
   return <TableCard title="Encomendas" description="Estados e stock serão alterados apenas pelo servidor protegido." count={`${visible.length} encomendas`}>
     <div className="orders-toolbar" aria-label="Filtros de encomendas">
       <label>Estado<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">Todos os estados</option><option value="active">Por tratar ({activeOrders})</option>{statusOptions.map((status) => <option key={status} value={status}>{status}</option>)}</select></label>
-      <label>Stock<select value={stockFilter} onChange={(event) => setStockFilter(event.target.value as typeof stockFilter)}><option value="all">Todo o stock</option><option value="pending">Baixa pendente ({pendingStock})</option><option value="registered">Baixa registada</option><option value="legacy">Histórico antigo</option></select></label>
+      <label>Stock<select value={stockFilter} onChange={(event) => setStockFilter(event.target.value as typeof stockFilter)}><option value="all">Todo o stock</option><option value="reserved">Quantidade reservada</option><option value="pending">Stock por acertar ({pendingStock})</option><option value="registered">Baixa registada</option><option value="legacy">Histórico antigo</option></select></label>
       <label>Pedido<select value={requestFilter} onChange={(event) => setRequestFilter(event.target.value as typeof requestFilter)}><option value="all">Todos os pedidos</option><option value="cancellation">Cancelamentos pendentes ({orders.filter((order) => order.cancellationRequest?.status === 'Pendente').length})</option><option value="return">Devoluções pendentes ({orders.filter((order) => order.returnRequest?.status === 'Pendente').length})</option></select></label>
       <label>Período<select value={dateFilter} onChange={(event) => setDateFilter(event.target.value as typeof dateFilter)}><option value="all">Todas as datas</option><option value="today">Hoje</option><option value="week">Últimos 7 dias</option><option value="month">Este mês</option></select></label>
       {filtersActive && <button type="button" className="orders-filter-reset" onClick={resetFilters}>Limpar filtros</button>}
@@ -137,7 +140,7 @@ export function OrdersSection({ orders, search, onOpen }: { orders: AdminOrder[]
       <tbody>{visible.map((order) => <tr key={order.id}>
         <td><strong>#{order.id.replace(/^#/, '')}</strong></td><td><strong>{order.shippingInfo?.name ?? 'Cliente'}</strong><small>{order.shippingInfo?.email ?? '—'}</small></td>
         <td>{safeDate(order.date)}</td><td><strong>{euro.format(Number(order.total ?? 0))}</strong></td><td><span className={statusClass(order.status)}>{order.status}</span></td>
-        <td>{order.awaitingCustomerConfirmation || order.status === 'A confirmar' ? 'Sem reserva' : order.stockDeducted === true ? 'Registado' : order.stockDeducted === false ? 'Pendente' : 'Antigo'}</td>
+        <td>{order.status === 'Cancelado' && order.stockReservationReleasedAt ? 'Libertado' : order.awaitingCustomerConfirmation || order.status === 'A confirmar' ? 'Sem reserva' : order.stockDeducted === true ? 'Registado' : quantityReserved(order) ? 'Reservado · S/N por escolher' : order.stockDeducted === false ? 'Pendente' : 'Antigo'}</td>
         <td>{order.cancellationRequest?.status === 'Pendente' ? <span className="warning-pill">Cancelamento</span> : order.returnRequest?.status === 'Pendente' ? <span className="warning-pill">Devolução</span> : '—'}</td><td><button className="table-action" onClick={() => onOpen(order)}>Abrir</button></td>
       </tr>)}{visible.length === 0 && <tr><td className="orders-empty" colSpan={8}>Não existem encomendas com estes filtros.</td></tr>}</tbody>
     </table>
@@ -185,8 +188,8 @@ export function ImportsSection({ shipments, search, onOpen, onCreate }: { shipme
   </div>;
 }
 
-export function ReportsSection({ orders, groups, users, categories }: { orders: AdminOrder[]; groups: StockGroup[]; users: AdminUser[]; categories: StoreCategory[] }) {
-  const validDates = orders.map((order) => order.date ? new Date(order.date) : null).filter((date): date is Date => Boolean(date && Number.isFinite(date.getTime())));
+export function ReportsSection({ orders, groups, users, categories, afterSales = [] }: { orders: AdminOrder[]; groups: StockGroup[]; users: AdminUser[]; categories: StoreCategory[]; afterSales?: AfterSalesCase[] }) {
+  const validDates = [...orders.map((order) => order.date ? new Date(order.date) : null), ...afterSales.flatMap((item) => item.money.map((entry) => new Date(entry.date + 'T12:00:00')))].filter((date): date is Date => Boolean(date && Number.isFinite(date.getTime())));
   const years = [...new Set(validDates.map((date) => date.getFullYear()))].sort((a, b) => b - a);
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState<number | 'all'>(years.includes(currentYear) ? currentYear : (years[0] ?? currentYear));
@@ -207,37 +210,11 @@ export function ReportsSection({ orders, groups, users, categories }: { orders: 
     };
     const getProductCost = (order: AdminOrder) => {
       const allLots = groups.flatMap((group) => group.lotItems);
-      const serials = [...new Set([...(order.serialNumbersUsed ?? []), ...(order.items ?? []).flatMap((item) => item.unitIds ?? [])])];
-      const fallbackLot = (productId?: number, variant?: string) => allLots.find((lot) => lot.publicProductId === productId && lot.status !== 'SOLD' && (!variant || lot.variant === variant))
-        ?? allLots.find((lot) => lot.publicProductId === productId && (!variant || lot.variant === variant))
-        ?? allLots.find((lot) => lot.publicProductId === productId);
-      const cashbackPerUnit = (lot?: typeof allLots[number]) => lot?.cashbackStatus === 'RECEIVED' ? Number(lot.cashbackValue ?? 0) / Math.max(1, Number(lot.quantityBought ?? 1)) : 0;
-      let cashback = 0;
-      if (serials.length) cashback = serials.reduce((sum, serial) => {
-        const lot = allLots.find((item) => item.units?.some((unit) => unitMatchesCode(unit, serial)));
-        return sum + cashbackPerUnit(lot);
-      }, 0);
-      else cashback = (order.items ?? []).filter((item) => item.isCustom !== true).reduce((sum, item) => sum + cashbackPerUnit(fallbackLot(item.productId, item.selectedVariant)) * Number(item.quantity ?? 1), 0);
-      if (order.totalProductCost != null) return Math.max(0, Number(order.totalProductCost) - cashback);
-      let cost = 0;
-      if (serials.length) {
-        cost = serials.reduce((sum, serial) => {
-          const lot = allLots.find((item) => item.units?.some((unit) => unitMatchesCode(unit, serial)));
-          return sum + Number(lot?.purchasePrice ?? 0);
-        }, 0);
-        const totalQuantity = (order.items ?? []).filter((item) => item.isCustom !== true).reduce((sum, item) => sum + Number(item.quantity ?? 1), 0);
-        if (totalQuantity > serials.length) {
-          const items = (order.items ?? []).filter((item) => item.isCustom !== true);
-          const averageFallback = items.length ? items.reduce((sum, item) => sum + Number(fallbackLot(item.productId, item.selectedVariant)?.purchasePrice ?? 0), 0) / items.length : 0;
-          cost += averageFallback * (totalQuantity - serials.length);
-        }
-        cost += (order.items ?? []).filter((item) => item.isCustom === true).reduce((sum, item) => sum + Math.max(0, Number(item.unitCost ?? 0)) * Number(item.quantity ?? 1), 0);
-      } else cost = (order.items ?? []).reduce((sum, item) => item.isCustom === true
-        ? sum + Math.max(0, Number(item.unitCost ?? 0)) * Number(item.quantity ?? 1)
-        : sum + Number(fallbackLot(item.productId, item.selectedVariant)?.purchasePrice ?? 0) * Number(item.quantity ?? 1), 0);
-      return Math.max(0, cost - cashback);
+      return calculateOrderProductValuation(order, allLots, true).netCost ?? 0;
     };
     const getFinancials = (order: AdminOrder) => {
+      const preserved = afterSales.find((item) => item.orderId === order.id.replace(/^#/, ''))?.baseline;
+      if (preserved) return { ...preserved, revenue: preserved.revenue };
       const productRevenue = getProductRevenue(order);
       const productCost = getProductCost(order);
       const pickup = order.shippingInfo?.deliveryMethod === 'Pickup';
@@ -250,7 +227,9 @@ export function ReportsSection({ orders, groups, users, categories }: { orders: 
     const revenue = financials.reduce((sum, item) => sum + item.revenue, 0);
     const productCost = financials.reduce((sum, item) => sum + item.productCost, 0);
     const shippingExpense = financials.reduce((sum, item) => sum + item.shippingExpense, 0);
-    const profit = financials.reduce((sum, item) => sum + item.profit, 0);
+    const afterSalesEntries = afterSalesPeriod(afterSales, year, month);
+    const afterSalesAdjustment = afterSalesEntries.reduce((sum, item) => sum + afterSalesImpact(item), 0);
+    const profit = financials.reduce((sum, item) => sum + item.profit, 0) + afterSalesAdjustment;
     const states = [...new Set(filtered.map((order) => order.status))]
       .map((status) => ({ status, count: filtered.filter((order) => order.status === status).length }))
       .sort((a, b) => b.count - a.count);
@@ -260,7 +239,7 @@ export function ReportsSection({ orders, groups, users, categories }: { orders: 
       const financial = getFinancials(order);
       return [{ date, revenue: financial.revenue, profit: financial.profit }];
     });
-    const timeline = buildReportTimeline(timelineRows, year, month, months);
+    const timeline = buildReportTimeline([...timelineRows, ...afterSalesEntries.map((entry) => ({ date: new Date(entry.date + 'T12:00:00'), revenue: 0, profit: afterSalesImpact(entry), orderCount: 0 }))], year, month, months);
     const products = new Map<string, { name: string; quantity: number; revenue: number }>();
     filtered.filter((order) => order.status !== 'Cancelado').forEach((order) => (order.items ?? []).forEach((item) => {
       const name = item.name?.trim() || `Produto ${item.productId ?? ''}`.trim();
@@ -279,11 +258,12 @@ export function ReportsSection({ orders, groups, users, categories }: { orders: 
       profit,
       margin: revenue ? (profit / revenue) * 100 : 0,
       average: delivered.length ? revenue / delivered.length : 0,
+      afterSalesEntries, afterSalesAdjustment,
       states,
       timeline,
       topProducts: [...products.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 5),
     };
-  }, [groups, month, orders, year]);
+  }, [groups, month, orders, year, afterSales]);
 
   const maxState = Math.max(1, ...report.states.map((item) => item.count));
   const periodLabel = year === 'all' ? 'Todo o histórico' : month === 'all' ? `Ano ${year}` : `${months[month]} ${year}`;
@@ -303,9 +283,13 @@ export function ReportsSection({ orders, groups, users, categories }: { orders: 
       <article className="report-highlight"><span><ShoppingBag /></span><p>Encomendas</p><strong>{report.filtered.length}</strong><small>{report.filtered.length - report.delivered.length} ainda não entregues</small></article>
       <article className="report-highlight"><span><Clock3 /></span><p>Valor médio</p><strong>{euro.format(report.average)}</strong><small>por encomenda entregue</small></article>
       <article className="report-highlight"><span><PackageSearch /></span><p>Stock atual</p><strong>{groups.reduce((sum, group) => sum + group.available, 0)}</strong><small>{users.length} clientes · {categories.length} categorias</small></article>
-      <article className={`report-highlight report-profit ${report.profit < 0 ? 'negative' : ''}`}><span><TrendingUp /></span><p>Lucro líquido</p><strong>{euro.format(report.profit)}</strong><small>Margem {report.margin.toFixed(1)}% · custos {euro.format(report.productCost + report.shippingExpense)}</small></article>
+      <article className={`report-highlight report-profit ${report.profit < 0 ? 'negative' : ''}`}><span><TrendingUp /></span><p>Lucro líquido</p><strong>{euro.format(report.profit)}</strong><small>Margem {report.margin.toFixed(1)}% · custos base {euro.format(report.productCost + report.shippingExpense)}{report.afterSalesEntries.length > 0 ? ' · ajustamento pós-venda ' + euro.format(report.afterSalesAdjustment) : ''}</small></article>
     </div>
 
+    <section className="admin-panel after-sales-report"><header><div><h2>Devoluções e trocas · {periodLabel}</h2><p>Impacto confirmado: {euro.format(report.afterSalesAdjustment)}. Incluído no lucro, sem duplicar as vendas. Movimentos pela data do pagamento / receção; reposições de stock não são entradas de dinheiro.</p></div></header>
+      <div className="after-sales-ledger">{report.afterSalesEntries.length ? report.afterSalesEntries.map((entry) => <article key={entry.caseId + entry.id}><div><a href={'/admin?order=' + encodeURIComponent(entry.orderId)}>#{entry.orderId}</a><strong>{entry.reversalOf ? 'Estorno · ' : ''}{AFTER_SALES_MONEY_LABELS[entry.kind]}</strong><small>{entry.date} · {entry.note}</small></div><b>{euro.format(afterSalesImpact(entry))}</b></article>) : <p>Sem movimentos confirmados neste período.</p>}</div>
+      {afterSales.some((item) => item.state === 'OPEN') && <details><summary>Processos em acompanhamento · todos os meses ({afterSales.filter((item) => item.state === 'OPEN').length})</summary><div className="after-sales-ledger">{afterSales.filter((item) => item.state === 'OPEN').map((item) => <article key={item.id}><div><a href={'/admin?order=' + encodeURIComponent(item.orderId)}>#{item.orderId} · {item.name}</a><small>{AFTER_SALES_STATES[item.unitState]} · Por receber: {euro.format(afterSalesTotals([item]).pendingCredits)}</small></div></article>)}</div></details>}
+    </section>
     <div className="report-dashboard-grid">
       <article className="admin-panel report-chart report-sales-chart"><header><div><h2>Receita e lucro</h2><p>Evolução das encomendas entregues {timelineGranularity}</p></div><div className="chart-legend"><span><i /> Receita</span><span><i /> Lucro</span></div></header>
         <div className="report-timeline-chart" role="img" aria-label={`Gráfico de receita e lucro de ${periodLabel}`}>

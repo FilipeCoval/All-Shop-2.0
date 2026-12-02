@@ -326,8 +326,10 @@ export function planOrderFulfillment(input: PlanOrderFulfillmentInput) {
   };
 }
 
-export function planStoredOrderFulfillment(input: Omit<PlanOrderFulfillmentInput, 'stockAlreadyDeducted'> & { stockDeducted?: boolean; stockReconciliationRequired?: boolean }) {
-  const { stockDeducted, stockReconciliationRequired, ...planInput } = input;
+export function planStoredOrderFulfillment(input: Omit<PlanOrderFulfillmentInput, 'stockAlreadyDeducted'> & { stockDeducted?: boolean; stockReconciliationRequired?: boolean; stockReservationMode?: string }) {
+  const { stockDeducted, stockReconciliationRequired, stockReservationMode, ...planInput } = input;
+  // Quantity-only reservations have no historical deduction to borrow.
+  if (stockReservationMode === 'QUANTITY' && stockDeducted !== true) return planOrderFulfillment({ ...planInput, stockAlreadyDeducted: false });
   if (stockDeducted === true) return planOrderFulfillment({ ...planInput, stockAlreadyDeducted: true });
   if (stockDeducted === false) {
     try {

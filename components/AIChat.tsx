@@ -1,8 +1,9 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { MessageSquare, X, Send, Loader2 } from 'lucide-react';
+import { X, Send, Loader2, Move } from 'lucide-react';
 import { ChatMessage, Product, Order } from '../types';
 import { STORE_NAME, BOT_NAME, BOT_AVATAR_URL } from '../constants';
+import { clampFloatingAssistantPosition, defaultFloatingAssistantPosition, type FloatingAssistantPosition } from '../src/domain/floatingAssistant';
 
 interface AIChatProps {
   products: Product[];
@@ -20,7 +21,52 @@ const GREETINGS = [
   "Fale comigo! 💬"
 ];
 
+const ROFI_POSITION_KEY = 'allshop-rofi-position-v1';
+const MOBILE_ROFI_SIZE = 64;
+const DESKTOP_ROFI_SIZE = 112;
+const PRODUCT_BAR_CLEARANCE = 112;
+
+const viewport = () => ({
+  width: typeof window === 'undefined' ? 390 : window.innerWidth,
+  height: typeof window === 'undefined' ? 844 : window.innerHeight,
+});
+
+const rofiSize = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 640px)').matches
+  ? DESKTOP_ROFI_SIZE
+  : MOBILE_ROFI_SIZE;
+
+const productBarClearance = () => typeof window !== 'undefined'
+  && window.innerWidth < 768
+  && /^#\/?product\//.test(window.location.hash)
+    ? PRODUCT_BAR_CLEARANCE
+    : 8;
+
+const readSavedPosition = (): FloatingAssistantPosition | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(ROFI_POSITION_KEY) ?? 'null') as Partial<FloatingAssistantPosition> | null;
+    if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) return { x: Number(saved.x), y: Number(saved.y) };
+  } catch { /* Uma posição antiga inválida não deve impedir a abertura da loja. */ }
+  return null;
+};
+
+const savePosition = (position: FloatingAssistantPosition) => {
+  try { window.localStorage.setItem(ROFI_POSITION_KEY, JSON.stringify(position)); }
+  catch { /* O modo privado pode impedir armazenamento; arrastar continua a funcionar. */ }
+};
+
 const AIChat: React.FC<AIChatProps> = ({ isOpen, onToggle }) => {
+  const initialPlacement = useRef<{ position: FloatingAssistantPosition; customized: boolean } | null>(null);
+  if (!initialPlacement.current) {
+    const saved = readSavedPosition();
+    const size = rofiSize();
+    initialPlacement.current = {
+      position: saved
+        ? clampFloatingAssistantPosition(saved, viewport(), size)
+        : defaultFloatingAssistantPosition(viewport(), size, productBarClearance()),
+      customized: Boolean(saved),
+    };
+  }
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -32,7 +78,19 @@ const AIChat: React.FC<AIChatProps> = ({ isOpen, onToggle }) => {
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [greeting, setGreeting] = useState(GREETINGS[0]);
+  const [rofiPosition, setRofiPosition] = useState<FloatingAssistantPosition>(initialPlacement.current.position);
+  const [isDraggingRofi, setIsDraggingRofi] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const hasCustomRofiPosition = useRef(initialPlacement.current.customized);
+  const suppressRofiClick = useRef(false);
+  const rofiDrag = useRef<{
+    pointerId: number;
+    pointerX: number;
+    pointerY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -45,6 +103,84 @@ const AIChat: React.FC<AIChatProps> = ({ isOpen, onToggle }) => {
         setGreeting(GREETINGS[Math.floor(Math.random() * GREETINGS.length)]);
     }
   }, [messages, isOpen]);
+
+  useEffect(() => {
+    const placeRofi = () => {
+      const size = rofiSize();
+      setRofiPosition((current) => hasCustomRofiPosition.current
+        ? clampFloatingAssistantPosition(current, viewport(), size)
+        : defaultFloatingAssistantPosition(viewport(), size, productBarClearance()));
+    };
+    window.addEventListener('resize', placeRofi);
+    window.addEventListener('hashchange', placeRofi);
+    window.visualViewport?.addEventListener('resize', placeRofi);
+    return () => {
+      window.removeEventListener('resize', placeRofi);
+      window.removeEventListener('hashchange', placeRofi);
+      window.visualViewport?.removeEventListener('resize', placeRofi);
+    };
+  }, []);
+
+  const rofiPositionAtPointer = (clientX: number, clientY: number) => {
+    const drag = rofiDrag.current;
+    if (!drag) return rofiPosition;
+    return clampFloatingAssistantPosition({
+      x: drag.originX + clientX - drag.pointerX,
+      y: drag.originY + clientY - drag.pointerY,
+    }, viewport(), rofiSize());
+  };
+
+  const startRofiDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    rofiDrag.current = {
+      pointerId: event.pointerId,
+      pointerX: event.clientX,
+      pointerY: event.clientY,
+      originX: rofiPosition.x,
+      originY: rofiPosition.y,
+      moved: false,
+    };
+    setIsDraggingRofi(true);
+  };
+
+  const moveRofi = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = rofiDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (Math.hypot(event.clientX - drag.pointerX, event.clientY - drag.pointerY) > 5) drag.moved = true;
+    if (!drag.moved) return;
+    event.preventDefault();
+    setRofiPosition(rofiPositionAtPointer(event.clientX, event.clientY));
+  };
+
+  const finishRofiDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = rofiDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const finalPosition = rofiPositionAtPointer(event.clientX, event.clientY);
+    suppressRofiClick.current = drag.moved;
+    if (drag.moved) {
+      hasCustomRofiPosition.current = true;
+      setRofiPosition(finalPosition);
+      savePosition(finalPosition);
+    }
+    rofiDrag.current = null;
+    setIsDraggingRofi(false);
+  };
+
+  const cancelRofiDrag = () => {
+    suppressRofiClick.current = Boolean(rofiDrag.current?.moved);
+    rofiDrag.current = null;
+    setIsDraggingRofi(false);
+  };
+
+  const openRofi = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (suppressRofiClick.current) {
+      suppressRofiClick.current = false;
+      event.preventDefault();
+      return;
+    }
+    onToggle(true);
+  };
 
   // Efeito para resetar a sessão se o utilizador fizer login/logout (número de encomendas muda)
   // Isto garante que a IA recebe o contexto novo (com ou sem encomendas)
@@ -105,25 +241,36 @@ const AIChat: React.FC<AIChatProps> = ({ isOpen, onToggle }) => {
     <>
       {/* Botão Flutuante (Silhueta Grande) com Container para Hover */}
       {!isOpen && (
-        <div className="fixed bottom-4 right-4 z-40 group flex flex-col items-end mb-[env(safe-area-inset-bottom)]">
+        <div
+          className={`fixed z-30 group h-16 w-16 sm:h-28 sm:w-28 ${isDraggingRofi ? 'cursor-grabbing' : 'cursor-grab'}`}
+          style={{ left: rofiPosition.x, top: rofiPosition.y }}
+        >
             
             {/* Balão de Fala (Aparece no Hover) */}
-            <div className="mr-8 mb-2 bg-white px-4 py-2 rounded-2xl rounded-br-none shadow-xl border border-gray-100 text-sm font-bold text-gray-700 opacity-0 group-hover:opacity-100 transform translate-y-4 group-hover:translate-y-0 transition-all duration-300 pointer-events-none relative max-w-[150px] text-center">
+            <div className="absolute bottom-full right-5 mb-2 w-max max-w-[150px] bg-white px-4 py-2 rounded-2xl rounded-br-none shadow-xl border border-gray-100 text-sm font-bold text-gray-700 opacity-0 group-hover:opacity-100 transform translate-y-4 group-hover:translate-y-0 transition-all duration-300 pointer-events-none text-center">
                 {greeting}
                 {/* Triângulo do balão */}
                 <div className="absolute -bottom-1.5 right-0 w-3 h-3 bg-white transform rotate-45 border-b border-r border-gray-100"></div>
             </div>
 
-            <div className="relative w-16 h-16 sm:w-28 sm:h-28 flex items-center justify-center -mr-2 sm:mr-0 mb-4 sm:mb-0">
+            <div className="relative w-full h-full flex items-center justify-center">
                 {/* Efeito de Aura/Glow atrás - Pointer Events None para não ser clicável */}
                 <div className="absolute inset-0 bg-blue-400/20 rounded-full blur-xl scale-75 group-hover:scale-100 transition-transform duration-500 animate-pulse pointer-events-none"></div>
                 
                 {/* Botão Invisível (Hitbox Reduzida) - Centralizado e menor que a imagem */}
                 <button
-                  onClick={() => onToggle(true)}
-                  className="absolute w-12 h-12 sm:w-20 sm:h-20 rounded-full z-20 cursor-pointer outline-none focus:outline-none"
-                  aria-label="Abrir chat"
-                ></button>
+                  type="button"
+                  onClick={openRofi}
+                  onPointerDown={startRofiDrag}
+                  onPointerMove={moveRofi}
+                  onPointerUp={finishRofiDrag}
+                  onPointerCancel={cancelRofiDrag}
+                  className="absolute inset-0 rounded-full z-20 cursor-inherit outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 touch-none select-none"
+                  aria-label={`Abrir chat com ${BOT_NAME}. Segure e arraste para mover.`}
+                  title="Segure e arraste para mover"
+                >
+                  <span className="absolute left-0 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900/75 text-white shadow sm:h-6 sm:w-6" aria-hidden="true"><Move size={12} /></span>
+                </button>
 
                 {/* Imagem Visual (Não clicável, passa o clique para o botão se estiver por baixo, mas aqui o botão está por cima) */}
                 <img 

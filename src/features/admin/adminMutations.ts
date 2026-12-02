@@ -43,6 +43,9 @@ async function callAdminApi(path: string, body: Record<string, unknown>, options
 
 export const adminMutationsAvailable = import.meta.env.PROD || import.meta.env.VITE_ADMIN_API_ENABLED === 'true';
 
+export const loadAfterSales = () => callAdminApi(adminApiPath('orders'), { action: 'after_sales_list' }, { retryTransient: true });
+export const saveAfterSales = (orderId: string, payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { ...payload, action: 'after_sales', orderId }, { retryTransient: true });
+
 export const setOrderStatus = (orderId: string, status: OrderStatus) => callAdminApi(adminApiPath('orders'), { action: 'set_status', orderId, status }, { retryTransient: true });
 export const recoverTelegramOrder = (payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { action: 'recover_telegram_order', ...payload });
 export const createManualOrder = (payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { action: 'create_manual_order', ...payload });
@@ -50,6 +53,7 @@ export const linkOrderToCustomerAccount = (orderId: string, accountEmail: string
 export const updateOrderTracking = (orderId: string, trackingNumber: string, packageTrackingNumbers?: string[]) => callAdminApi(adminApiPath('orders'), { action: 'update_tracking', orderId, trackingNumber, ...(packageTrackingNumbers ? { packageTrackingNumbers } : {}) }, { retryTransient: true });
 export const fulfillOrder = (orderId: string, selections: Array<{ serialNumber: string; itemIndex: number }>, trackingNumber: string, packageTrackingNumbers?: string[]) => callAdminApi(adminApiPath('orders'), { action: 'fulfill_order', orderId, selections, trackingNumber, ...(packageTrackingNumbers ? { packageTrackingNumbers } : {}) });
 export const correctFulfillmentSerials = (orderId: string, selections: Array<{ serialNumber: string; itemIndex: number }>) => callAdminApi(adminApiPath('orders'), { action: 'correct_fulfillment_serials', orderId, selections });
+export const releasePendingOrderSerials = (orderId: string) => callAdminApi(adminApiPath('orders'), { action: 'release_pending_serials', orderId }, { retryTransient: true });
 export const confirmPreorderDeposit = (orderId: string) => callAdminApi(adminApiPath('orders'), { action: 'confirm_preorder_deposit', orderId });
 export const confirmPreorderBalance = (orderId: string) => callAdminApi(adminApiPath('orders'), { action: 'confirm_preorder_balance', orderId });
 export const cancelPreorder = (orderId: string) => callAdminApi(adminApiPath('orders'), { action: 'cancel_preorder', orderId });

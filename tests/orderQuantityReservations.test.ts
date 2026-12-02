@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict';
+import { createFinalizeOrderHandler } from '../api/finalize-order';
+import { orderQuantityHolds, prepareQuantityRelease, applyQuantityRelease, reduceOrderHolds } from '../src/server/orderQuantityReservations';
+import { planStoredOrderFulfillment } from '../src/server/orderFulfillment';
+import { planReleasePendingSerials, releasePendingSerials } from '../src/server/releasePendingSerials';
+import { projectPublicStock } from '../src/server/stockProjection';
+import { isExpiredCartReservation } from '../src/server/expireCartReservations';
+
+const documents = new Map<string, any>();
+let sequence = 0, notices = 0;
+let conflict: (() => void) | undefined;
+const ref = (path: string) => ({ path, id: path.split('/').pop()! });
+const snapshot = (r: any) => ({ id: r.id, ref: r, exists: documents.has(r.path), data: () => structuredClone(documents.get(r.path)) });
+const query = (name: string, conditions: any[] = [], limit = Infinity): any => ({
+ name, conditions, max: limit,
+ where: (field: string, op: string, value: any) => query(name, [...conditions, [field, op, value]], limit),
+ limit: (n: number) => query(name, conditions, n), doc: (id = `auto-${++sequence}`) => ref(`${name}/${id}`),
+});
+const database: any = {
+ collection: (name: string) => query(name),
+ runTransaction: async (body: any) => {
+  const attempt = async () => {
+   const writes: (()=>void)[] = [];
+   const result = await body({
+    get: async (q: any) => {
+     assert.equal(writes.length, 0, 'Firestore forbids reads after writes');
+     if(q.path) return snapshot(q);
+     const docs=[...documents].filter(([p,v])=>p.startsWith(q.name+'/') && q.conditions.every(([field,op,value]:any)=>op==='==' ? v[field]===value : op==='in' ? value.includes(v[field]) : false)).slice(0,q.max).map(([p])=>snapshot(ref(p)));
+     return {docs,empty:!docs.length,size:docs.length};
+    },
+    set: (r:any,d:any)=>writes.push(()=>documents.set(r.path,d)),
+    update: (r:any,d:any)=>{assert.ok(documents.has(r.path));writes.push(()=>documents.set(r.path,{...documents.get(r.path),...d}));},
+    delete: (r:any)=>writes.push(()=>documents.delete(r.path)),
+   });
+   return {result,writes};
+  };
+  let a=await attempt();
+  if(conflict){const c=conflict;conflict=undefined;c();a=await attempt();}
+  a.writes.forEach(w=>w());return a.result;
+ }
+};
+function seed() {
+ documents.clear(); notices=0;
+ documents.set('products_public/6',{name:'TV Box',price:59.49,stock:3});
+ documents.set('products_inventory/lot',{publicProductId:6,quantityBought:3,quantitySold:0,purchasePrice:40,units:['6115','6104','8978'].map(s=>({id:s,serialNumber:s,status:'AVAILABLE'}))});
+}
+const identify:any=async()=>({userId:'customer',ownerKey:'user:customer',email:'customer@example.test'});
+const notify:any=async()=>{notices++;};
+const checkout=createFinalizeOrderHandler(database,identify,notify);
+const call=async(id='AS-123456',quantity=1,extra:any={})=>{
+ let code=0,payload:any;
+ await checkout({method:'POST',body:{idempotencyKey:id,items:[{productId:6,quantity}],shippingInfo:{name:'Test',email:'customer@example.test',phone:'000000000',deliveryMethod:'Pickup'},...extra}} as any,{status:(c:number)=>{code=c;return {json:(p:any)=>{payload=p;}};}} as any);
+ return {code,payload};
+};
+seed();
+const before=structuredClone(documents.get('products_inventory/lot'));
+assert.equal((await call()).code,200);
+assert.equal(documents.get('orders/AS-123456').stockDeducted,false);
+assert.equal(documents.get('orders/AS-123456').stockReservationMode,'QUANTITY');
+assert.equal(documents.get('products_inventory/lot').quantitySold,0);
+assert.deepEqual(documents.get('products_inventory/lot').units,before.units,'Checkout must never pick or sell a serial');
+assert.equal(documents.get('products_public/6').stock,2);
+assert.equal(documents.get('products_inventory/lot').reserved,1);
+const firstHold=[...documents].find(([p])=>p.startsWith('stock_reservations/'))!;
+assert.equal(isExpiredCartReservation(firstHold[0].split('/')[1],firstHold[1],Date.now()+1000*60*60*24),false,'Cart expiry cannot release an order');
+const count=documents.size;
+assert.equal((await call()).code,200);assert.equal(documents.size,count);assert.equal(notices,1);
+assert.equal((await call('AS-654321',2)).code,200);
+assert.equal(documents.get('products_public/6').stock,0);
+assert.equal((await call('AS-222222')).code,409,'Other reserved quantities cannot be resold');
+
+const lot={id:'lot',...documents.get('products_inventory/lot')};
+const plan=planStoredOrderFulfillment({orderId:'AS-123456',orderItems:[{productId:6,quantity:1}],lots:[lot],serialNumbers:['8978'],stockDeducted:false,stockReservationMode:'QUANTITY',fulfilledAt:'2026-12-01'});
+assert.equal(plan.updatedLots[0].units?.find(u=>u.id==='8978')?.soldToOrder,'AS-123456','Choose the packed unit, not the first one');
+assert.equal(plan.updatedLots[0].units?.find(u=>u.id==='6115')?.status,'AVAILABLE');
+assert.equal(plan.updatedLots[0].quantitySold,1);
+const otherHolds=[...documents].filter(([p,v])=>p.startsWith('stock_reservations/')&&v.orderId!=='AS-123456').map(([,v])=>v);
+assert.equal(projectPublicStock(6,{},plan.updatedLots,otherHolds).stock,0,'Fulfillment removes its hold and deducts once');
+assert.throws(()=>planStoredOrderFulfillment({orderId:'AS-654321',orderItems:[{productId:6,quantity:1}],lots:plan.updatedLots,serialNumbers:['8978'],stockDeducted:false,stockReservationMode:'QUANTITY',fulfilledAt:'2026-12-01'}),/não está disponível/);
+await database.runTransaction(async(tx:any)=>{const contexts=await prepareQuantityRelease(tx,database,'AS-654321',[{productId:6,quantity:1}]);applyQuantityRelease(tx,database,contexts);});
+assert.equal(documents.get('products_public/6').stock,1);
+assert.equal(documents.get('products_inventory/lot').reserved,2);
+await database.runTransaction(async(tx:any)=>{const contexts=await prepareQuantityRelease(tx,database,'AS-654321',[{productId:6,quantity:1}]);applyQuantityRelease(tx,database,contexts);});
+assert.equal(documents.get('products_public/6').stock,2);
+assert.deepEqual(documents.get('products_inventory/lot').units,before.units,'Cancellation of quantity-only holds must not touch units');
+assert.throws(()=>reduceOrderHolds([firstHold[1]],'WRONG-ORDER',[{productId:6,quantity:1}]),/reserva/);
+const grouped=orderQuantityHolds('AS-V',[{productId:7,quantity:1,selectedVariant:'Preto'},{productId:7,quantity:2,selectedVariant:'preto'},{productId:7,quantity:1,selectedVariant:'Branco'}]);
+assert.deepEqual(grouped.map(h=>h.quantity),[3,1]);assert.notEqual(grouped[0].id,grouped[1].id);
+
+seed();
+const pending={status:'Pago',stockDeducted:true,items:[{productId:6,quantity:1}],total:59.49};
+const oldLot={id:'lot',publicProductId:6,quantityBought:3,quantitySold:2,units:[{id:'6115',status:'SOLD',soldToOrder:'AS-123456'},{id:'OTHER',status:'SOLD',soldToOrder:'AS-SHIPPED'},{id:'8978',status:'AVAILABLE'}]};
+const released=planReleasePendingSerials('AS-123456',pending,[oldLot])!;
+assert.equal(released.updatedLots[0].quantitySold,1);
+assert.equal(released.updatedLots[0].units[0].status,'AVAILABLE');
+assert.equal(released.updatedLots[0].units[1].soldToOrder,'AS-SHIPPED');
+assert.equal(projectPublicStock(6,{},released.updatedLots,released.holds).stock,1,'Migration must preserve free stock');
+assert.equal(oldLot.units[0].status,'SOLD','Pure planning does not mutate live inputs');
+for(const patch of [{status:'Enviado'},{status:'Entregue'},{fulfilledAt:'yesterday'},{trackingNumber:'TRACK'},{afterSalesCount:1},{preorder:{kind:'PREORDER'}}]) assert.throws(()=>planReleasePendingSerials('AS-123456',{...pending,...patch},[oldLot]),/expedição/);
+assert.throws(()=>planReleasePendingSerials('AS-123456',{...pending,items:[{productId:6,quantity:2}]},[oldLot]),/exatamente/);
+documents.set('orders/AS-123456',pending);documents.set('products_inventory/lot',oldLot);
+const actor={uid:'admin',email:'admin@example.test'};
+await releasePendingSerials(database,ref('orders/AS-123456') as any,'AS-123456',actor);
+assert.equal(documents.get('orders/AS-123456').status,'Pago');
+assert.equal(documents.get('orders/AS-123456').total,59.49);
+assert.equal(documents.get('products_public/6').stock,1);
+const migratedCount=documents.size;
+await releasePendingSerials(database,ref('orders/AS-123456') as any,'AS-123456',actor);
+assert.equal(documents.size,migratedCount,'Migration is idempotent');
+
+seed();documents.set('orders/AS-123456',pending);documents.set('products_inventory/lot',oldLot);
+conflict=()=>documents.set('orders/AS-123456',{...pending,status:'Enviado'});
+await assert.rejects(releasePendingSerials(database,ref('orders/AS-123456') as any,'AS-123456',actor),/expedição/);
+assert.equal(documents.get('products_inventory/lot').units[0].status,'SOLD','Race with shipping must roll back migration');
+console.log('Quantity-only orders: checkout, idempotency, oversell protection, manual serial selection, cancellation, timer isolation and guarded migration passed.');

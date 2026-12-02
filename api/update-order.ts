@@ -11,6 +11,7 @@ import {
   toReservationRecord,
 } from '../services/server/stock-utils.js';
 import { adminAuditEntry } from '../src/server/adminAudit.js';
+import { applyQuantityRelease, prepareQuantityRelease, QUANTITY_RESERVATION_MODE } from '../src/server/orderQuantityReservations.js';
 
 type ClientAction = 'cancel_order' | 'cancel_item' | 'request_return';
 type ReviewDecision = 'approve' | 'reject';
@@ -92,6 +93,11 @@ const restoreCancelledStock = async (
   order: Record<string, any>,
   cancellationItems: Array<{ productId: number; quantity: number; selectedVariant?: string }>,
 ) => {
+  if (order.stockReservationMode === QUANTITY_RESERVATION_MODE && order.stockDeducted !== true) {
+    const contexts = await prepareQuantityRelease(transaction, firestore, orderId, cancellationItems);
+    applyQuantityRelease(transaction, firestore, contexts);
+    return cancellationItems;
+  }
   if (order.stockDeducted !== true || order.stockRestoredAt) return [];
 
   const contexts: Array<{
@@ -237,6 +243,10 @@ export default async function handler(req: Request, res: Response) {
         const order = orderSnapshot.data() || {};
         const currentStatus = String(order.status || 'Pendente');
         if (currentStatus === newStatus) return safeOrderForOwner(orderSnapshot.id, order);
+        if (order.stockReservationMode === QUANTITY_RESERVATION_MODE) {
+          if (['Cancelado', 'Devolvido'].includes(currentStatus)) throw new Error('Uma encomenda fechada não pode ser reaberta.');
+          if (['Enviado', 'Entregue'].includes(newStatus) && order.fulfillmentStatus !== 'COMPLETED') throw new Error('Valide primeiro os S/N na preparação da encomenda.');
+        }
 
         if (order.awaitingCustomerConfirmation === true) {
           throw new Error('Este pedido ainda aguarda a confirmação do cliente. Ainda não houve pagamento nem baixa de stock.');
@@ -280,6 +290,7 @@ export default async function handler(req: Request, res: Response) {
             update.stockRestoredAt = now;
             update.stockRestoredItems = restocked;
           }
+          if (order.stockReservationMode === QUANTITY_RESERVATION_MODE) update.stockReservationReleasedAt = now;
           if (order.cancellationRequest?.status === 'Pendente') {
             update.cancellationRequest = {
               ...order.cancellationRequest,
@@ -429,7 +440,8 @@ export default async function handler(req: Request, res: Response) {
         } else {
           update.status = 'Cancelado';
         }
-        update.stockRestoredAt = order.stockDeducted === true ? now : undefined;
+        if (order.stockDeducted === true) update.stockRestoredAt = now;
+        if (order.stockReservationMode === QUANTITY_RESERVATION_MODE && update.status === 'Cancelado') update.stockReservationReleasedAt = now;
         update.stockRestoredItems = order.stockDeducted === true ? restocked : [];
 
         transaction.update(orderRef, update);

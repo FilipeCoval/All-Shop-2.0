@@ -3,6 +3,8 @@ import { firestore } from '../../lib/firebase';
 import type { Product, ProductReview } from '../../types/domain';
 import type { AdminAuditEntry, AdminCoupon, AdminOrder, AdminSnapshot, AdminUser, ImportShipment, InventoryLot, ProductRequest, StockAlert, StockReservation, StoreCategory, SupportTicket } from './adminTypes';
 import { supportTicketActivity } from './supportConversation';
+import { loadAfterSales } from './adminMutations';
+import type { AfterSalesCase } from '../../domain/afterSales';
 
 const getCollection = async <T>(name: string): Promise<T[]> => {
   if (!firestore) throw new Error('Firebase não configurado.');
@@ -11,7 +13,7 @@ const getCollection = async <T>(name: string): Promise<T[]> => {
 };
 
 export async function loadAdminSnapshot(): Promise<AdminSnapshot> {
-  const [products, reviews, lots, reservations, orders, users, coupons, tickets, imports, requests, categories, audit, stockAlerts] = await Promise.all([
+  const [products, reviews, lots, reservations, orders, users, coupons, tickets, imports, requests, categories, audit, stockAlerts, afterSalesResult] = await Promise.all([
     getCollection<Product>('products_public'),
     getCollection<ProductReview>('reviews'),
     getCollection<InventoryLot>('products_inventory'),
@@ -25,9 +27,11 @@ export async function loadAdminSnapshot(): Promise<AdminSnapshot> {
     getCollection<StoreCategory>('store_categories'),
     getCollection<AdminAuditEntry>('admin_audit_log').catch(() => []),
     getCollection<StockAlert>('stock_alerts').catch(() => []),
+    loadAfterSales(),
   ]);
 
   return {
+    afterSales: afterSalesResult.cases as AfterSalesCase[],
     products: products
       .map((product) => ({
         ...product,
