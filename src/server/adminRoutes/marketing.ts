@@ -23,7 +23,7 @@ async function sendPush(database: ReturnType<typeof getAdminDb>, users: Firebase
     const result = await getMessaging().sendEachForMulticast({
       tokens: group,
       notification: { title, body, ...(image ? { imageUrl: image } : {}) },
-      webpush: { notification: { icon: 'https://i.imgur.com/nSiZKBf.png', ...(image ? { image } : {}) }, fcmOptions: { link } },
+      webpush: { notification: { icon: 'https://www.all-shop.net/brand/all-shop-icon-192.png', badge: 'https://www.all-shop.net/brand/all-shop-badge-96.png', ...(image ? { image } : {}) }, fcmOptions: { link } },
     });
     sentCount += result.successCount; failureCount += result.failureCount;
     result.responses.forEach((item, index) => {

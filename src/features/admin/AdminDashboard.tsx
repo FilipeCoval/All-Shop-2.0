@@ -12,7 +12,7 @@ import type { Product } from '../../types/domain';
 import { ImportEditor } from './ImportEditor';
 import { TelegramOrderRecovery } from './TelegramOrderRecovery';
 import { ManualOrderEditor } from './ManualOrderEditor';
-import { LOGO_URL, STORE_NAME } from '../../../constants';
+import { LOGO_DARK_URL, LOGO_ICON_URL, STORE_NAME } from '../../../constants';
 import { AdminCashbackSection } from './AdminCashbackSection';
 import { AdminNotificationCenter, type AdminCashbackNotificationTarget } from './AdminNotificationCenter';
 import { AdminPwaControls } from './AdminPwaControls';
@@ -203,7 +203,8 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
     <main className="admin-shell">
       <aside className="admin-sidebar">
         <a href="/" className="admin-brand" aria-label="All-Shop, voltar à loja">
-          <img src={LOGO_URL} alt={STORE_NAME} className="admin-brand-logo" />
+          <img src={LOGO_DARK_URL} alt={STORE_NAME} className="admin-brand-logo admin-brand-logo-full" />
+          <img src={LOGO_ICON_URL} alt="" aria-hidden="true" className="admin-brand-logo-icon" />
         </a>
         <nav>
           <p className="admin-nav-label">Operação</p>

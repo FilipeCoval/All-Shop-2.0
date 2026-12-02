@@ -90,7 +90,7 @@ async function notifyFulfillment(database: ReturnType<typeof getAdminDb>, order:
       title: pickup ? 'Encomenda pronta para levantamento' : 'Encomenda enviada',
       body: pickup ? `A encomenda #${order.id} foi preparada e está pronta.` : `A encomenda #${order.id} já foi expedida.${order.trackingNumber ? ` Rastreio: ${order.trackingNumber}` : ''}`,
     },
-    webpush: { notification: { icon: 'https://i.imgur.com/nSiZKBf.png' }, fcmOptions: { link: `https://www.all-shop.net/#order/${order.id}` } },
+    webpush: { notification: { icon: 'https://www.all-shop.net/brand/all-shop-icon-192.png', badge: 'https://www.all-shop.net/brand/all-shop-badge-96.png' }, fcmOptions: { link: `https://www.all-shop.net/#order/${order.id}` } },
   });
   return { sentCount: result.successCount, failureCount: result.failureCount };
 }

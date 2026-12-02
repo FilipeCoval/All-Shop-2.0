@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShoppingCart, ShoppingBag, Menu, User as UserIcon, LogIn, LogOut, Search, X, Award, Moon, Sun, ChevronLeft, ArrowRight } from 'lucide-react';
-import { STORE_NAME, LOGO_URL, LOYALTY_TIERS } from '../constants';
+import { STORE_NAME, LOGO_URL, LOGO_DARK_URL, LOYALTY_TIERS } from '../constants';
 import { User, Product } from '../types';
 import { productStartingPrice } from '../src/domain/productPresentation';
 
@@ -190,7 +190,7 @@ const Header: React.FC<HeaderProps> = ({
                     <a href="#/" onClick={(e) => { e.preventDefault(); onResetHome(); }} className="hidden md:block group mr-4">
                         {LOGO_URL ? (
                             <img 
-                            src={LOGO_URL} 
+                            src={isDarkMode ? LOGO_DARK_URL : LOGO_URL}
                             alt={STORE_NAME} 
                             className="h-[65px] w-auto object-contain transition-transform duration-300 group-hover:scale-105" 
                             />
@@ -217,7 +217,7 @@ const Header: React.FC<HeaderProps> = ({
                     <a href="#/" onClick={(e) => { e.preventDefault(); onResetHome(); }} className="block">
                         {LOGO_URL ? (
                             <img 
-                            src={LOGO_URL} 
+                            src={isDarkMode ? LOGO_DARK_URL : LOGO_URL}
                             alt={STORE_NAME} 
                             className="h-[65px] w-auto object-contain" 
                             />

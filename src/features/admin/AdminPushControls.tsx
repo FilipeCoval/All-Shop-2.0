@@ -44,7 +44,8 @@ export function AdminPushControls() {
       const title = payload.notification?.title || 'Nova atividade na All-Shop';
       return registration.showNotification(title, {
         body: payload.notification?.body || 'Abra a administração para consultar.',
-        icon: 'https://i.imgur.com/nSiZKBf.png',
+        icon: 'https://www.all-shop.net/brand/all-shop-icon-192.png',
+        badge: 'https://www.all-shop.net/brand/all-shop-badge-96.png',
         data: { link: payload.fcmOptions?.link || payload.data?.link || '/' },
       });
     });

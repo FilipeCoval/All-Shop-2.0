@@ -1,5 +1,5 @@
 
-import { TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, STORE_NAME } from '../constants';
+import { TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, LOGO_SHARE_URL } from '../constants';
 import { Order, OrderItem } from '../types';
 
 export const notifyNewOrder = async (order: Order, customerName: string, targetChatId: string = TELEGRAM_CHAT_ID) => {
@@ -57,7 +57,9 @@ ${itemsList}
 📅 _${dateFormatted} às ${timeFormatted}_
 `;
 
-    const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
+    const canUseBrandedPhoto = Array.from(message).length <= 1000;
+    const telegramMethod = canUseBrandedPhoto ? 'sendPhoto' : 'sendMessage';
+    const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${telegramMethod}`;
 
     try {
         const response = await fetch(url, {
@@ -65,7 +67,12 @@ ${itemsList}
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({
+            body: JSON.stringify(canUseBrandedPhoto ? {
+                chat_id: targetChatId,
+                photo: LOGO_SHARE_URL,
+                caption: message,
+                parse_mode: 'Markdown'
+            } : {
                 chat_id: targetChatId,
                 text: message,
                 parse_mode: 'Markdown'

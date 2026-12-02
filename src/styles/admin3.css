@@ -707,8 +707,9 @@ img { display: block; max-width: 100%; }
 
 .admin-shell { min-height: 100vh; display: grid; grid-template-columns: 250px minmax(0,1fr); background: #f4f6fa; }
 .admin-sidebar { height: 100vh; padding: 24px 15px; position: sticky; top: 0; display: flex; flex-direction: column; background: #101827; color: #dbe4f2; }
-.admin-brand { width: 112px; height: 78px; margin-left: 5px; padding: 6px 10px; display: flex; align-items: center; justify-content: center; border-radius: 16px; background: white; box-shadow: 0 9px 24px rgba(2,6,23,.2); }
-.admin-brand-logo { width: auto; height: 65px; max-width: 100%; object-fit: contain; }
+.admin-brand { width: 138px; height: 82px; margin-left: 3px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 16px; background: transparent; }
+.admin-brand-logo { width: 100%; height: auto; max-height: 82px; object-fit: contain; }
+.admin-brand-logo-icon { display: none; width: 52px; height: 52px; border-radius: 13px; object-fit: cover; }
 .admin-sidebar nav { margin-top: 32px; display: grid; gap: 5px; overflow-y: auto; scrollbar-width: thin; }
 .admin-sidebar nav button, .admin-sidebar-footer button { width: 100%; height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 11px; border: 0; border-radius: 10px; background: transparent; color: #9cabc0; text-align: left; font-size: 13px; font-weight: 700; cursor: pointer; }
 .admin-sidebar nav button:hover, .admin-sidebar nav button.active { background: #1d293a; color: white; }
@@ -1565,8 +1566,9 @@ html.dark .review-images a { border-color: #405169; background: #101e31; }
   .product-hero-image { height: min(520px,70vw); }
   .admin-shell { grid-template-columns: 76px minmax(0,1fr); }
   .admin-sidebar { padding-inline: 10px; }
-  .admin-brand { width: 52px; height: 56px; margin: 0 auto; padding: 5px; justify-content: center; }
-  .admin-brand-logo { width: 42px; height: 46px; object-fit: contain; }
+  .admin-brand { width: 56px; height: 56px; margin: 0 auto; padding: 0; justify-content: center; overflow: hidden; }
+  .admin-brand-logo-full { display: none; }
+  .admin-brand-logo-icon { display: block; }
   .admin-sidebar nav button { justify-content: center; padding: 0; font-size: 0; }
   .admin-nav-label { height: 1px; margin: 9px 7px; overflow: hidden; background: #293547; font-size: 0; }
   .admin-sidebar-footer > span { display: none; }
@@ -1863,11 +1865,8 @@ html.dark .recovery-item.manual-custom-item,.dark .recovery-item.manual-custom-i
 @media (max-width: 900px) { .manual-order-total { grid-template-columns: auto 1fr; }.manual-order-total span,.manual-order-total label { grid-column: 2; }.request-details-grid { grid-template-columns: 1fr 1fr; }.request-photos > div { grid-template-columns: repeat(3,1fr); } }
 @media (max-width: 620px) { .order-create-actions { width: 100%; }.order-create-actions > button { flex: 1 1 0; min-width: 0; padding-inline: 9px; }.recovery-item.manual-custom-item { grid-template-columns: 1fr; }.manual-custom-item > .danger-button { grid-column: 1; justify-self: stretch; }.manual-order-total,.coupon-calculator-result,.request-details-grid { grid-template-columns: 1fr; }.manual-order-total > svg,.manual-order-total span,.manual-order-total label { grid-column: 1; }.manual-order-total .manual-order-final { padding-left: 0; border-left: 0; border-top: 1px solid #dbe4ef; padding-top: 12px; }.request-overview { align-items: flex-start; flex-direction: column; }.request-photos > div { grid-template-columns: repeat(2,1fr); }.cancelled-order-delete { align-items: stretch; flex-direction: column; }.cancelled-order-delete .danger-button { width: 100%; justify-content: center; } }
 
-/* Logótipo oficial reconstruído em vetor, sem o fundo preto do JPG antigo. */
-.allshop-logo { width: 86px; height: 68px; display: grid; grid-template-rows: 39px 23px; justify-items: center; align-content: center; gap: 0; border-radius: 0; background: transparent; }
-.allshop-logo > svg { width: 48px; height: 39px; overflow: visible; fill: none; stroke: #ff710b; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
-.allshop-logo > span { display: flex; align-items: baseline; font-size: 19px; font-weight: 850; line-height: 1; letter-spacing: -.7px; white-space: nowrap; }
-.allshop-logo b { color: #3f3a3a; }.allshop-logo strong { color: #ff710b; }
+/* Identidade oficial: imagem transparente, reutilizada em toda a aplicação. */
+.allshop-logo { width: 102px; height: 72px; display: block; border-radius: 0; background: transparent; object-fit: contain; }
 .site-header .brand, .site-header .brand .allshop-logo { width: 102px; height: 72px; }
 
 /* AllPoints completo */
@@ -1900,7 +1899,7 @@ html.dark .recovery-item.manual-custom-item,.dark .recovery-item.manual-custom-i
   .points-earn-grid,.points-reward-grid,.about-values .page-shell > div { grid-template-columns: 1fr 1fr; }.points-level-grid { grid-template-columns: 1fr; }.about-story { grid-template-columns: 1fr; gap: 35px; }.contact-layout { grid-template-columns: 1fr; }.contact-methods { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 620px) {
-  .site-header .brand,.site-header .brand .allshop-logo { width: 66px; height: 62px; }.site-header .brand .allshop-logo > svg { width: 38px; height: 32px; }.site-header .brand .allshop-logo > span { font-size: 15px; }
+  .site-header .brand,.site-header .brand .allshop-logo { width: 66px; height: 62px; }
   .points-public-page { width: min(100% - 24px,1180px); padding-top: 18px; }.points-public-hero { min-height: 485px; padding: 42px 19px; border-radius: 21px; }.points-public-hero h1 { font-size: 38px; }.points-share { top: 15px; right: 15px; }.points-earn-grid,.points-reward-grid,.about-values .page-shell > div { grid-template-columns: 1fr; }.points-level-section { margin-inline: -4px; padding: 45px 15px; }.points-final-cta { grid-template-columns: 45px 1fr; padding: 24px; }.points-final-cta a { grid-column: 1 / -1; }.about-banner { min-height: 250px; }.about-banner h1 { font-size: 38px; }.about-story { padding-block: 50px; }.about-photo-grid img { height: 220px; }.about-values { padding-block: 50px; }.about-promise { margin-block: 35px; padding: 24px; grid-template-columns: 48px 1fr; }.about-promise a { grid-column: 1 / -1; }.contact-public-page { padding-block: 42px 60px; }.contact-heading h1 { font-size: 37px; }.contact-methods { grid-template-columns: 1fr; }.contact-form { padding: 23px 17px; }.contact-form-grid { grid-template-columns: 1fr; }
 }
 

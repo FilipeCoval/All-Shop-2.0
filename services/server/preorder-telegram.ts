@@ -1,4 +1,4 @@
-import { TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID } from '../../constants.js';
+import { LOGO_SHARE_URL, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID } from '../../constants.js';
 
 const text = (value: unknown, max = 500) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const money = (value: unknown) => Math.max(0, Number(value ?? 0) || 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
@@ -9,6 +9,19 @@ const deliveryAddress = (shipping: Record<string, any>) => shipping.deliveryMeth
       text(shipping.addressExtra, 120),
       [text(shipping.zip, 30), text(shipping.city, 120)].filter(Boolean).join(' '),
     ].filter(Boolean).join('\n') || 'Morada não indicada';
+
+const sendBrandedTelegramMessage = async (token: string, chatId: string, message: string) => {
+  const canUseBrandedPhoto = Array.from(message).length <= 1000;
+  const method = canUseBrandedPhoto ? 'sendPhoto' : 'sendMessage';
+  return fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(8000),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(canUseBrandedPhoto
+      ? { chat_id: chatId, photo: LOGO_SHARE_URL, caption: message }
+      : { chat_id: chatId, text: message }),
+  });
+};
 
 /**
  * Alerts the operations chat after the preorder has been explicitly confirmed
@@ -53,12 +66,7 @@ export async function notifyTelegramOfConfirmedPreorder(order: Record<string, an
   ].filter(Boolean).join('\n');
 
   try {
-    const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      signal: AbortSignal.timeout(8000),
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: message }),
-    });
+    const response = await sendBrandedTelegramMessage(token, chatId, message);
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
       throw new Error(`Telegram devolveu ${response.status}${detail ? `: ${detail.slice(0, 300)}` : ''}`);
@@ -101,12 +109,7 @@ export async function notifyTelegramOfFulfilledPreorder(order: Record<string, an
   ].filter(Boolean).join('\n');
 
   try {
-    const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      signal: AbortSignal.timeout(8000),
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: message }),
-    });
+    const response = await sendBrandedTelegramMessage(token, chatId, message);
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
       throw new Error(`Telegram devolveu ${response.status}${detail ? `: ${detail.slice(0, 300)}` : ''}`);

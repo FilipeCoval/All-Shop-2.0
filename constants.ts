@@ -10,12 +10,20 @@ export const STORE_ADDRESS = {
     country: "Portugal"
 };
 export const CURRENCY = "EUR";
-export const LOGO_URL = "https://i.imgur.com/nSiZKBf.png"; 
 
 // URL OFICIAL DA LOJA
 export const PUBLIC_URL = "https://www.all-shop.net";
 // NOVO DOMÍNIO DEDICADO À PARTILHA
 export const SHARE_URL = "https://share.all-shop.net";
+
+// IDENTIDADE VISUAL OFICIAL
+// URLs absolutas permitem reutilizar a mesma marca na loja, impressão,
+// notificações e serviços externos como Telegram e notificações push.
+export const LOGO_URL = "/brand/all-shop-logo.png";
+export const LOGO_DARK_URL = "/brand/all-shop-logo-dark.png";
+export const LOGO_ICON_URL = "/brand/all-shop-icon-192.png";
+export const LOGO_BADGE_URL = "/brand/all-shop-badge-96.png";
+export const LOGO_SHARE_URL = `${PUBLIC_URL}/brand/all-shop-share-1200x630.png`;
 
 export const SELLER_PHONE = "351933865907"; 
 export const TELEGRAM_LINK = "https://telegram.me/+EEj0ObcKXzJmNjc8"; 

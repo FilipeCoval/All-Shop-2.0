@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Search, User, LogIn, LogOut, Sun, Moon, ShoppingBag } from 'lucide-react';
-import { STORE_NAME, LOGO_URL } from '../constants';
+import { STORE_NAME, LOGO_URL, LOGO_DARK_URL } from '../constants';
 import { User as UserType, Product } from '../types';
 import { productStartingPrice } from '../src/domain/productPresentation';
 
@@ -86,7 +86,7 @@ const MobileMenu: React.FC<MobileMenuProps> = ({
         <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between bg-gray-50 dark:bg-gray-900/50">
           <a href="#/" onClick={handleHomeClick} className="flex items-center gap-2">
             {LOGO_URL ? (
-                <img src={LOGO_URL} alt={STORE_NAME} className="h-10 w-auto object-contain" />
+                <img src={isDarkMode ? LOGO_DARK_URL : LOGO_URL} alt={STORE_NAME} className="h-10 w-auto object-contain" />
             ) : (
                 <span className="text-xl font-bold text-gray-900 dark:text-white">{STORE_NAME}</span>
             )}

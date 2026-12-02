@@ -44,8 +44,8 @@ export async function notifyAdminsOfNewOrder(database: Firestore, order: Record<
     data: { type: preorder ? 'new_preorder' : 'new_order', orderId, link },
     webpush: {
       notification: {
-        icon: 'https://i.imgur.com/nSiZKBf.png',
-        badge: 'https://i.imgur.com/nSiZKBf.png',
+        icon: 'https://www.all-shop.net/brand/all-shop-icon-192.png',
+        badge: 'https://www.all-shop.net/brand/all-shop-badge-96.png',
         tag: `allshop-order-${orderId}`,
         renotify: true,
       },

@@ -4,13 +4,13 @@ import { effectiveProductPrice } from '../src/domain/productPricing.js';
 
 // --- CONSTANTES ---
 const STORE_NAME = "All-Shop";
-const LOGO_URL = "https://i.imgur.com/nSiZKBf.png";
 const PUBLIC_URL = "https://www.all-shop.net";
 const SHARE_URL = "https://share.all-shop.net";
 const FIREBASE_PROJECT_ID = "allshop-store-70851";
+const LOGO_URL = `${PUBLIC_URL}/brand/all-shop-share-1200x630.png`;
 
-// Banner de alta qualidade para a Home (Mesma imagem do index.html)
-const HOME_BANNER = "https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?q=80&w=1200&auto=format&fit=crop";
+// Pré-visualização oficial usada na Home, Telegram, WhatsApp e redes sociais.
+const HOME_BANNER = `${PUBLIC_URL}/brand/all-shop-share-1200x630.png`;
 
 // Helpers para Firestore REST
 const parseFirestoreField = (field: any) => {
@@ -109,7 +109,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       description = `⭐️ 4.9/5 • ${product.category}\n🔥 OFERTA RELÂMPAGO! Stock Nacional 🇵🇹\n🚚 Entrega 24h • Garantia 3 Anos\n👇 Toque aqui para ver detalhes!`;
       
       // Fallback de segurança para imagem do produto
-      const safeDomains = ['firebasestorage.googleapis.com', 'imgur.com', 'alicdn.com', 'aliexpress.com', 'kwcdn.com', 'images.unsplash.com'];
+      const safeDomains = ['firebasestorage.googleapis.com', 'imgur.com', 'alicdn.com', 'aliexpress.com', 'kwcdn.com', 'images.unsplash.com', 'all-shop.net'];
       finalImage = product.image;
       const isSafe = finalImage && safeDomains.some(domain => finalImage.includes(domain));
       if (!isSafe) finalImage = LOGO_URL;

@@ -103,8 +103,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             tokens: tokens,
             webpush: {
                 notification: {
-                    icon: 'https://i.imgur.com/nSiZKBf.png', // Logótipo da Loja
-                    image: image || 'https://i.imgur.com/nSiZKBf.png', // Imagem do Produto ou Fallback
+                    icon: 'https://www.all-shop.net/brand/all-shop-icon-192.png',
+                    badge: 'https://www.all-shop.net/brand/all-shop-badge-96.png',
+                    image: image || 'https://www.all-shop.net/brand/all-shop-share-1200x630.png',
                 },
                 fcmOptions: {
                     link: link || 'https://www.all-shop.net' // Link ao clicar

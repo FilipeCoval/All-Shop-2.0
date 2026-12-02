@@ -44,7 +44,7 @@ async function notifySupportReply(database: ReturnType<typeof getAdminDb>, userI
       tokens,
       notification: { title: 'Resposta do suporte All-Shop', body: subject || 'Tem uma nova mensagem do suporte.' },
       webpush: {
-        notification: { icon: 'https://i.imgur.com/nSiZKBf.png' },
+        notification: { icon: 'https://www.all-shop.net/brand/all-shop-icon-192.png', badge: 'https://www.all-shop.net/brand/all-shop-badge-96.png' },
         fcmOptions: { link: 'https://www.all-shop.net/#account' },
       },
     });
