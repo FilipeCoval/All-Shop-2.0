@@ -80,6 +80,10 @@ function CaseEditor({ record, lots, busy, run }: { record: AfterSalesCase; lots:
   const perform = (payload: Record<string, unknown>, success: string) => run({ ...payload, caseId: record.id, version: record.version }, success);
   const available = lots.filter((lot) => Number(lot.publicProductId) === record.productId && (lot.variant ?? '').trim().toLowerCase() === record.variant.trim().toLowerCase() && inventoryLotPhysicalQuantity(lot) > 0)
     .flatMap((lot) => (lot.units ?? []).filter((unit) => unit.status === 'AVAILABLE' && !unit.soldToOrder).map((unit) => ({ serial: displayUnitCode(unit), supplier: lot.supplierName })));
+  const needsFinalDestination = record.unitState === 'AWAITING_RETURN' || record.unitState === 'RECEIVED';
+  const finalDestinationHelp = record.unitState === 'AWAITING_RETURN'
+    ? 'Passo pendente: confirme primeiro quando a unidade antiga chegar. Depois indique se foi enviada ao fornecedor, devolvida ao cliente, abatida ou se não houve devolução física.'
+    : 'Passo pendente: a unidade antiga está recebida e bloqueada para venda. Quando a entregar aos correios, escolha “Enviado ao fornecedor”, indique o rastreio e carregue em “Guardar acompanhamento”.';
   const reasonAction = (operation: string, extra: Record<string, unknown> = {}) => {
     const note = window.prompt(operation === 'close' ? 'Conclusão do processo:' : 'Motivo da correção / reabertura (mínimo 5 caracteres):');
     if (note) void perform({ operation, note, date: eventDate, ...extra }, 'Alteração registada no histórico.');
@@ -121,7 +125,8 @@ function CaseEditor({ record, lots, busy, run }: { record: AfterSalesCase; lots:
       <h4>Custos e reembolsos</h4>
       {!record.money.length && <p className="field-help">Sem movimentos. Um reembolso prometido deve ser registado como pendente.</p>}
       <div className="after-sales-ledger">{record.money.map((entry) => <article key={entry.id}><div><strong>{entry.reversalOf ? 'Estorno · ' : ''}{AFTER_SALES_MONEY_LABELS[entry.kind]}</strong><span>{entry.note}</span><small>{entry.date} · {entry.status === 'PENDING' ? 'Pendente' : entry.status === 'CANCELLED' ? 'Cancelado' : 'Confirmado'}{entry.reversedBy ? ' · Estornado' : ''}</small>{entry.reference && <small>Documento: {entry.reference}</small>}</div><b>{euro(afterSalesImpact(entry))}</b>{record.state === 'OPEN' && <div className="after-sales-actions">{entry.status === 'PENDING' && <><button type="button" onClick={() => { if (window.confirm('Confirma que o valor foi efetivamente pago / recebido na data indicada acima?')) void perform({ operation: 'settle', entryId: entry.id, date: eventDate }, 'Movimento confirmado e incluído no relatório.'); }}>Confirmar pagamento / receção</button><button type="button" onClick={() => reasonAction('cancel_money', { entryId: entry.id })}>Cancelar previsão</button></>}{entry.status === 'CONFIRMED' && !entry.automatic && !entry.reversalOf && !entry.reversedBy && <button type="button" onClick={() => reasonAction('reverse', { entryId: entry.id })}>Estornar erro</button>}</div>}</article>)}</div>
-      {record.state === 'OPEN' && <button type="button" className="save-button secondary" onClick={() => reasonAction('close')}>Concluir processo</button>}
+      {record.state === 'OPEN' && needsFinalDestination && <p className="after-sales-next-step" role="status"><strong>Falta dar destino à unidade antiga.</strong>{finalDestinationHelp}</p>}
+      {record.state === 'OPEN' && <button type="button" className="save-button secondary" disabled={needsFinalDestination} onClick={() => reasonAction('close')}>{needsFinalDestination ? 'Falta indicar o destino final' : 'Concluir processo'}</button>}
     </fieldset>
     <details><summary>Histórico deste processo</summary><ol className="after-sales-history">{record.history.slice().reverse().map((entry, index) => <li key={index}><strong>{entry.text}</strong><small>{new Date(entry.date).toLocaleString('pt-PT')} · {entry.actor}</small></li>)}</ol></details>
   </details>;

@@ -73,5 +73,8 @@ assert.match(read('src/features/admin/AdminDashboard.tsx'), /src=\{LOGO_ICON_URL
 assert.match(read('services/telegramNotifier.ts'), /sendPhoto/);
 assert.match(read('services/server/preorder-telegram.ts'), /sendPhoto/);
 assert.match(read('index.html'), /all-shop-share-1200x630\.png/);
+assert.match(read('index.html'), /all-shop-favicon-32\.png\?v=2/);
+assert.match(read('admin.html'), /all-shop-favicon-48\.png\?v=2/);
+assert.match(read('scripts/build-brand-assets.ps1'), /New-BrandFavicon 32 0/);
 
 console.log('Brand identity regressions: OK');

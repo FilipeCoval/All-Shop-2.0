@@ -163,7 +163,8 @@ export function planAfterSales({ order, cases, lots, reservations, products, inp
       summary = 'Unidade inspecionada e reposta no stock: ' + record.originalSerial + ' · ' + text(input.note);
     } else if (input.operation === 'close') {
       if (record.money.some((entry) => entry.status === 'PENDING')) fail('Existem valores pendentes. Confirme ou cancele esses movimentos antes de fechar.');
-      if (record.unitState === 'AWAITING_RETURN' || record.unitState === 'RECEIVED') fail('Indique o destino final da unidade antes de fechar o processo.');
+      if (record.unitState === 'AWAITING_RETURN') fail('A unidade antiga ainda está marcada como “A aguardar devolução”. Registe a receção e, depois, o destino final antes de concluir.');
+      if (record.unitState === 'RECEIVED') fail('A unidade antiga ainda está marcada como “Recebida”. Depois de a entregar aos correios, escolha “Enviado ao fornecedor”, indique o rastreio e guarde o acompanhamento antes de concluir.');
       if (record.kind === 'EXCHANGE' && !record.replacement) fail('Registe a substituição antes de fechar a troca.');
       if (text(input.note).length < 5) fail('Indique a conclusão do processo.');
       record.state = 'CLOSED'; summary = 'Processo concluído: ' + text(input.note);

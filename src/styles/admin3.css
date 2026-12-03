@@ -2711,6 +2711,8 @@ html.dark .audit-details { border-color: #33445b; background: #0b1627; color: #c
 .after-sales-ledger a { text-decoration: underline; }
 .after-sales-actions { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: 8px; }
 .after-sales-actions button { border: 1px solid var(--line); padding: 9px; background: var(--surface); color: inherit; border-radius: 9px; cursor: pointer; font-size: 12px; }
+.after-sales-next-step { display: grid; gap: 5px; padding: 12px 14px; border: 1px solid #fdba74; border-radius: 12px; background: #fff7ed; color: #9a3412; font-size: 12px; }
+html.dark .after-sales-next-step { border-color: #9a3412; background: rgba(154,52,18,.2); color: #fed7aa; }
 .after-sales-history { padding-left: 20px; display: grid; gap: 12px; font-size: 12px; }
 .after-sales-report { padding: 20px; margin: 20px 0; }
 .after-sales-report header { padding: 0 0 16px; }

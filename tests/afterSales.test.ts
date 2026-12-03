@@ -68,6 +68,7 @@ create();
 assert.throws(() => execute({ operation: 'update', unitState: 'RETURNED_TO_STOCK' }), /inspeção/);
 assert.throws(() => execute({ operation: 'restock', inspected: true, note: 'Revenda segura', date: '2026-11-30' }), /receção/);
 execute({ operation: 'update', unitState: 'RECEIVED' });
+assert.throws(() => execute({ operation: 'close', note: 'Processo concluído' }), /entregar aos correios/);
 execute({ operation: 'restock', inspected: true, note: 'Inspecionado sem danos', date: '2026-11-30' });
 assert.equal(inventoryLotPhysicalQuantity(context.lots[0]), 1);
 assert.equal(context.lots[0].units[0].soldToOrder, '');

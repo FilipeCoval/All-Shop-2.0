@@ -102,12 +102,24 @@ function New-BrandIcon([int]$size, [int]$padding, [string]$name) {
   $canvas.Bitmap.Dispose()
 }
 
+function New-BrandFavicon([int]$size, [int]$padding, [string]$name) {
+  # Browser tabs render favicons at only 16 px. Use a transparent canvas and
+  # the tight artwork bounds so the mark stays large and has no white tile.
+  $canvas = New-Canvas $size $size ([System.Drawing.Color]::Transparent)
+  $source = [System.Drawing.Rectangle]::new($minX, $minY, ($maxX - $minX + 1), ($maxY - $minY + 1))
+  $target = [System.Drawing.Rectangle]::new($padding, $padding, $size - (2 * $padding), $size - (2 * $padding))
+  Draw-Contained $canvas.Graphics $master $source $target
+  $canvas.Graphics.Dispose()
+  Save-Png $canvas.Bitmap $name
+  $canvas.Bitmap.Dispose()
+}
+
 New-BrandIcon 512 54 'all-shop-icon-512.png'
 New-BrandIcon 512 92 'all-shop-icon-maskable-512.png'
 New-BrandIcon 192 20 'all-shop-icon-192.png'
 New-BrandIcon 180 19 'all-shop-apple-touch-icon-180.png'
-New-BrandIcon 48 5 'all-shop-favicon-48.png'
-New-BrandIcon 32 3 'all-shop-favicon-32.png'
+New-BrandFavicon 48 1 'all-shop-favicon-48.png'
+New-BrandFavicon 32 0 'all-shop-favicon-32.png'
 
 # Monochrome notification badge for Android.
 $badgeSource = [System.Drawing.Bitmap]::new($markSource.Width, $markSource.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
