@@ -12,6 +12,8 @@ const updatePrompt = read('components/NativeUpdatePrompt.tsx');
 const orderTutorial = read('components/OrderTutorial.tsx');
 const installPrompt = read('components/InstallPrompt.tsx');
 const appEntry = read('index.tsx');
+const androidBuildScript = read('scripts/build-android.ps1');
+const signingSetupScript = read('scripts/setup-play-signing.ps1');
 
 assert.match(capacitorConfig, /appId:\s*'pt\.allshop\.app'/);
 assert.match(capacitorConfig, /webDir:\s*'dist'/);
@@ -19,6 +21,8 @@ assert.doesNotMatch(capacitorConfig, /server:\s*\{[^}]*url:/s, 'a app publicada 
 assert.match(capacitorConfig, /allowMixedContent:\s*false/);
 assert.match(androidBuild, /applicationId "pt\.allshop\.app"/);
 assert.match(androidBuild, /com\.google\.android\.play:app-update:2\.1\.0/);
+assert.match(androidBuild, /releaseKeystorePropertiesFile/);
+assert.match(androidBuild, /signingConfig signingConfigs\.release/);
 assert.doesNotMatch(androidManifest, /REQUEST_INSTALL_PACKAGES/, 'a versão Play não instala APKs por fora');
 assert.match(androidManifest, /android:usesCleartextTraffic="false"/);
 assert.match(androidManifest, /android:autoVerify="true"/);
@@ -35,5 +39,10 @@ assert.match(orderTutorial, /allshop:pending-external-order/);
 assert.match(orderTutorial, /allshop:native-resume/);
 assert.match(installPrompt, /isNativeAllShopApp/);
 assert.match(appEntry, /if \(!isNativeAllShopApp\) registerAllShopPwa\(\)/);
+assert.match(androidBuildScript, /all-shop-play-signed\.aab/);
+assert.match(androidBuildScript, /android\\keystore\.properties/);
+assert.match(signingSetupScript, /all-shop-upload\.jks/);
+assert.match(signingSetupScript, /validity 10000/);
+assert.match(signingSetupScript, /O=All-Shop/);
 
 console.log('Android native shell regressions: OK');

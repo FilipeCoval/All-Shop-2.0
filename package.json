@@ -12,6 +12,7 @@
     "build": "vite build",
     "build:admin": "vite build --config vite.admin.config.ts",
     "android:sync": "npm run build && cap sync android",
+    "android:setup-play-signing": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-play-signing.ps1",
     "android:debug": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android.ps1 -Target debug",
     "android:bundle": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android.ps1 -Target bundle",
     "android:open": "cap open android",

@@ -22,21 +22,35 @@ O script procura Java 21 em `JAVA_HOME` ou em `.tools/jdk-*`, deteta o Android S
 
 ## Criar o bundle da Google Play
 
+Na primeira configuração, crie a chave de upload:
+
+```powershell
+npm run android:setup-play-signing
+```
+
+O script guarda a chave, o certificado público e as instruções de backup em `Documentos\All-Shop Google Play`. Recusa substituir uma chave que já exista.
+
+Depois:
+
 ```powershell
 npm run android:bundle
 ```
 
-Resultado local: `artifacts/android/all-shop-release-unsigned.aab`.
+Resultado local: `artifacts/android/all-shop-play-signed.aab`.
 
 Antes de enviar uma versão à Play Console:
 
 1. aumentar `versionCode` e `versionName` em `android/app/build.gradle`;
-2. configurar a chave de upload/assinatura fora do Git;
+2. confirmar que a chave de upload continua guardada fora do Git;
 3. gerar o AAB assinado;
 4. publicar primeiro numa faixa de teste interno;
 5. confirmar a atualização a partir de uma instalação feita pela Google Play.
 
 Nunca guardar a palavra-passe ou o ficheiro da chave no GitHub. Os formatos `.jks`, `.keystore` e `android/keystore.properties` estão ignorados.
+
+Na Play Console deve ser ativado o **Play App Signing**. A Google gera e protege a chave de assinatura da aplicação; a All-Shop conserva apenas a chave de upload. O package ID `pt.allshop.app` e a aplicação criada na Play Console não podem ser trocados entre versões.
+
+A APK de debug é assinada com uma chave de teste diferente. Quem a instalar manualmente terá de a desinstalar uma vez antes de instalar a primeira versão proveniente da Google Play. Depois disso, as atualizações da Play não apagam dados nem exigem reinstalação.
 
 ## Atualizações dentro da aplicação
 
