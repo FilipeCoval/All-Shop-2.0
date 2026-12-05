@@ -12,18 +12,40 @@ interface OrderTutorialProps {
 const OrderTutorial: React.FC<OrderTutorialProps> = ({ message, platform, actionUrl, onComplete, isLoading = false }) => {
   const [copied, setCopied] = useState(false);
   const [step, setStep] = useState(0); // 0: Copy, 1: Open, 2: Send
+  const [externalAppOpened, setExternalAppOpened] = useState(false);
+
+  const pendingOrderKey = 'allshop:pending-external-order';
 
   const platformName = platform === 'wa' ? 'WhatsApp' : 'Telegram';
   const platformColor = platform === 'wa' ? 'bg-green-500' : 'bg-blue-500';
   const platformIcon = platform === 'wa' ? <MessageCircle size={32} /> : <Send size={32} />;
 
-  // Looping Animation
   useEffect(() => {
+    const restorePendingStep = () => {
+      try {
+        const pending = JSON.parse(localStorage.getItem(pendingOrderKey) || 'null') as { message?: string } | null;
+        if (pending?.message !== message) return;
+        setExternalAppOpened(true);
+        setStep(2);
+      } catch {
+        localStorage.removeItem(pendingOrderKey);
+      }
+    };
+
+    restorePendingStep();
+    window.addEventListener('allshop:native-resume', restorePendingStep);
+    return () => window.removeEventListener('allshop:native-resume', restorePendingStep);
+  }, [message]);
+
+  // A demonstração roda até o cliente abrir a aplicação externa. Depois disso,
+  // permanece no passo de envio mesmo que o Android suspenda e retome a All-Shop.
+  useEffect(() => {
+    if (externalAppOpened) return;
     const interval = setInterval(() => {
         setStep((prev) => (prev + 1) % 3);
     }, 3500); // 3.5 seconds per step
     return () => clearInterval(interval);
-  }, []);
+  }, [externalAppOpened]);
 
   const copyOrderMessage = async (): Promise<boolean> => {
     try {
@@ -76,7 +98,15 @@ const OrderTutorial: React.FC<OrderTutorialProps> = ({ message, platform, action
     }
 
     setCopied(copiedSuccessfully);
+    setExternalAppOpened(true);
     setStep(2);
+
+    localStorage.setItem(pendingOrderKey, JSON.stringify({
+      message,
+      platform,
+      actionUrl,
+      openedAt: new Date().toISOString(),
+    }));
 
     // Abrir separadamente preserva o checkout no navegador. Quando o cliente
     // regressa do Telegram, continua no botão "Já enviei o pedido".
@@ -223,7 +253,10 @@ const OrderTutorial: React.FC<OrderTutorialProps> = ({ message, platform, action
         </div>
 
         <button 
-            onClick={() => onComplete(false)}
+            onClick={() => {
+              localStorage.removeItem(pendingOrderKey);
+              onComplete(false);
+            }}
             disabled={isLoading}
             className="w-full py-3 text-sm font-bold text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors border border-transparent hover:border-gray-200 dark:hover:border-gray-700 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed"
         >

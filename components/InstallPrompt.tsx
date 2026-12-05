@@ -7,6 +7,7 @@ import {
   installAllShopPwa,
   subscribePwaClient,
 } from '../src/pwa/pwaClient';
+import { isNativeAllShopApp } from '../src/native/nativeRuntime';
 
 const InstallPrompt: React.FC = () => {
   const [isVisible, setIsVisible] = useState(false);
@@ -40,6 +41,8 @@ const InstallPrompt: React.FC = () => {
     const installed = await installAllShopPwa();
     if (installed) setIsVisible(false);
   };
+
+  if (isNativeAllShopApp) return null;
 
   if (pwaState.needRefresh && !updateDismissed) {
     return (

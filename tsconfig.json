@@ -18,5 +18,11 @@
     "types": ["vite/client", "node"]
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "dist-admin",
+    "android",
+    "Arquivo All-Shop Antigo 2026-12-02"
+  ]
 }

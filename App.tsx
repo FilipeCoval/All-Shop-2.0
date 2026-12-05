@@ -52,6 +52,7 @@ import LoginModal from './components/LoginModal';
 import ResetPasswordModal from './components/ResetPasswordModal'; 
 import ClientArea from './components/ClientArea';
 import InstallPrompt from './components/InstallPrompt';
+import NativeUpdatePrompt from './components/NativeUpdatePrompt';
 import ProductComparator from './components/ProductComparator';
 import { ADMIN_EMAILS, STORE_NAME, LOYALTY_TIERS, LOGO_URL, LOGO_DARK_URL, INITIAL_PRODUCTS } from './constants';
 import { Product, CartItem, User, Order, Review, ProductVariant, UserTier, PointHistory, OrderItem } from './types';
@@ -808,6 +809,7 @@ const App: React.FC = () => {
       <main className="flex-grow w-full flex flex-col">{renderContent()}</main>
       
       <InstallPrompt /> 
+      <NativeUpdatePrompt />
 
       <footer className="bg-gray-900 text-gray-400 py-12 border-t border-gray-800 mt-auto pb-[calc(3rem+env(safe-area-inset-bottom))]">
         <div className="container mx-auto px-4 grid grid-cols-1 md:grid-cols-4 gap-8 text-center md:text-left">

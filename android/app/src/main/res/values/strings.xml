@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">All-Shop</string>
+    <string name="title_activity_main">All-Shop</string>
+    <string name="package_name">pt.allshop.app</string>
+    <string name="custom_url_scheme">pt.allshop.app</string>
+</resources>

@@ -4,8 +4,10 @@ import ReactDOM from 'react-dom/client';
 import './src/index.css';
 import App from './App';
 import { registerAllShopPwa } from './src/pwa/pwaClient';
+import { initializeNativeRuntime, isNativeAllShopApp, notifyNativeAppReady } from './src/native/nativeRuntime';
 
-registerAllShopPwa();
+initializeNativeRuntime();
+if (!isNativeAllShopApp) registerAllShopPwa();
 
 // A aplicação de administração tem uma instalação PWA independente.
 // Se um sistema operativo reutilizar por engano a janela da loja, enviamo-lo
@@ -96,3 +98,5 @@ root.render(
     </ErrorBoundary>
   </React.StrictMode>
 );
+
+window.requestAnimationFrame(() => void notifyNativeAppReady());

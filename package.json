@@ -11,6 +11,10 @@
     "dev:admin": "vite --config vite.admin.config.ts",
     "build": "vite build",
     "build:admin": "vite build --config vite.admin.config.ts",
+    "android:sync": "npm run build && cap sync android",
+    "android:debug": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android.ps1 -Target debug",
+    "android:bundle": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android.ps1 -Target bundle",
+    "android:open": "cap open android",
     "preview": "vite preview",
     "preview:admin": "vite preview --config vite.admin.config.ts",
     "start": "tsx server.ts",
@@ -36,6 +40,7 @@
     "test:reports": "tsx tests/reportTimeline.test.ts && tsx tests/orderProductValuation.test.ts",
     "test:after-sales": "tsx tests/afterSales.test.ts && tsx tests/afterSalesTransaction.test.ts",
     "test:pwa": "tsx tests/pwaConfig.test.ts && tsx tests/floatingAssistant.test.ts",
+    "test:android": "tsx tests/nativeAndroid.test.ts",
     "test:brand": "tsx tests/brandIdentity.test.ts",
     "test:checkout": "tsx tests/checkoutCore.test.ts",
     "test:preorder": "tsx tests/preorderOffer.test.ts && tsx tests/preorderFlow.test.ts && tsx tests/preorderRouting.test.ts",
@@ -43,9 +48,14 @@
     "test:shipping-label": "tsx tests/shippingLabel.test.ts",
     "test:admin-audit": "tsx tests/adminAudit.test.ts",
     "test:regression": "npm run test:checkout && npm run test:fulfillment && npm run test:cancellation && npm run test:stock && npm run test:identity && npm run test:admin-request && npm run test:admin-error && npm run test:admin-routing && npm run test:inventory-identity && npm run test:availability && npm run test:presentation && npm run test:pricing && npm run test:filament-request && npm run test:catalog-content && npm run test:cashback && npm run test:support && npm run test:clients && npm run test:reports && npm run test:pwa && npm run test:brand && npm run test:preorder && npm run test:cancelled-order-deletion && npm run test:shipping-label && npm run test:admin-audit",
-    "check": "npm run lint && npm run test:regression && npm run test:cart-reservations && npm run test:quantity-reservations && npm run test:after-sales && npm run build && npm run build:admin"
+    "check": "npm run lint && npm run test:regression && npm run test:cart-reservations && npm run test:quantity-reservations && npm run test:after-sales && npm run test:android && npm run build && npm run build:admin"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4",
     "@google/genai": "latest",
     "@supabase/supabase-js": "^2.106.2",
     "@tailwindcss/postcss": "^4.2.1",
@@ -68,6 +78,8 @@
     "tsx": "^4.21.0"
   },
   "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3",
     "@types/express": "^5.0.6",
     "@types/node": "^20.12.0",
     "@types/react": "^18.3.3",
