@@ -12,6 +12,7 @@ import { applyFulfillmentToPackages, FulfillmentError, fulfillmentItemsFromPacka
 import { cancelledOrderDeletionIssue } from '../cancelledOrderDeletion.js';
 import { adminAuditEntry, adminRequestId } from '../adminAudit.js';
 import { notifyTelegramOfFulfilledPreorder } from '../../../services/server/preorder-telegram.js';
+import { notifyTelegramOfRecordedOrder } from '../../../services/server/order-telegram.js';
 import { mutateAfterSales } from '../afterSales.js';
 import { applyQuantityRelease, orderQuantityHolds, ownsOrderHold, prepareQuantityRelease, QUANTITY_RESERVATION_MODE } from '../orderQuantityReservations.js';
 import { allocateReservationSummaries, syncInventoryReservedSummary, toReservationRecord } from '../../../services/server/stock-utils.js';
@@ -288,7 +289,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
       } else {
         orderSnapshot = await transaction.get(orderRef);
       }
-      const withDocument = (order: DocumentData, changed = true) => ({ order, documentId: orderRef.id, changed });
+      const withDocument = (order: DocumentData, changed = true, firstConfirmation = false) => ({ order, documentId: orderRef.id, changed, firstConfirmation });
       const now = new Date().toISOString();
 
       if (creatingOrder) {
@@ -965,7 +966,11 @@ export default async function handler(request: VercelRequest, response: VercelRe
         summary: action === 'set_status' ? 'Estado da encomenda alterado.' : action === 'update_tracking' ? 'Rastreio atualizado.' : 'Pedido do cliente revisto.',
         requestId,
       }));
-      return withDocument({ ...order, ...update, id: orderId });
+      const confirmedStates = ['Processamento', 'Pago'];
+      const firstConfirmation = action === 'set_status' && preorder?.kind !== 'PREORDER'
+        && (order.status ?? 'Pendente') === 'Pendente' && confirmedStates.includes(String(update.status))
+        && !(Array.isArray(order.statusHistory) && order.statusHistory.some(entry => confirmedStates.includes(String(entry?.status))));
+      return withDocument({ ...order, ...update, id: orderId }, true, firstConfirmation);
     });
     const result = transactionResult.order;
     const persistedOrderRef = database.collection('orders').doc(transactionResult.documentId);
@@ -986,6 +991,13 @@ export default async function handler(request: VercelRequest, response: VercelRe
         fulfillmentNotification: { ...notification, attemptedAt },
         ...(telegramNotification ? { fulfillmentTelegramNotification: { ...telegramNotification, attemptedAt } } : {}),
       }).catch(() => undefined);
+    }
+    if (transactionResult.firstConfirmation) {
+      try {
+        telegramNotification = await notifyTelegramOfRecordedOrder(result);
+      } catch {
+        console.warn('[order-telegram] O estado foi guardado, mas o aviso Telegram falhou.');
+      }
     }
     return response.status(200).json({ success: true, order: result, ...(notification ? { notification } : {}), ...(telegramNotification ? { telegramNotification } : {}) });
   } catch (error) {

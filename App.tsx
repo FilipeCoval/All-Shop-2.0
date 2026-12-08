@@ -61,7 +61,6 @@ import { doc, getDoc, setDoc, updateDoc, collection, getDocs, onSnapshot } from 
 
 import { useStock } from './hooks/useStock'; 
 import { usePublicProducts } from './hooks/usePublicProducts';
-import { notifyNewOrder } from './services/telegramNotifier';
 import { supabaseSync } from './services/supabaseSync';
 import LoyaltyPage from './components/LoyaltyPage';
 import { trackVisit } from './services/analyticsService';
@@ -664,27 +663,11 @@ const App: React.FC = () => {
           });
           setCartItems([]);
 
-          // A encomenda já está gravada. As notificações e o backup são tarefas
-          // independentes: a falha de uma nunca deve impedir as restantes.
-          const backgroundResults = await Promise.allSettled([
-              notifyNewOrder(savedOrder, user ? user.name : savedOrder.shippingInfo.name),
-              Promise.resolve().then(() => supabaseSync.saveOrder(savedOrder)),
-              fetch('/api/send-push', {
-                   method: 'POST',
-                   headers: { 'Content-Type': 'application/json' },
-                   body: JSON.stringify({
-                       target: 'admins',
-                       title: 'Nova Encomenda! 💰',
-                       body: `Pedido ${savedOrder.id} de ${new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(savedOrder.total)} recebido de ${savedOrder.shippingInfo.name}.`,
-                       link: 'https://www.all-shop.net/#dashboard'
-                   })
-               }).then((pushResponse) => {
-                   if (!pushResponse.ok) throw new Error(`Push devolveu ${pushResponse.status}`);
-               }),
-          ]);
-          const backgroundFailures = backgroundResults.filter((result) => result.status === 'rejected');
-          if (backgroundFailures.length) {
-              console.error('Algumas tarefas posteriores ao checkout falharam:', backgroundFailures);
+          // Os avisos são enviados pelo servidor depois de gravar a encomenda.
+          try {
+              await supabaseSync.saveOrder(savedOrder);
+          } catch (backupError) {
+              console.error('Falha no backup após guardar a encomenda:', backupError);
           }
           return true;
       } catch (error: any) {

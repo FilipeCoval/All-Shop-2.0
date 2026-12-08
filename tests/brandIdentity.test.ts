@@ -52,7 +52,7 @@ const identitySources = [
   'components/Header.tsx',
   'components/MobileMenu.tsx',
   'App.tsx',
-  'services/telegramNotifier.ts',
+  'services/server/order-telegram.ts',
   'services/server/preorder-telegram.ts',
   'services/server/admin-push.ts',
   'src/components/BrandLogo.tsx',
@@ -70,8 +70,11 @@ assert.match(read('constants.ts'), /LOGO_URL = "\/brand\/all-shop-logo\.png"/);
 assert.match(read('components/Header.tsx'), /isDarkMode \? LOGO_DARK_URL : LOGO_URL/);
 assert.match(read('src/features/admin/AdminDashboard.tsx'), /src=\{LOGO_DARK_URL\}/);
 assert.match(read('src/features/admin/AdminDashboard.tsx'), /src=\{LOGO_ICON_URL\}/);
-assert.match(read('services/telegramNotifier.ts'), /sendPhoto/);
-assert.match(read('services/server/preorder-telegram.ts'), /sendPhoto/);
+assert.match(read('services/server/order-telegram.ts'), /sendPhoto/);
+assert.match(read('services/server/preorder-telegram.ts'), /sendOperationsTelegramMessage/);
+for (const clientFile of ['constants.ts', 'App.tsx', 'components/Dashboard.tsx']) {
+  assert.doesNotMatch(read(clientFile), /TELEGRAM_BOT_TOKEN|TELEGRAM_CHAT_ID|api\.telegram\.org\/bot|notifyNewOrder|server\/order-telegram/);
+}
 assert.match(read('index.html'), /all-shop-share-1200x630\.png/);
 assert.match(read('index.html'), /all-shop-favicon-32\.png\?v=2/);
 assert.match(read('admin.html'), /all-shop-favicon-48\.png\?v=2/);

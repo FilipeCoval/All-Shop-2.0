@@ -34,7 +34,6 @@ import SupportTicketModal from './SupportTicketModal';
 import AnalyticsModal from './AnalyticsModal';
 import CategoriesTab from './CategoriesTab';
 import { useStoreCategories } from '../hooks/useStoreCategories';
-import { notifyNewOrder } from '../services/telegramNotifier';
 import { supabaseSync } from '../services/supabaseSync';
 import { reviewOrderRequest, setOrderStatus } from '../services/api';
 import { isSupabaseEnabled } from '../services/supabaseConfig';
@@ -1111,14 +1110,6 @@ const Dashboard: React.FC<DashboardProps> = ({ user, isAdmin }) => {
 
       setAllOrders(prev => prev.map(order => order.id === orderId ? mergedOrder : order));
       if (selectedOrderDetails?.id === orderId) setSelectedOrderDetails(mergedOrder);
-
-      if (currentOrder.status === 'Pendente' && (newStatus === 'Processamento' || newStatus === 'Pago')) {
-          try {
-              await notifyNewOrder(mergedOrder, mergedOrder.shippingInfo?.name || 'Cliente');
-          } catch (notifyError) {
-              console.error('Erro ao notificar via Telegram:', notifyError);
-          }
-      }
 
       void supabaseSync.saveOrder(mergedOrder);
   };

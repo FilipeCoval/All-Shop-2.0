@@ -17,6 +17,7 @@ import {
 } from '../services/server/stock-utils.js';
 import { normalizeProductAvailabilityMode } from '../src/domain/productAvailability.js';
 import { notifyAdminsOfNewOrder } from '../services/server/admin-push.js';
+import { notifyTelegramOfRecordedOrder } from '../services/server/order-telegram.js';
 import { adminAuditEntry } from '../src/server/adminAudit.js';
 import { orderQuantityHolds, QUANTITY_RESERVATION_MODE } from '../src/server/orderQuantityReservations.js';
 
@@ -90,7 +91,7 @@ const parseItems = (itemsInput: unknown): RequestedItem[] => {
   return [...grouped.values()];
 };
 
-export function createFinalizeOrderHandler(firestore = db, identify = getRequestIdentity, notify = notifyAdminsOfNewOrder) {
+export function createFinalizeOrderHandler(firestore = db, identify = getRequestIdentity, notify = notifyAdminsOfNewOrder, notifyTelegram = notifyTelegramOfRecordedOrder) {
 return async function handler(req: Request, res: Response) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido.' });
   if (!firestore) return res.status(503).json({ error: 'O checkout está temporariamente indisponível. Tente novamente dentro de momentos.' });
@@ -330,11 +331,12 @@ return async function handler(req: Request, res: Response) {
     });
 
     if (!result.alreadyFinalized) {
-      try {
-        await notify(firestore, result.order);
-      } catch (pushError) {
-        console.warn('[new-order-push] A encomenda foi guardada, mas o aviso aos administradores falhou.', pushError instanceof Error ? pushError.message : pushError);
-      }
+      const [push, telegram] = await Promise.allSettled([
+        Promise.resolve().then(() => notify(firestore, result.order)),
+        Promise.resolve().then(() => notifyTelegram(result.order)),
+      ]);
+      if (push.status === 'rejected') console.warn('[new-order-push] A encomenda foi guardada, mas o aviso aos administradores falhou.');
+      if (telegram.status === 'rejected') console.warn('[order-telegram] A encomenda foi guardada, mas o aviso Telegram falhou.');
     }
 
     return res.status(200).json({ success: true, ...result });

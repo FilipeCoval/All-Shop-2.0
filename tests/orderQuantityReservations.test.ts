@@ -7,7 +7,7 @@ import { projectPublicStock } from '../src/server/stockProjection';
 import { isExpiredCartReservation } from '../src/server/expireCartReservations';
 
 const documents = new Map<string, any>();
-let sequence = 0, notices = 0;
+let sequence = 0, notices = 0, telegramNotices = 0;
 let conflict: (() => void) | undefined;
 const ref = (path: string) => ({ path, id: path.split('/').pop()! });
 const snapshot = (r: any) => ({ id: r.id, ref: r, exists: documents.has(r.path), data: () => structuredClone(documents.get(r.path)) });
@@ -40,13 +40,18 @@ const database: any = {
  }
 };
 function seed() {
- documents.clear(); notices=0;
+ documents.clear(); notices=0; telegramNotices=0;
  documents.set('products_public/6',{name:'TV Box',price:59.49,stock:3});
  documents.set('products_inventory/lot',{publicProductId:6,quantityBought:3,quantitySold:0,purchasePrice:40,units:['6115','6104','8978'].map(s=>({id:s,serialNumber:s,status:'AVAILABLE'}))});
 }
 const identify:any=async()=>({userId:'customer',ownerKey:'user:customer',email:'customer@example.test'});
 const notify:any=async()=>{notices++;};
-const checkout=createFinalizeOrderHandler(database,identify,notify);
+const notifyTelegram=async(order: Record<string, any>)=>{
+ assert.deepEqual(order.items,documents.get(`orders/${order.id}`)?.items,'O Telegram recebe apenas artigos já gravados pelo servidor');
+ telegramNotices++;
+ return {sent:true,skipped:false};
+};
+const checkout=createFinalizeOrderHandler(database,identify,notify,notifyTelegram);
 const call=async(id='AS-123456',quantity=1,extra:any={})=>{
  let code=0,payload:any;
  await checkout({method:'POST',body:{idempotencyKey:id,items:[{productId:6,quantity}],shippingInfo:{name:'Test',email:'customer@example.test',phone:'000000000',deliveryMethod:'Pickup'},...extra}} as any,{status:(c:number)=>{code=c;return {json:(p:any)=>{payload=p;}};}} as any);
@@ -64,10 +69,11 @@ assert.equal(documents.get('products_inventory/lot').reserved,1);
 const firstHold=[...documents].find(([p])=>p.startsWith('stock_reservations/'))!;
 assert.equal(isExpiredCartReservation(firstHold[0].split('/')[1],firstHold[1],Date.now()+1000*60*60*24),false,'Cart expiry cannot release an order');
 const count=documents.size;
-assert.equal((await call()).code,200);assert.equal(documents.size,count);assert.equal(notices,1);
+assert.equal((await call()).code,200);assert.equal(documents.size,count);assert.equal(notices,1);assert.equal(telegramNotices,1);
 assert.equal((await call('AS-654321',2)).code,200);
 assert.equal(documents.get('products_public/6').stock,0);
 assert.equal((await call('AS-222222')).code,409,'Other reserved quantities cannot be resold');
+assert.equal(telegramNotices,2,'Tentativas rejeitadas não enviam avisos');
 
 const lot={id:'lot',...documents.get('products_inventory/lot')};
 const plan=planStoredOrderFulfillment({orderId:'AS-123456',orderItems:[{productId:6,quantity:1}],lots:[lot],serialNumbers:['8978'],stockDeducted:false,stockReservationMode:'QUANTITY',fulfilledAt:'2026-12-01'});
