@@ -186,3 +186,7 @@ export async function setOrderStatus(orderId: string, status: string) {
   });
   return parseResponse(response);
 }
+
+export async function addOrderItems(input: { orderId: string; requestId: string; revision: number; items: Array<{ productId: number; selectedVariant: string; quantity: number }>; preview?: boolean; expectedTotal?: number }) {
+  return parseResponse(await fetch('/api/update-order', { method: 'POST', headers: await requestHeaders(), body: JSON.stringify({ action: 'add_order_items', ...input }) }));
+}

@@ -2,6 +2,8 @@ import type { Request, Response } from 'express';
 import { FieldValue, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { db } from '../services/firebase-admin.js';
 import { getRequestIdentity } from '../services/server/request-identity.js';
+import { createOrderAmendmentHandler } from '../src/server/orderAmendment.js';
+import { assertAmendmentPaid, settledAmendmentPayment } from '../src/domain/orderAmendment.js';
 import {
   getMatchingBatches,
   normaliseEmail,
@@ -217,6 +219,7 @@ export default async function handler(req: Request, res: Response) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido.' });
   const firestore = db;
   if (!firestore) return res.status(503).json({ error: 'O serviço de encomendas está temporariamente indisponível.' });
+  if (req.body?.action === 'add_order_items') return createOrderAmendmentHandler(firestore)(req, res);
 
   try {
     const identity = await getRequestIdentity(req);
@@ -242,6 +245,7 @@ export default async function handler(req: Request, res: Response) {
         if (!orderSnapshot.exists) throw new Error('Encomenda não encontrada.');
         const order = orderSnapshot.data() || {};
         const currentStatus = String(order.status || 'Pendente');
+        if (['Enviado', 'Entregue', 'Levantamento em Loja'].includes(newStatus)) assertAmendmentPaid(order);
         if (currentStatus === newStatus) return safeOrderForOwner(orderSnapshot.id, order);
         if (order.stockReservationMode === QUANTITY_RESERVATION_MODE) {
           if (['Cancelado', 'Devolvido'].includes(currentStatus)) throw new Error('Uma encomenda fechada não pode ser reaberta.');
@@ -273,6 +277,7 @@ export default async function handler(req: Request, res: Response) {
           }),
         };
         if (['Pendente', 'Processamento', 'Pago'].includes(newStatus)) {
+          if (newStatus === 'Pago' && order.amendmentPayment) update.amendmentPayment = settledAmendmentPayment(order, now);
           update.fulfillmentStatus = null;
         }
 

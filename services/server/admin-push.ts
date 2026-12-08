@@ -6,7 +6,7 @@ import { allowedAdminEmails } from '../../src/server/adminAuth.js';
 const clean = (value: unknown, max = 500) => String(value ?? '').trim().slice(0, max);
 
 const adminPwaLink = (orderId: string) => {
-  const base = clean(process.env.ADMIN_PWA_URL, 1000) || 'https://all-shop-admin.vercel.app/';
+  const base = clean(process.env.ADMIN_PWA_URL, 1000) || 'https://www.all-shop.net/admin';
   const separator = base.includes('?') ? '&' : '?';
   return `${base}${separator}tab=orders&order=${encodeURIComponent(orderId)}`;
 };
@@ -33,15 +33,16 @@ export async function notifyAdminsOfNewOrder(database: Firestore, order: Record<
   const customer = clean(order.shippingInfo?.name || order.shippingInfo?.email, 120) || 'Novo cliente';
   const total = Number(order.total || 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
   const preorder = order.preorder?.kind === 'PREORDER' ? order.preorder : null;
+  const amended = order.notificationKind === 'order_amended';
   const deposit = Number(preorder?.depositDue || 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
   const link = adminPwaLink(orderId);
   const result = await getMessaging(getApp()).sendEachForMulticast({
     tokens: uniqueTokens,
     notification: {
-      title: preorder ? `Nova pré-reserva #${orderId}` : `Nova encomenda #${orderId}`,
+      title: amended ? `Encomenda alterada #${orderId}` : preorder ? `Nova pré-reserva #${orderId}` : `Nova encomenda #${orderId}`,
       body: preorder ? `${customer} · sinal de ${deposit} · total ${total}` : `${customer} · ${total}`,
     },
-    data: { type: preorder ? 'new_preorder' : 'new_order', orderId, link },
+    data: { type: amended ? 'order_amended' : preorder ? 'new_preorder' : 'new_order', orderId, link },
     webpush: {
       notification: {
         icon: 'https://www.all-shop.net/brand/all-shop-icon-192.png',

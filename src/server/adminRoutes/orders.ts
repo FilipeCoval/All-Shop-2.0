@@ -9,6 +9,7 @@ import { projectPublicStock, type LotData, type ReservationData } from '../stock
 import { applyPartialCancellation, calculateCancellationRefund, validateCancellationItems } from '../orderCancellation.js';
 import { activeReservedQuantity, allocateSale, normalizeVariant, toMillis } from '../checkoutCore.js';
 import { applyFulfillmentToPackages, FulfillmentError, fulfillmentItemsFromPackages, fulfillmentUnitSerial, isOrderFulfillmentComplete, planStoredOrderFulfillment, prepareLotsForFulfillmentSerialCorrection, type FulfillmentLot, type FulfillmentPackage } from '../orderFulfillment.js';
+import { amendmentBlocksDispatch, settledAmendmentPayment } from '../../domain/orderAmendment.js';
 import { cancelledOrderDeletionIssue } from '../cancelledOrderDeletion.js';
 import { adminAuditEntry, adminRequestId } from '../adminAudit.js';
 import { notifyTelegramOfFulfilledPreorder } from '../../../services/server/preorder-telegram.js';
@@ -618,6 +619,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
       }
 
       if (action === 'fulfill_order' || action === 'correct_fulfillment_serials') {
+        if (amendmentBlocksDispatch(order)) throw new ApiError(409, 'Confirme o pagamento da alteração antes de expedir.');
         const correctingSerials = action === 'correct_fulfillment_serials';
         // Se a primeira resposta se perder depois do commit, a repetição do mesmo
         // pedido deve confirmar o resultado já guardado, não apresentar um erro.
@@ -872,6 +874,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
 
       if (action === 'set_status') {
         const status = text(request.body?.status, 60);
+        if (['Enviado', 'Entregue', 'Levantamento em Loja'].includes(status) && amendmentBlocksDispatch(order)) throw new ApiError(409, 'Confirme o pagamento da alteração antes de expedir.');
+        if (status === 'Pago' && order.amendmentPayment) update.amendmentPayment = settledAmendmentPayment(order, now);
         if (!STATUSES.has(status)) throw new ApiError(400, 'Estado inválido.');
         if (preorder?.kind === 'PREORDER' && status === 'Cancelado') {
           throw new ApiError(409, 'Cancele esta pré-reserva pelo botão próprio para libertar a vaga corretamente.');

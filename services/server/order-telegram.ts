@@ -60,3 +60,34 @@ export function notifyTelegramOfRecordedOrder(order: Record<string, any>) {
     ...items,
   ].join('\n'), 'recorded-order');
 }
+
+export async function notifyTelegramOfAmendedOrder(order: Record<string, any>, change: Record<string, any>) {
+  const lines = (items: any[]) => items.map(i => `• ${i.quantity}× ${telegramText(i.name, 85)}${i.selectedVariant ? ` (${telegramText(i.selectedVariant, 60)})` : ''} · ${telegramMoney(i.price * i.quantity)}`);
+  const sections = [
+    '✏️ ENCOMENDA ALTERADA — NÃO É UMA NOVA ENCOMENDA',
+    `Ref: #${telegramText(order.id, 80)} · alteração ${change.revision}`,
+    `Cliente: ${telegramText(order.shippingInfo?.name, 120)}`,
+    `Tel: ${telegramText(order.shippingInfo?.phone, 40)}`,
+    `Morada: ${telegramDeliveryAddress(order.shippingInfo || {})}`,
+    '', 'ACRESCENTADO NESTA ALTERAÇÃO:', ...lines(change.additions || []),
+    '', `Total anterior: ${telegramMoney(change.previousTotal)}`,
+    `Novo total: ${telegramMoney(change.total)}`,
+    `Já pago: ${telegramMoney(change.paidAmount)} · Por pagar: ${telegramMoney(change.due)}`,
+    ...(change.refundDue > 0 ? [`A devolver ao cliente: ${telegramMoney(change.refundDue)}`] : []),
+    change.due > 0 ? (order.shippingInfo?.paymentMethod === 'Cobrança' ? 'Valor em falta a cobrar na entrega.' : '⚠️ NÃO EXPEDIR: pagamento por confirmar na dashboard.') : 'Pagamento sem saldo em falta.',
+    '', 'LISTA ATUALIZADA PARA PREPARAÇÃO:', ...lines(change.updatedItems || order.items || []),
+    `https://www.all-shop.net/admin?tab=orders&order=${encodeURIComponent(order.id)}`,
+  ];
+  // Telegram text has a hard limit. Never silently cut products from the packing list.
+  const chunks: string[] = [];
+  for (const section of sections) {
+    const last = chunks.length - 1;
+    if (last < 0 || chunks[last].length + section.length + 1 > 3400) chunks.push(section);
+    else chunks[last] += '\n' + section;
+  }
+  for (let index = 0; index < chunks.length; index++) {
+    const result = await sendOperationsTelegramMessage(`#${order.id} · alteração ${change.revision} · ${index + 1}/${chunks.length}\n${chunks[index]}`, 'amended-order');
+    if (!result.sent) return result;
+  }
+  return { sent: true, skipped: false };
+}

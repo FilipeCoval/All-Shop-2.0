@@ -2,6 +2,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
+    "api/update-order.ts": {
+      "maxDuration": 60
+    },
     "api/admin.ts": {
       "maxDuration": 60
     }

@@ -90,6 +90,8 @@ export interface AdminOrderPackage {
 }
 
 export interface AdminOrder {
+  amendmentPayment?: import('../../domain/orderAmendment').OrderAmendmentPayment;
+  amendmentRevision?: number;
   afterSalesCount?: number;
   afterSalesUnits?: AfterSalesPublicUnit[];
   id: string;
