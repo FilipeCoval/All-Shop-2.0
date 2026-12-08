@@ -7,6 +7,14 @@ import { productSaleIsBlocked } from '../src/domain/productAvailability';
 
 const euro = (n: number) => n.toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
 const searchable = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-PT');
+const additionLimit = (product: Product | undefined, order: Order, selectedVariant: string) => {
+  if (!product || product.isFreebie || productSaleIsBlocked(product)) return 0;
+  const variant = product.variants?.find(v => v.name === selectedVariant);
+  if (product.variants?.length && !variant) return 0;
+  const originalQuantity = order.items.reduce((sum, i) => sum + (typeof i !== 'string' && i.productId === product.id && (i.selectedVariant || '') === selectedVariant ? i.quantity : 0), 0);
+  const limit = Math.min(20 - originalQuantity, Number(variant?.stock ?? product.stock), Number(product.maxQuantityPerOrder || 20) - originalQuantity);
+  return Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
+};
 function ProductPhoto({ image, name }: { image?: string; name: string }) {
   const [failed, setFailed] = useState(false);
   return image && !failed ? <img src={image} alt={name} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-contain" /> : <Package className="h-9 w-9 text-slate-400" aria-label="Sem fotografia" />;
@@ -19,9 +27,8 @@ function ProductChoice({ product, items, order, disabled, onAdd }: { product: Pr
   const variant = variants.find(v => v.name === chosen);
   const selectedVariant = variant?.name || '';
   const quantity = items.find(i => i.productId === product.id && i.selectedVariant === selectedVariant)?.quantity || 0;
-  const originalQuantity = order.items.reduce((sum, i) => sum + (typeof i !== 'string' && i.productId === product.id && (i.selectedVariant || '') === selectedVariant ? i.quantity : 0), 0);
   const stock = Number(variant?.stock ?? product.stock);
-  const limit = Math.max(0, Math.min(20 - originalQuantity, stock, Number(product.maxQuantityPerOrder || 20) - originalQuantity));
+  const limit = additionLimit(product, order, selectedVariant);
   const ready = !variants.length || !!variant;
   const price = variant?.price ?? effectiveProductPrice(product);
   return <article aria-label={product.name} className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800/60">
@@ -47,8 +54,13 @@ export default function OrderAmendmentModal({ order, products, onClose }: { orde
   const visibleProducts = availableProducts.filter(p => searchable([p.name, p.category, ...(p.variants || []).map(v => v.name)].join(' ')).includes(searchable(search.trim())));
   const addedQuantity = items.reduce((sum, i) => sum + i.quantity, 0);
   const add = (productId: number, selectedVariant: string) => {
-    const existing = items.findIndex(i => i.productId === productId && i.selectedVariant === selectedVariant);
-    setItems(existing >= 0 ? items.map((i, index) => index === existing ? { ...i, quantity: Math.min(20, i.quantity + 1) } : i) : [...items, { productId, selectedVariant, quantity: 1 }]);
+    if (busy) return;
+    const limit = additionLimit(products.find(p => p.id === productId), order, selectedVariant);
+    setItems(previous => {
+      const existing = previous.findIndex(i => i.productId === productId && i.selectedVariant === selectedVariant);
+      if (limit <= 0 || (existing < 0 && previous.length >= 20)) return previous;
+      return existing >= 0 ? previous.map((i, index) => index === existing ? { ...i, quantity: Math.min(limit, i.quantity + 1) } : i) : [...previous, { productId, selectedVariant, quantity: 1 }];
+    });
     setPreview(null); setError('');
   };
   const submit = async (final: boolean) => {
@@ -71,7 +83,7 @@ export default function OrderAmendmentModal({ order, products, onClose }: { orde
             {items.length > 0 && <section aria-label="Artigos a acrescentar" className="space-y-3 rounded-xl border border-orange-200 bg-orange-50 p-3 dark:border-orange-900 dark:bg-orange-950/20"><h3 className="text-sm font-bold">A acrescentar · {addedQuantity} artigo(s)</h3>{items.map((i, index) => {
               const product = products.find(p => p.id === i.productId);
               const variant = product?.variants?.find(v => v.name === i.selectedVariant);
-              return <div key={`${i.productId}:${i.selectedVariant}`} className="flex items-center gap-2 rounded-xl bg-white p-2 dark:bg-slate-800"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-50 p-1"><ProductPhoto image={variant?.image || product?.image} name={product?.name || 'Produto'}/></div><div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{product?.name}</p><small className="text-slate-500 dark:text-slate-400">{i.selectedVariant}</small><div className="mt-1 flex items-center gap-3"><button aria-label={`Diminuir quantidade de ${product?.name} ${i.selectedVariant}`} onClick={() => setItems(items.flatMap((item, n) => n !== index ? [item] : item.quantity > 1 ? [{ ...item, quantity: item.quantity - 1 }] : []))} className="rounded-lg border p-2 dark:border-slate-600"><Minus size={14}/></button><span className="text-sm font-bold">{i.quantity}</span><button aria-label={`Retirar ${product?.name} ${i.selectedVariant}`} onClick={() => setItems(items.filter((_, n) => n !== index))} className="p-2 text-red-600 dark:text-red-400"><Trash2 size={16}/></button></div></div></div>;
+              return <div key={`${i.productId}:${i.selectedVariant}`} className="flex items-center gap-2 rounded-xl bg-white p-2 dark:bg-slate-800"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-50 p-1"><ProductPhoto image={variant?.image || product?.image} name={product?.name || 'Produto'}/></div><div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{product?.name}</p><small className="text-slate-500 dark:text-slate-400">{i.selectedVariant}</small><div className="mt-1 flex items-center gap-3"><button disabled={busy} aria-label={`Diminuir quantidade de ${product?.name} ${i.selectedVariant}`} onClick={() => setItems(items.flatMap((item, n) => n !== index ? [item] : item.quantity > 1 ? [{ ...item, quantity: item.quantity - 1 }] : []))} className="rounded-lg border p-2 dark:border-slate-600"><Minus size={14}/></button><span aria-label={`Quantidade de ${product?.name} ${i.selectedVariant}`} className="text-sm font-bold">{i.quantity}</span><button type="button" disabled={busy || i.quantity >= additionLimit(product, order, i.selectedVariant)} aria-label={`Aumentar quantidade de ${product?.name} ${i.selectedVariant}`} title={i.quantity >= additionLimit(product, order, i.selectedVariant) ? 'Limite de stock ou da encomenda atingido' : 'Aumentar quantidade'} onClick={() => add(i.productId, i.selectedVariant)} className="rounded-lg border p-2 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600"><Plus size={14}/></button><button disabled={busy} aria-label={`Retirar ${product?.name} ${i.selectedVariant}`} onClick={() => setItems(items.filter((_, n) => n !== index))} className="p-2 text-red-600 dark:text-red-400"><Trash2 size={16}/></button></div></div></div>;
             })}</section>}
             <div className="sticky -top-4 z-10 bg-white py-3 dark:bg-slate-900"><label htmlFor="amend-search" className="sr-only">Pesquisar produtos</label><div className="flex items-center gap-2 rounded-xl border border-slate-300 px-3 dark:border-slate-600 dark:bg-slate-800"><Search size={18} className="shrink-0 text-slate-400"/><input id="amend-search" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Pesquisar produto, cor ou versão…" className="min-w-0 flex-1 bg-transparent py-3 text-sm outline-none"/>{search && <button aria-label="Limpar pesquisa" onClick={() => setSearch('')} className="p-1"><X size={16}/></button>}</div><p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{visibleProducts.length} {visibleProducts.length === 1 ? 'produto disponível' : 'produtos disponíveis'} · Escolha a versão e acrescente.</p></div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{visibleProducts.map(product => <ProductChoice key={product.id} product={product} items={items} order={order} disabled={busy} onAdd={add}/>)}</div>
