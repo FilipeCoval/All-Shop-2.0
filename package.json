@@ -38,6 +38,7 @@
     "test:catalog-content": "tsx tests/catalogContentHealth.test.ts",
     "test:cashback": "tsx tests/cashbackReceipt.test.ts",
     "test:support": "tsx tests/supportConversation.test.ts",
+    "test:support-browser": "node tests/adminSupportBrowser.test.mjs",
     "test:clients": "tsx tests/clientInsights.test.ts",
     "test:reports": "tsx tests/reportTimeline.test.ts && tsx tests/orderProductValuation.test.ts",
     "test:after-sales": "tsx tests/afterSales.test.ts && tsx tests/afterSalesTransaction.test.ts",

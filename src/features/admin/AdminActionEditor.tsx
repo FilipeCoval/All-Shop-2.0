@@ -1,4 +1,4 @@
-import { Calculator, Clock, ExternalLink, Image as ImageIcon, MessageSquare, Save, Send, UserRound, X } from 'lucide-react';
+import { Calculator, CheckCircle2, Clock, ExternalLink, Headphones, Image as ImageIcon, MessageSquare, Save, Send, UserRound, X } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { firestore } from '../../lib/firebase';
@@ -31,7 +31,7 @@ export function AdminActionEditor({ target, orders = [], users = [], products = 
   }, [target]);
 
   if (!target) return null;
-  if (target.kind === 'ticket') return <SupportTicketEditor ticket={target.value} onClose={onClose} onSaved={onSaved} />;
+  if (target.kind === 'ticket') return <SupportTicketEditor key={target.value.id} ticket={target.value} onClose={onClose} onSaved={onSaved} />;
   if (target.kind === 'client') return <ClientDetailsEditor client={target.value} orders={orders} users={users} onClose={onClose} onSaved={onSaved} />;
   const title = target.kind === 'coupon' ? (target.value ? 'Editar cupão' : 'Novo cupão') : target.kind === 'request' ? 'Gerir pedido' : (target.value ? 'Editar categoria' : 'Nova categoria');
   const set = (key: string, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }));
@@ -83,7 +83,15 @@ function SupportTicketEditor({ ticket, onClose, onSaved }: { ticket: SupportTick
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const markingRead = useRef(false);
-  const threadEnd = useRef<HTMLDivElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const mounted = useRef(true);
+  const busy = saving || sending;
+  const resolved = ['Resolvido', 'Fechado'].includes(current.status || '');
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     setCurrent(ticket);
@@ -113,43 +121,56 @@ function SupportTicketEditor({ ticket, onClose, onSaved }: { ticket: SupportTick
     if (markingRead.current || !adminMutationsAvailable) return;
     markingRead.current = true;
     void markSupportTicketRead(current.id)
-      .then(() => onSaved())
+      .then(() => { if (mounted.current) return onSaved(); })
       .catch(() => { markingRead.current = false; });
   }, [current.id, current.unreadAdmin, onSaved]);
 
   const conversation = useMemo(() => buildSupportConversation(current), [current]);
-  useEffect(() => threadEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), [conversation.length]);
+  useEffect(() => {
+    // Scroll APIs may return a Promise in newer browsers. Never return that
+    // value from an effect: React would try to call it as cleanup on close.
+    // Move only the conversation, not the dashboard or the drawer itself.
+    thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: 'smooth' });
+  }, [conversation.length]);
 
   const saveSettings = async (event: FormEvent) => {
-    event.preventDefault(); setSaving(true); setError(null); setNotice(null);
+    event.preventDefault();
+    if (busy) return;
+    setSaving(true); setError(null); setNotice(null);
     try {
       await updateSupportTicket(current.id, status, priority);
-      setNotice('Estado e prioridade atualizados.');
+      if (mounted.current) {
+        setCurrent(previous => ({ ...previous, status, priority }));
+      }
       await onSaved();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível atualizar o pedido.'); }
-    finally { setSaving(false); }
+      if (mounted.current) setNotice(status === 'Resolvido' ? 'Pedido marcado como resolvido. Pode fechar a conversa.' : 'Estado e prioridade atualizados.');
+    } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : 'Não foi possível atualizar o pedido.'); }
+    finally { if (mounted.current) setSaving(false); }
   };
 
   const sendReply = async (event: FormEvent) => {
     event.preventDefault();
     const message = reply.trim();
-    if (!message) return;
+    if (!message || busy) return;
     setSending(true); setError(null); setNotice(null);
     try {
       await updateSupportTicket(current.id, status, priority, message);
-      setReply('');
-      setNotice('Mensagem enviada ao cliente.');
+      if (mounted.current) {
+        setReply('');
+        setCurrent(previous => ({ ...previous, status, priority }));
+      }
       await onSaved();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível enviar a mensagem.'); }
-    finally { setSending(false); }
+      if (mounted.current) setNotice('Mensagem enviada ao cliente.');
+    } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : 'Não foi possível enviar a mensagem.'); }
+    finally { if (mounted.current) setSending(false); }
   };
 
   return <>
-    <button className="editor-backdrop" onClick={onClose} aria-label="Fechar conversa" />
-    <aside className="editor-drawer support-editor open">
+    <button className="editor-backdrop" disabled={busy} onClick={onClose} aria-label="Fechar conversa" />
+    <aside className="editor-drawer support-editor open" role="dialog" aria-modal="true" aria-labelledby="support-dialog-title">
       <header>
-        <div><p className="eyebrow">Suporte</p><h2>{current.subject || 'Pedido de suporte'}</h2><small>#{current.id.slice(-6)}</small></div>
-        <button className="icon-button" onClick={onClose} aria-label="Fechar"><X /></button>
+        <div className="support-heading"><span className="support-heading-icon"><Headphones /></span><div><p className="eyebrow">Apoio ao cliente · #{current.id.slice(-6)}</p><h2 id="support-dialog-title">{current.subject || 'Pedido de suporte'}</h2><div className="support-heading-meta"><span className={`support-state-pill ${resolved ? 'resolved' : 'active'}`}>{resolved ? <CheckCircle2/> : <MessageSquare/>}{current.status || 'Aberto'}</span><small><Clock/> {formatSupportDate(current.updatedAt || current.createdAt)}</small></div></div></div>
+        <button className="icon-button" disabled={busy} onClick={onClose} aria-label="Fechar"><X /></button>
       </header>
       <div className="support-editor-body">
         <section className="support-ticket-summary">
@@ -159,30 +180,30 @@ function SupportTicketEditor({ ticket, onClose, onSaved }: { ticket: SupportTick
         </section>
 
         <form className="support-settings" onSubmit={saveSettings}>
-          <Field label="Estado"><select value={status} onChange={(event) => setStatus(event.target.value)}><option>Aberto</option><option>Em Análise</option><option>Resolvido</option><option>Fechado</option></select></Field>
-          <Field label="Prioridade"><select value={priority} onChange={(event) => setPriority(event.target.value)}><option>Baixa</option><option>Média</option><option>Alta</option></select></Field>
-          <button className="secondary-button" disabled={!adminMutationsAvailable || saving}><Save /> {saving ? 'A guardar…' : 'Guardar estado'}</button>
+          <Field label="Estado"><select aria-label="Estado do pedido" disabled={busy} value={status} onChange={(event) => setStatus(event.target.value)}><option>Aberto</option><option>Em Análise</option><option>Resolvido</option><option>Fechado</option></select></Field>
+          <Field label="Prioridade"><select aria-label="Prioridade do pedido" disabled={busy} value={priority} onChange={(event) => setPriority(event.target.value)}><option>Baixa</option><option>Média</option><option>Alta</option></select></Field>
+          <button className="save-button" disabled={!adminMutationsAvailable || busy}><Save /> {saving ? 'A guardar…' : 'Guardar estado'}</button>
         </form>
+        {notice && <p className="form-success support-feedback" role="status"><CheckCircle2/>{notice}</p>}
+        {error && <p className="form-error support-feedback" role="alert">{error}</p>}
 
         <section className="support-thread-card">
           <header><div><MessageSquare /><span><strong>Conversa com o cliente</strong><small>{conversation.length} {conversation.length === 1 ? 'mensagem' : 'mensagens'}</small></span></div>{current.unreadAdmin && <b>Nova mensagem</b>}</header>
-          <div className="support-thread" aria-live="polite">
+          <div ref={thread} className="support-thread" aria-live="polite" aria-label="Mensagens da conversa">
             {conversation.length === 0 && <p className="support-empty">Ainda não existem mensagens nesta conversa.</p>}
             {conversation.map((message) => <article key={message.id} className={`support-message ${message.role === 'admin' ? 'from-admin' : message.role === 'system' ? 'from-system' : 'from-client'}`}>
               <div><strong>{message.role === 'admin' ? 'All-Shop' : message.role === 'system' ? 'Sistema' : message.senderName || current.customerName || 'Cliente'}</strong><time>{formatSupportDate(message.timestamp)}</time></div>
               <p>{message.text}</p>
               {message.attachments?.length ? <div className="support-attachments">{message.attachments.map((attachment, index) => <a key={`${message.id}:${index}`} href={attachment} target="_blank" rel="noreferrer">Ver anexo {index + 1}</a>)}</div> : null}
             </article>)}
-            <div ref={threadEnd} />
           </div>
           <form className="support-compose" onSubmit={sendReply}>
-            <textarea rows={4} maxLength={3000} value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Escreva a resposta para o cliente…" aria-label="Resposta ao cliente" />
-            <div><small>{reply.length}/3000</small><button className="save-button" disabled={!adminMutationsAvailable || sending || !reply.trim()}><Send /> {sending ? 'A enviar…' : 'Enviar mensagem'}</button></div>
+            <label htmlFor="support-reply">Responder ao cliente</label>
+            <textarea id="support-reply" rows={3} disabled={busy} maxLength={3000} value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Escreva a sua resposta…" aria-label="Resposta ao cliente" />
+            <div><small>{reply.length}/3000 · Resposta visível na Área de Cliente</small><button className="save-button" disabled={!adminMutationsAvailable || busy || !reply.trim()}><Send /> {sending ? 'A enviar…' : 'Enviar mensagem'}</button></div>
           </form>
         </section>
         {!adminMutationsAvailable && <p className="safe-action-note">As respostas estão disponíveis no ambiente publicado.</p>}
-        {notice && <p className="form-success">{notice}</p>}
-        {error && <p className="form-error">{error}</p>}
       </div>
     </aside>
   </>;
