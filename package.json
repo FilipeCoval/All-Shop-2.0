@@ -1,7 +1,7 @@
 {
   "name": "allshop-store",
   "private": true,
-  "version": "1.1.7",
+  "version": "1.1.8",
   "type": "module",
   "engines": {
     "node": ">=18.0.0"
@@ -15,6 +15,7 @@
     "android:setup-play-signing": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-play-signing.ps1",
     "android:debug": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android.ps1 -Target debug",
     "android:bundle": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android.ps1 -Target bundle",
+    "android:apk": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android.ps1 -Target apk",
     "android:open": "cap open android",
     "preview": "vite preview",
     "preview:admin": "vite preview --config vite.admin.config.ts",

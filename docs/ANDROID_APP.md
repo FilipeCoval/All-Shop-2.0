@@ -6,7 +6,7 @@ A aplicação oficial usa Capacitor e inclui o `dist/` da loja dentro da APK/AAB
 
 - Nome: `All-Shop`
 - Package ID: `pt.allshop.app`
-- Versão no código: `1.1.7` (`versionCode 10107`); confirmar sempre em `android/app/build.gradle` antes de distribuir.
+- Versão no código: `1.1.8` (`versionCode 10108`); confirmar sempre em `android/app/build.gradle` antes de distribuir.
 - Android mínimo: 7.0 / API 24
 - Target: API 36
 
@@ -18,7 +18,9 @@ O código integra `@capacitor/push-notifications` e o canal `allshop_alerts`, in
 
 Antes de compilar, no Firebase `allshop-store-70851`, abrir Definições do projeto → As suas aplicações → Android `pt.allshop.app`. Se ainda não existir, registar uma aplicação Android com esse package ID exato. Descarregar `google-services.json` e colocá-lo em `android/app/google-services.json` (ignorado no Git). Não usar uma chave privada de conta de serviço nem o token Telegram.
 
-O script valida projeto e package ID e bloqueia a compilação se faltar esta configuração. Não foi distribuída uma APK com esta alteração enquanto esse ficheiro está em falta. Antes da próxima distribuição, aumentar versionCode/versionName e manter a assinatura existente; não criar outra chave. Depois testar com a APK em primeiro plano, em segundo plano e com o ecrã bloqueado.
+O script valida projeto e package ID e bloqueia a compilação se faltar esta configuração. O ficheiro foi obtido pela sessão Firebase autorizada e guardado localmente em 12/12/2026, sem o incluir no Git. A versão 1.1.8 acrescenta o módulo nativo; manter a assinatura existente, sem criar outra chave. Testar a receção real com a APK em primeiro plano, em segundo plano e com o ecrã bloqueado antes de publicar na Play Store.
+
+Para criar uma APK com a assinatura existente: `npm run android:apk`. Resultado: `artifacts/android/all-shop-signed.apk`. `npm run android:debug` usa a assinatura de desenvolvimento e não substitui uma instalação com assinatura de produção.
 
 ### Verificação das notificações nos aparelhos
 

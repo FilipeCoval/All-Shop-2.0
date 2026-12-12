@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('debug', 'bundle')]
+    [ValidateSet('debug', 'bundle', 'apk')]
     [string]$Target = 'debug'
 )
 
@@ -48,7 +48,7 @@ try {
     & npx cap sync android
     if ($LASTEXITCODE -ne 0) { throw 'A sincronização do projeto Android falhou.' }
 
-    if ($Target -eq 'bundle' -and -not (Test-Path -LiteralPath (Join-Path $projectRoot 'android\keystore.properties'))) {
+    if ($Target -in @('bundle', 'apk') -and -not (Test-Path -LiteralPath (Join-Path $projectRoot 'android\keystore.properties'))) {
         throw 'A assinatura da Google Play não está configurada. Execute primeiro npm run android:setup-play-signing.'
     }
 
@@ -58,6 +58,10 @@ try {
             & .\gradlew.bat bundleRelease --no-daemon
             $source = Join-Path $projectRoot 'android\app\build\outputs\bundle\release\app-release.aab'
             $destination = Join-Path $projectRoot 'artifacts\android\all-shop-play-signed.aab'
+        } elseif ($Target -eq 'apk') {
+            & .\gradlew.bat assembleRelease --no-daemon
+            $source = Join-Path $projectRoot 'android\app\build\outputs\apk\release\app-release.apk'
+            $destination = Join-Path $projectRoot 'artifacts\android\all-shop-signed.apk'
         } else {
             & .\gradlew.bat assembleDebug --no-daemon
             $source = Join-Path $projectRoot 'android\app\build\outputs\apk\debug\app-debug.apk'
