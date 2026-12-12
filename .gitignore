@@ -133,6 +133,7 @@ artifacts/android/*.aab
 *.jks
 *.keystore
 android/keystore.properties
+android/app/google-services.json
 .env*
 .wrangler/
 .dev.vars*

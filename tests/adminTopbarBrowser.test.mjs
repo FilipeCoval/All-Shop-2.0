@@ -13,7 +13,7 @@ const server = await createServer({ server: { host: '127.0.0.1', port: 5184, str
     const path = id.replace(/\\/g, '/');
     if (path.endsWith('/src/features/admin/adminApi.ts')) return 'export const loadAdminSnapshot=()=>window.__supportTest.snapshot(); export const subscribeSupportTickets=(next)=>window.__supportTest.subscribe(next);';
     if (path.endsWith('/src/lib/firebase.ts')) return 'export const auth=null,firestore={},isFirebaseConfigured=true;';
-    if (path.endsWith('/services/firebaseConfig.ts')) return 'export const auth=null,storage={},db={},dbDefault={},modularDb={},messaging=null; export const requestPushPermission=async()=>"test-token"; export const subscribeForegroundPush=()=>()=>{};';
+    if (path.endsWith('/services/firebaseConfig.ts')) return 'export const auth=null,storage={},db={},dbDefault={},modularDb={},messaging=null; export const requestPushPermission=async()=>"test-token"; export const subscribeForegroundPush=()=>()=>{}; export const pushPermission=()=>"granted"; export const showForegroundPush=async()=>{};';
     if (path.endsWith('/src/pwa/pwaClient.ts')) return `const state={online:true,needRefresh:true,offlineReady:false,installable:false,standalone:false,error:null}; export const getPwaClientState=()=>state; export const subscribePwaClient=()=>()=>{}; export const applyAllShopPwaUpdate=()=>{}; export const dismissOfflineReady=()=>{}; export const installAllShopPwa=()=>{};`;
     if (path.endsWith('/src/features/admin/adminMutations.ts')) return [...source.matchAll(/export (?:const|(?:async )?function) (\w+)/g)].map(m => m[1] === 'adminMutationsAvailable' ? 'export const adminMutationsAvailable=true;' : `export const ${m[1]}=(...args)=>window.__supportTest.call('${m[1]}',args);`).join('\n');
     if (path.endsWith('/src/features/admin/AdminActionEditor.tsx')) return source.replace("import { doc, onSnapshot } from 'firebase/firestore';", 'const doc=(_db,_collection,id)=>({id}); const onSnapshot=(ref,next)=>window.__supportTest.listen(ref,next);');
@@ -111,6 +111,30 @@ try {
     }
     const mutations = await page.evaluate(() => window.__supportTest.calls.map(call => call.name).filter(name => !['registerAdminPushToken', 'loadAfterSales'].includes(name)));
     assert.deepEqual(mutations, [], 'Navigation and disclosure expansion must never execute a correction');
+    if ([390, 1536].includes(width)) {
+      await page.locator('.client-details-editor').getByRole('button', { name: 'Fechar', exact: true }).click();
+      await page.evaluate(() => {
+        const original = window.__supportTest.call;
+        window.__supportTest.call = async (name, args) => {
+          const result = await original(name, args);
+          if (name !== 'sendMarketingPush') return result;
+          return args[0].action === 'preview_push' ? { devices: 3, message: '3 dispositivos registados. Nenhuma notificação foi enviada.' } : { devices: 3, sentCount: 2, failureCount: 1 };
+        };
+      });
+      await page.locator('.admin-sidebar nav').getByRole('button', { name: 'Marketing', exact: true }).click();
+      assert.equal(await page.locator('.marketing-form select').inputValue(), 'admins');
+      await page.getByRole('button', { name: 'Verificar destinatários (sem enviar)', exact: true }).click();
+      await page.getByText('3 dispositivos registados. Nenhuma notificação foi enviada.', { exact: true }).waitFor();
+      await page.getByLabel('Título', { exact: true }).fill('Teste isolado');
+      await page.getByLabel('Mensagem', { exact: true }).fill('Teste nos aparelhos do administrador');
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('button', { name: 'Rever e enviar', exact: true }).click();
+      await page.getByText(/2 de 3 dispositivos aceites pelo serviço; 1 falharam/).waitFor();
+      const campaignCalls = await page.evaluate(() => window.__supportTest.calls.filter(call => call.name === 'sendMarketingPush').map(call => call.args[0]));
+      assert.equal(campaignCalls.length, 2);
+      assert.equal(campaignCalls.every(call => call.target === 'admins'), true);
+      await page.screenshot({ path: join(captures, `marketing-${dark ? 'dark' : 'light'}-${width}.png`), fullPage: true });
+    }
     assert.deepEqual(errors, [], `Browser errors at ${width}`);
     await page.close();
   }

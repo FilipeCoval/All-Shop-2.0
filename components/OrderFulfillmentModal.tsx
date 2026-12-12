@@ -6,6 +6,7 @@ import { collection, doc, updateDoc, setDoc, getDoc, runTransaction, DocumentSna
 
 
 import BarcodeScanner from './BarcodeScanner';
+import { sendAuthenticatedPush } from '../services/api';
 import { LOYALTY_TIERS, getAdminDisplayName } from '../constants';
 
 interface OrderFulfillmentModalProps {
@@ -495,16 +496,12 @@ const OrderFulfillmentModal: React.FC<OrderFulfillmentModalProps> = ({ order, in
 
             // Notify user
             try {
-                await fetch('/api/send-push', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
+                await sendAuthenticatedPush({
                         title: 'Encomendada Atualizada! 📦',
                         body: isPickup ? 'A sua encomenda já está disponível para levantamento.' : 'A sua encomenda foi enviada!',
                         target: 'specific',
                         specificUserId: order.userId,
                         link: `https://www.all-shop.net/#order/${order.id}`
-                    })
                 });
             } catch (e) { console.error("Erro ao notificar utilizador:", e); }
 

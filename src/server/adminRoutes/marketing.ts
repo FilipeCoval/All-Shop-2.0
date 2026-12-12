@@ -1,49 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { FieldValue } from 'firebase-admin/firestore';
-import { getMessaging } from 'firebase-admin/messaging';
-import { allowedAdminEmails, ApiError, handleApiError, requireAdmin, requirePost } from '../adminAuth.js';
+import { sendPushToUsers, acceptsMarketing, pushTokens } from '../../../services/server/push-delivery.js';
+import { isAllowedAdminIdentity, ApiError, handleApiError, requireAdmin, requirePost } from '../adminAuth.js';
 import { getAdminDb } from '../firebaseAdmin.js';
 import { adminAuditEntry, adminRequestId } from '../adminAudit.js';
 
 const clean = (value: unknown, max: number) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
-const chunks = <T,>(items: T[], size: number) => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
-
-async function sendPush(database: ReturnType<typeof getAdminDb>, users: FirebaseFirestore.QueryDocumentSnapshot[], title: string, body: string, image: string, link: string) {
-  const tokens: string[] = [];
-  users.forEach((document) => {
-    const user = document.data();
-    if (Array.isArray(user.deviceTokens)) tokens.push(...user.deviceTokens);
-    if (user.fcmToken) tokens.push(user.fcmToken);
-  });
-  const uniqueTokens = [...new Set(tokens.map(String).filter((token) => token.length > 20))];
-  if (!uniqueTokens.length) return { sentCount: 0, failureCount: 0, devices: 0 };
-
-  let sentCount = 0; let failureCount = 0; const invalidTokens: string[] = [];
-  for (const group of chunks(uniqueTokens, 500)) {
-    const result = await getMessaging().sendEachForMulticast({
-      tokens: group,
-      notification: { title, body, ...(image ? { imageUrl: image } : {}) },
-      webpush: { notification: { icon: 'https://www.all-shop.net/brand/all-shop-icon-192.png', badge: 'https://www.all-shop.net/brand/all-shop-badge-96.png', ...(image ? { image } : {}) }, fcmOptions: { link } },
-    });
-    sentCount += result.successCount; failureCount += result.failureCount;
-    result.responses.forEach((item, index) => {
-      if (!item.success && ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'].includes(item.error?.code ?? '')) invalidTokens.push(group[index]);
-    });
-  }
-  if (invalidTokens.length) {
-    const batch = database.batch();
-    users.forEach((document) => {
-      const user = document.data();
-      const next = Array.isArray(user.deviceTokens) ? user.deviceTokens.filter((token: string) => !invalidTokens.includes(token)) : [];
-      const update: Record<string, unknown> = {};
-      if (Array.isArray(user.deviceTokens) && next.length !== user.deviceTokens.length) update.deviceTokens = next;
-      if (user.fcmToken && invalidTokens.includes(user.fcmToken)) update.fcmToken = FieldValue.delete();
-      if (Object.keys(update).length) batch.update(document.ref, update);
-    });
-    await batch.commit();
-  }
-  return { sentCount, failureCount, devices: uniqueTokens.length };
-}
+const sendPush = (database: ReturnType<typeof getAdminDb>, users: FirebaseFirestore.QueryDocumentSnapshot[], title: string, body: string, image: string, link: string) => sendPushToUsers(database, users, { title, body, image, link, data: { type: 'campaign' } });
 
 const alertIdsFrom = (value: unknown) => Array.isArray(value)
   ? [...new Set(value.map((id) => clean(id, 180)).filter(Boolean))].slice(0, 300)
@@ -108,16 +71,27 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const body = clean(request.body?.body, 500);
     const image = clean(request.body?.image, 2000);
     const link = clean(request.body?.link, 2000) || 'https://www.all-shop.net';
-    const target = request.body?.target === 'admins' ? 'admins' : 'all';
-    if (!title || !body) throw new ApiError(400, 'Preencha o título e a mensagem.');
+    const target = request.body?.target;
+    if (!['admins', 'all', 'specific', 'segment'].includes(target)) throw new ApiError(400, 'Escolha explicitamente o público: administradores ou clientes.');
+    const selectedIds = target === 'specific' ? [request.body?.specificUserId] : target === 'segment' && Array.isArray(request.body?.userIds) ? request.body.userIds : [];
+    if (['specific', 'segment'].includes(target) && (!selectedIds.length || selectedIds.length > 500 || selectedIds.some((id: unknown) => typeof id !== 'string' || !id || id.includes('/')))) throw new ApiError(400, 'Destinatários inválidos.');
+    if (action !== 'preview_push' && (!title || !body)) throw new ApiError(400, 'Preencha o título e a mensagem.');
     if ((image && !/^https:\/\//i.test(image)) || !/^https:\/\//i.test(link)) throw new ApiError(400, 'A imagem e o destino têm de usar um endereço HTTPS.');
 
     const users = await database.collection('users').get();
-    const adminEmails = allowedAdminEmails();
     const targetUsers = users.docs.filter((document) => {
       const user = document.data();
-      return target !== 'admins' || Boolean(user.email && adminEmails.has(String(user.email).trim().toLowerCase()));
+      if (user.isMerged) return false;
+      if (target === 'specific') return selectedIds.includes(document.id);
+      if (target === 'segment') return selectedIds.includes(document.id) && acceptsMarketing(user);
+      return target === 'admins'
+        ? isAllowedAdminIdentity(document.id, user.normalizedEmail || user.email)
+        : acceptsMarketing(user);
     });
+    if (action === 'preview_push') {
+      const devices = new Set(targetUsers.flatMap(document => pushTokens(document.data()))).size;
+      return response.status(200).json({ success: true, devices, accounts: targetUsers.length, message: `${devices} dispositivos registados neste público. Nenhuma notificação foi enviada. Abra a loja/admin e ative notificações em cada aparelho que falta.` });
+    }
     const result = await sendPush(database, targetUsers, title, body, image, link);
     if (!result.devices) return response.status(200).json({ success: true, ...result, message: 'Não existem dispositivos registados para este público.' });
     await database.collection('admin_audit_log').add(adminAuditEntry({ action: 'send_marketing_push', actor: { uid: admin.uid, email: admin.email }, target: { type: 'Campanha', id: target, label: target === 'admins' ? 'Administradores' : 'Clientes' }, before: null, after: result, summary: 'Notificação de marketing enviada.', details: { title, link, target }, requestId }));

@@ -4,6 +4,7 @@ import { SupportTicket, TicketMessage, User as UserType, Order, OrderItem } from
 import {  db, requestPushPermission , modularDb } from '../services/firebaseConfig';
 import { collection, doc, updateDoc, addDoc, onSnapshot, getDoc, arrayUnion } from 'firebase/firestore';
 
+import { notifyTicketActivity } from '../services/api';
 import { cancelOrderItem } from '../services/returnService';
 
 interface SupportTicketModalProps {
@@ -134,16 +135,7 @@ const SupportTicketModal: React.FC<SupportTicketModalProps> = ({ ticket, user, o
 
             // Notify Admin
             try {
-                await fetch('/api/send-push', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: 'Novo Pedido de Suporte',
-                        body: `Cliente: ${user.name} - ${subject}`,
-                        target: 'admins',
-                        link: `https://www.all-shop.net`
-                    })
-                });
+                await notifyTicketActivity(docRef.id);
             } catch (e) { console.error("Erro ao notificar admins:", e); }
 
             onTicketCreated?.();
@@ -189,20 +181,7 @@ const SupportTicketModal: React.FC<SupportTicketModalProps> = ({ ticket, user, o
 
             // Notify counterpart
             try {
-                const target = variant === 'client' ? 'admins' : 'specific';
-                const body = variant === 'client' ? `Nova mensagem de ${user.name}: ${newMessage.substring(0, 50)}...` : `Nova resposta do suporte ao ticket: ${ticket.subject}`;
-                
-                await fetch('/api/send-push', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        title: variant === 'client' ? 'Nova Mensagem de Ticket' : 'Resposta do Suporte',
-                        body: body,
-                        target: target,
-                        specificUserId: variant === 'admin' ? ticket.userId : undefined,
-                        link: `https://www.all-shop.net`
-                    })
-                });
+                await notifyTicketActivity(ticket.id);
             } catch (e) { console.error("Erro ao notificar:", e); }
 
             setNewMessage('');

@@ -1,7 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getApp } from 'firebase-admin/app';
+import { sendPushToUsers } from '../../../services/server/push-delivery.js';
 import { FieldValue } from 'firebase-admin/firestore';
-import { getMessaging } from 'firebase-admin/messaging';
 import { ApiError, handleApiError, requireAdmin, requirePost } from '../adminAuth.js';
 import { getAdminDb } from '../firebaseAdmin.js';
 import { isCommercialOrder, orderBelongsToClient, tierForTotal } from '../../features/admin/clientInsights.js';
@@ -36,17 +35,10 @@ async function notifySupportReply(database: ReturnType<typeof getAdminDb>, userI
   if (!userId) return;
   try {
     const userSnapshot = await database.collection('users').doc(userId).get();
-    const user = userSnapshot.data() ?? {};
-    const rawTokens = Array.isArray(user.deviceTokens) ? user.deviceTokens : user.fcmToken ? [user.fcmToken] : [];
-    const tokens = [...new Set(rawTokens.map((token: unknown) => text(token, 500)).filter((token: string) => token.length > 10))].slice(0, 500);
-    if (!tokens.length) return;
-    await getMessaging(getApp()).sendEachForMulticast({
-      tokens,
-      notification: { title: 'Resposta do suporte All-Shop', body: subject || 'Tem uma nova mensagem do suporte.' },
-      webpush: {
-        notification: { icon: 'https://www.all-shop.net/brand/all-shop-icon-192.png', badge: 'https://www.all-shop.net/brand/all-shop-badge-96.png' },
-        fcmOptions: { link: 'https://www.all-shop.net/#account' },
-      },
+    if (!userSnapshot.exists) return;
+    await sendPushToUsers(database, [userSnapshot], {
+      title: 'Resposta do suporte All-Shop', body: subject || 'Tem uma nova mensagem do suporte.',
+      link: 'https://www.all-shop.net/#account', data: { type: 'support_reply' },
     });
   } catch (cause) {
     console.warn('[support-push] Não foi possível enviar a notificação.', cause instanceof Error ? cause.message : cause);

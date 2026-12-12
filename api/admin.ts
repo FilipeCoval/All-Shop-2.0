@@ -22,6 +22,10 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const selected = await import('../src/server/cartReservationCleanup.js');
     return selected.default(request as any, response as any);
   }
+  if (resource === 'push-devices') {
+    const selected = await import('../src/server/pushDevices.js');
+    return selected.default(request, response);
+  }
   const load = handlers[resource as keyof typeof handlers];
   if (!load) return response.status(404).json({ success: false, error: 'Área administrativa não encontrada.' });
   try {

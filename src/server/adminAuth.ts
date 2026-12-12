@@ -48,10 +48,12 @@ export const allowedAdminEmails = () => {
   return configured.length ? new Set(configured) : FALLBACK_ADMIN_EMAILS;
 };
 
-const allowedAdminUids = () => {
+export const allowedAdminUids = () => {
   const configured = String(process.env.ADMIN_UIDS || '').split(',').map((uid) => uid.trim()).filter(Boolean);
   return configured.length ? new Set(configured) : FALLBACK_ADMIN_UIDS;
 };
+
+export const isAllowedAdminIdentity = (uid: string, email: unknown) => allowedAdminUids().has(uid) && allowedAdminEmails().has(String(email || '').trim().toLowerCase());
 
 export async function requireAdmin(request: VercelRequest) {
   const token = String(request.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];

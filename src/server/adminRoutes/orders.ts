@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, type DocumentData, type DocumentReference, type QueryDocumentSnapshot, type Transaction } from 'firebase-admin/firestore';
-import { getMessaging } from 'firebase-admin/messaging';
+import { sendPushToUsers } from '../../../services/server/push-delivery.js';
 import { ApiError, handleApiError, requireAdmin, requirePost } from '../adminAuth.js';
 import { getAdminDb } from '../firebaseAdmin.js';
 import { projectPublicStock, type LotData, type ReservationData } from '../stockProjection.js';
@@ -82,19 +82,12 @@ async function notifyFulfillment(database: ReturnType<typeof getAdminDb>, order:
   if (!order?.userId) return { sentCount: 0, failureCount: 0 };
   const userSnapshot = await database.collection('users').doc(String(order.userId)).get();
   if (!userSnapshot.exists) return { sentCount: 0, failureCount: 0 };
-  const user = userSnapshot.data() ?? {};
-  const tokens = [...new Set([...(Array.isArray(user.deviceTokens) ? user.deviceTokens : []), user.fcmToken].map(String).filter((token) => token.length > 20))];
-  if (!tokens.length) return { sentCount: 0, failureCount: 0 };
   const pickup = order.shippingInfo?.deliveryMethod === 'Pickup';
-  const result = await getMessaging().sendEachForMulticast({
-    tokens,
-    notification: {
+  return sendPushToUsers(database, [userSnapshot], {
       title: pickup ? 'Encomenda pronta para levantamento' : 'Encomenda enviada',
       body: pickup ? `A encomenda #${order.id} foi preparada e está pronta.` : `A encomenda #${order.id} já foi expedida.${order.trackingNumber ? ` Rastreio: ${order.trackingNumber}` : ''}`,
-    },
-    webpush: { notification: { icon: 'https://www.all-shop.net/brand/all-shop-icon-192.png', badge: 'https://www.all-shop.net/brand/all-shop-badge-96.png' }, fcmOptions: { link: `https://www.all-shop.net/#order/${order.id}` } },
+      link: `https://www.all-shop.net/#order/${order.id}`, data: { type: 'order_fulfilled', orderId: String(order.id) },
   });
-  return { sentCount: result.successCount, failureCount: result.failureCount };
 }
 
 type RecoveryItemInput = {

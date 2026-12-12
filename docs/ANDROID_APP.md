@@ -6,11 +6,29 @@ A aplicação oficial usa Capacitor e inclui o `dist/` da loja dentro da APK/AAB
 
 - Nome: `All-Shop`
 - Package ID: `pt.allshop.app`
-- Versão atual: `1.1.6` (`versionCode 10106`)
+- Versão no código: `1.1.7` (`versionCode 10107`); confirmar sempre em `android/app/build.gradle` antes de distribuir.
 - Android mínimo: 7.0 / API 24
 - Target: API 36
 
 ## Criar uma APK de teste
+
+### Notificações Android: configuração obrigatória
+
+O código integra `@capacitor/push-notifications` e o canal `allshop_alerts`, incluindo som e apresentação em primeiro plano. Uma APK antiga não ganha este módulo só por atualizar o site.
+
+Antes de compilar, no Firebase `allshop-store-70851`, abrir Definições do projeto → As suas aplicações → Android `pt.allshop.app`. Se ainda não existir, registar uma aplicação Android com esse package ID exato. Descarregar `google-services.json` e colocá-lo em `android/app/google-services.json` (ignorado no Git). Não usar uma chave privada de conta de serviço nem o token Telegram.
+
+O script valida projeto e package ID e bloqueia a compilação se faltar esta configuração. Não foi distribuída uma APK com esta alteração enquanto esse ficheiro está em falta. Antes da próxima distribuição, aumentar versionCode/versionName e manter a assinatura existente; não criar outra chave. Depois testar com a APK em primeiro plano, em segundo plano e com o ecrã bloqueado.
+
+### Verificação das notificações nos aparelhos
+
+- Admin: em cada aparelho, iniciar sessão e ativar os alertas. Em Marketing, escolher «Só administradores (teste)» e «Verificar destinatários (sem enviar)» antes do envio de teste.
+- Clientes: Meu perfil → Notificações → «Ativar neste aparelho». O consentimento para campanhas é da conta; a autorização do sistema é individual por aparelho.
+- iPhone/iPad: iOS 16.4 ou posterior, PWA adicionada ao ecrã principal e autorização dentro dessa PWA. Uma página normal aberta no Safari não equivale a uma PWA instalada.
+- PC/PWA: permitir notificações no navegador e nas definições do sistema. Não perturbar, suspensão, poupança de bateria ou bloqueios do fabricante podem atrasar ou silenciar alertas.
+- «Aceite pelo serviço» é a resposta do FCM, não confirmação de apresentação física. Verificar receção e abertura do destino no PC, Motorola e iPhone. Nunca usar clientes reais para ensaios.
+
+Os testes isolados são `npx tsx tests/pushDelivery.test.ts`, `npx tsx tests/pushDevices.test.ts` e `node tests/pushBrowser.test.mjs` (com Playwright disponível). Não enviam notificações reais.
 
 ```powershell
 npm run android:debug

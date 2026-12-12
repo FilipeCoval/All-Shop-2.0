@@ -1,4 +1,6 @@
 
+import { registerPushDevice, unregisterPushDevice, pushRegistrationEpoch } from './pushDevice';
+import { isNativePush, nativePushToken, subscribeNativePush } from '../src/native/nativePush';
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
@@ -61,49 +63,55 @@ void getPushMessaging();
 // Chave atualizada fornecida pelo utilizador (Key pair)
 const VAPID_KEY = "BJXPk7dP-BS47L-yIHR6mg1R-XIUNqtJwfO6TM78mXPJdzlSDR0QqHIqhWeTOYfEb1pS1FM3dx8st4bLG9LIyf0";
 
-export const requestPushPermission = async (): Promise<string | null> => {
-  try {
-    const pushMessaging = await getPushMessaging();
-    if (!pushMessaging || typeof Notification === 'undefined' || !('serviceWorker' in navigator)) return null;
-
-    // Verificação de segurança para evitar crash
-    if (!VAPID_KEY || !VAPID_KEY.startsWith('B')) {
-        console.error("ERRO CRÍTICO: VAPID Key inválida. Deve começar por 'B'.");
-        return null;
-    }
-
-    const permission = await Notification.requestPermission();
-    if (permission === 'granted') {
-      
-      try {
-        // O worker de notificações usa um âmbito próprio para não substituir
-        // o service worker da PWA que mantém a loja e o admin instaláveis.
-        const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
-          scope: '/firebase-cloud-messaging-push-scope/',
-        });
-        console.log("Service Worker registrado com sucesso:", registration.scope);
-        await registration.update();
-        const token = await getToken(pushMessaging, { vapidKey: VAPID_KEY, serviceWorkerRegistration: registration });
-        return token;
-      } catch (swError) {
-        console.error("Erro ao registrar Service Worker:", swError);
-        return null;
-      }
-    }
-  } catch (error: any) {
-    console.error("Erro ao ativar notificações:", error);
-    
-    // Tratamento específico para o erro de chave inválida
-    if (error.message && error.message.includes('applicationServerKey')) {
-        alert("Erro de Configuração: A chave de notificações no site não corresponde à do Firebase Console. Por favor, limpe a cache do navegador e tente novamente.");
-    }
-    
-    return null;
-  }
-  return null;
+export const pushPermission = () => {
+  if (isNativePush()) return 'native';
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios && !(navigator as Navigator & { standalone?: boolean }).standalone && !window.matchMedia('(display-mode: standalone)').matches) return 'install';
+  return typeof Notification === 'undefined' || !('serviceWorker' in navigator) ? 'unsupported' : Notification.permission;
 };
 
+export const requestPushPermission = async (options: { prompt?: boolean } = {}): Promise<string | null> => {
+  const owner = auth.currentUser?.uid;
+  const epoch = pushRegistrationEpoch();
+  const save = async (token: string, platform: 'android' | 'web') => {
+    if (owner && auth.currentUser?.uid === owner && epoch === pushRegistrationEpoch()) await registerPushDevice(auth, token, platform);
+  };
+  const prompt = options.prompt !== false;
+  if (isNativePush()) {
+    const token = await nativePushToken(prompt);
+    if (token) await save(token, 'android');
+    return token;
+  }
+  const capability = pushPermission();
+  if (capability === 'install') throw new Error('No iPhone/iPad, adicione a All-Shop ao ecrã principal e ative as notificações dentro da app instalada (iOS 16.4 ou posterior).');
+  if (capability === 'unsupported') throw new Error('Este navegador não suporta notificações. Use uma PWA compatível.');
+  // Ask synchronously from the click handler, before awaiting Firebase: Safari
+  // requires the direct user gesture for its permission dialog.
+  const permission = Notification.permission === 'default' && prompt ? await Notification.requestPermission() : Notification.permission;
+  if (permission !== 'granted') return null;
+  const pushMessaging = await getPushMessaging();
+  if (!pushMessaging) throw new Error('As notificações não estão disponíveis neste navegador.');
+  const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', { scope: '/firebase-cloud-messaging-push-scope/' });
+  const token = await getToken(pushMessaging, { vapidKey: VAPID_KEY, serviceWorkerRegistration: registration });
+  if (token) await save(token, 'web');
+  return token;
+};
+
+export const disconnectPushDevice = () => unregisterPushDevice(auth);
+
+export async function showForegroundPush(payload: MessagePayload) {
+  if (isNativePush() || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  const registration = await navigator.serviceWorker.getRegistration('/firebase-cloud-messaging-push-scope/');
+  await registration?.showNotification(payload.notification?.title || 'All-Shop', {
+    body: payload.notification?.body || '',
+    icon: '/brand/all-shop-icon-192.png', badge: '/brand/all-shop-badge-96.png',
+    tag: payload.data?.messageId || payload.messageId,
+    data: { link: payload.fcmOptions?.link || payload.data?.link || 'https://www.all-shop.net/#account' },
+  });
+}
+
 export const subscribeForegroundPush = (listener: (payload: MessagePayload) => void) => {
+  if (isNativePush()) return subscribeNativePush(listener);
   let active = true;
   let unsubscribe: (() => void) | undefined;
   void getPushMessaging().then((instance) => {

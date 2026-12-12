@@ -1,4 +1,20 @@
 
+// Register before Firebase so foreground notification clicks use our handler.
+self.addEventListener('notificationclick', function(event) {
+  const raw = event.notification.data?.link || event.notification.data?.FCM_MSG?.fcmOptions?.link;
+  if (!raw) return; // Let Firebase handle its own background payload.
+  let destination;
+  try { destination = new URL(raw, self.location.origin); } catch { return; }
+  if (destination.protocol !== 'https:' || !['all-shop.net', 'www.all-shop.net'].includes(destination.hostname)) return;
+  event.stopImmediatePropagation();
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async function(windows) {
+    const matching = windows.find(client => new URL(client.url).origin === destination.origin && new URL(client.url).pathname === destination.pathname);
+    if (matching) { await matching.navigate(destination.href); return matching.focus(); }
+    return self.clients.openWindow(destination.href);
+  }));
+});
+
 // Scripts para background notifications
 // Atualizado para v10.14.1 para compatibilidade com a app principal
 importScripts('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');
@@ -19,7 +35,6 @@ const messaging = firebase.messaging();
 
 // Handler para background messages
 messaging.onBackgroundMessage(function(payload) {
-  console.log('[firebase-messaging-sw.js] Received background message ', payload);
   
   // AVISO: Não chamamos self.registration.showNotification aqui.
   // O navegador já mostra automaticamente a notificação quando o payload vem do servidor com a chave 'notification'.

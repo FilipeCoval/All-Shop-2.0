@@ -146,9 +146,15 @@ export function BackupsSection({ data }: { data: AdminSnapshot }) {
 }
 
 export function MarketingSection({ users, onSent }: { users: AdminUser[]; onSent: () => Promise<void> }) {
-  const [form, setForm] = useState({ title: '', body: '', image: '', link: 'https://www.all-shop.net', target: 'all' });
+  const [form, setForm] = useState({ title: '', body: '', image: '', link: 'https://www.all-shop.net', target: 'admins' });
   const [busy, setBusy] = useState(false); const [result, setResult] = useState<string | null>(null); const [error, setError] = useState<string | null>(null);
   const devices = useMemo(() => new Set(users.flatMap((user) => [...(user.deviceTokens ?? []), ...(user.fcmToken ? [user.fcmToken] : [])])).size, [users]);
+  const preview = async () => {
+    setBusy(true); setError(null); setResult(null);
+    try { const response = await sendMarketingPush({ action: 'preview_push', target: form.target }); setResult(String(response.message)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível verificar os destinatários.'); }
+    finally { setBusy(false); }
+  };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!window.confirm(`Enviar esta notificação para ${form.target === 'admins' ? 'os administradores' : 'todos os dispositivos registados'}?`)) return;
@@ -156,7 +162,13 @@ export function MarketingSection({ users, onSent }: { users: AdminUser[]; onSent
     try {
       const response = await sendMarketingPush(form);
       const serverMessage = typeof response.message === 'string' ? response.message : '';
-      setResult(serverMessage || `${Number(response.sentCount ?? 0)} notificações enviadas; ${Number(response.failureCount ?? 0)} falharam.`);
+      setResult(serverMessage || `${Number(response.sentCount ?? 0)} de ${Number(response.devices ?? 0)} dispositivos aceites pelo serviço; ${Number(response.failureCount ?? 0)} falharam. Confirme a receção nos aparelhos: aceite não é garantia de entrega pelo sistema operativo.`);
+      if (Number(response.failureCount ?? 0) > 0) {
+        const codes = Object.keys((response.errors || {}) as Record<string, unknown>);
+        setError(codes.some(code => /credential|authentication|sender-id/i.test(code))
+          ? 'Existem falhas de configuração Firebase nas notificações. Consulte este envio no Histórico antes de repetir.'
+          : 'Alguns dispositivos falharam. Volte a ativar as notificações nesses aparelhos; registos expirados são removidos automaticamente. Repetir para todo o público também volta a avisar quem já recebeu.');
+      }
       setForm((current) => ({ ...current, title: '', body: '', image: '' }));
       await onSent();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível enviar a campanha.'); }
@@ -164,15 +176,16 @@ export function MarketingSection({ users, onSent }: { users: AdminUser[]; onSent
   };
   return <div className="marketing-grid">
     <article className="marketing-hero"><div><p className="eyebrow">Comunicação</p><h2><Megaphone /> Central de campanhas</h2><p>Envie notificações para os clientes que aceitaram recebê-las.</p></div><div><strong>{devices}</strong><span>dispositivos registados</span></div></article>
-    <form className="admin-panel marketing-form" onSubmit={submit}><header><BellRing /><div><h3>Nova notificação</h3><p>Confirme sempre o texto antes do envio.</p></div></header>
+    <form className="admin-panel marketing-form" onSubmit={submit}><header><BellRing /><div><h3>Nova notificação</h3><p>Comece por um teste só para administradores, nos vários aparelhos.</p></div></header>
       <label className="editor-field"><span>Título</span><input maxLength={120} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="Ex.: Novidades acabaram de chegar" required /></label>
       <label className="editor-field"><span>Mensagem</span><textarea rows={4} maxLength={500} value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })} required /></label>
-      <div className="form-grid"><label className="editor-field"><span>Público</span><select value={form.target} onChange={(event) => setForm({ ...form, target: event.target.value })}><option value="all">Todos os clientes</option><option value="admins">Só administradores</option></select></label><label className="editor-field"><span>Destino ao abrir</span><input type="url" value={form.link} onChange={(event) => setForm({ ...form, link: event.target.value })} required /></label></div>
+      <div className="form-grid"><label className="editor-field"><span>Público</span><select value={form.target} onChange={(event) => setForm({ ...form, target: event.target.value })}><option value="admins">Só administradores (teste)</option><option value="all">Clientes com notificações autorizadas</option></select></label><label className="editor-field"><span>Destino ao abrir</span><input type="url" value={form.link} onChange={(event) => setForm({ ...form, link: event.target.value })} required /></label></div>
       <label className="editor-field"><span>Imagem HTTPS (opcional)</span><input type="url" value={form.image} onChange={(event) => setForm({ ...form, image: event.target.value })} placeholder="https://…" /></label>
+      <button type="button" className="secondary-button" disabled={!adminMutationsAvailable || busy} onClick={() => void preview()}><Eye /> Verificar destinatários (sem enviar)</button>
       {!adminMutationsAvailable && <p className="safe-action-note">O envio será ativado apenas no ambiente Vercel de testes.</p>}{result && <p className="form-success">{result}</p>}{error && <p className="form-error">{error}</p>}
       <button className="save-button marketing-submit" disabled={!adminMutationsAvailable || busy || !form.title || !form.body}><Send /> {busy ? 'A enviar…' : 'Rever e enviar'}</button>
     </form>
-    <article className="admin-panel marketing-help"><h3>Proteções incluídas</h3><p>Apenas administradores autenticados podem enviar. Os dispositivos repetidos são removidos, os envios são divididos em lotes e os endereços inválidos são limpos automaticamente.</p></article>
+    <article className="admin-panel marketing-help"><h3>Proteções incluídas</h3><p>Apenas administradores autenticados podem enviar. Cada aparelho autorizado recebe o envio, mesmo com a mesma conta. Duplicados são removidos e registos inválidos são limpos. No iPhone, instale a PWA no ecrã principal (iOS 16.4+). A APK Android precisa da versão com notificações nativas. Permissões, modo silencioso e poupança de bateria dependem de cada aparelho.</p></article>
   </div>;
 }
 

@@ -12,6 +12,7 @@ const config: CapacitorConfig = {
     allowMixedContent: false,
   },
   plugins: {
+    PushNotifications: { presentationOptions: ['sound', 'alert'] },
     CapacitorHttp: {
       enabled: true,
     },

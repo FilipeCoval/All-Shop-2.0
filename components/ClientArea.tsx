@@ -8,7 +8,7 @@ import {
     History, Zap, TicketPercent, ShieldAlert, Bot, Sparkles, Headphones, Clock, MessageSquare, Scale, Copy, ExternalLink, Bell, BellOff, Send, ClipboardEdit
 } from 'lucide-react';
 import { STORE_NAME, LOGO_URL, LOYALTY_TIERS, LOYALTY_REWARDS, sanitizeNote } from '../constants';
-import {   db, storage, requestPushPermission, messaging , modularDb } from '../services/firebaseConfig';
+import { db, storage, requestPushPermission, pushPermission, modularDb } from '../services/firebaseConfig';
 import { collection, doc, updateDoc, addDoc, arrayUnion, arrayRemove, deleteField, onSnapshot, query, where, getDoc, runTransaction, getFirestore, writeBatch, getDocs } from 'firebase/firestore';
 import { ref, deleteObject, uploadBytes, getDownloadURL, uploadBytesResumable } from 'firebase/storage';
 
@@ -144,10 +144,9 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
   // CHECK PERMISSION AND TOKEN ON MOUNT
   useEffect(() => {
       const checkStatus = async () => {
-          if (!messaging) return;
-          if (Notification.permission === 'granted') {
+          if (['granted', 'native'].includes(pushPermission())) {
               try {
-                  const token = await requestPushPermission();
+                  const token = await requestPushPermission({ prompt: false });
                   setCurrentToken(token);
                   // Se a conta tem notificações ativas, mas este dispositivo ainda não tem o token guardado, guarda silenciosamente
                   if (user.notificationsEnabled && token && (!user.deviceTokens || !user.deviceTokens.includes(token))) {
@@ -221,6 +220,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
           } else {
               // --- ATIVAR ---
               const token = await requestPushPermission();
+              if (!token) throw new Error('Autorize as notificações neste aparelho. Se estiverem bloqueadas, abra as definições da app ou do navegador.');
               const updates: any = { notificationsEnabled: true };
               
               if (token) {
@@ -234,7 +234,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
               
               if (token) {
                   alert("Notificações ativadas com sucesso!");
-              } else if (Notification.permission === 'denied') {
+              } else if (pushPermission() === 'denied') {
                   alert("Preferência guardada, mas as notificações estão bloqueadas pelo navegador neste dispositivo. Clique no cadeado na barra de endereço para permitir.");
               } else {
                   alert("Preferência guardada na sua conta.");
@@ -242,10 +242,23 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
           }
       } catch (e) {
           console.error("Erro ao alterar notificações:", e);
-          alert("Ocorreu um erro. Tente novamente.");
+          alert(e instanceof Error ? e.message : "Ocorreu um erro. Tente novamente.");
       } finally {
           setNotifLoading(false);
       }
+  };
+
+  const enableThisDevice = async () => {
+      setNotifLoading(true);
+      try {
+          const token = await requestPushPermission();
+          if (!token) throw new Error('Permita notificações nas definições deste aparelho.');
+          setCurrentToken(token);
+          await updateDoc(doc(modularDb, 'users', user.uid), { notificationsEnabled: true });
+          setIsPushEnabled(true);
+          alert('Este aparelho está registado para receber notificações.');
+      } catch (error) { alert(error instanceof Error ? error.message : 'Não foi possível ativar este aparelho.'); }
+      finally { setNotifLoading(false); }
   };
 
   const handleAddAddress = (e: React.FormEvent) => { 
@@ -1125,6 +1138,8 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                           <div>
                               <p className="font-bold text-gray-800 dark:text-white">Alertas de Stock e Promoções</p>
                               <p className="text-sm text-gray-500 dark:text-slate-400 mb-2">Receba avisos quando os seus produtos favoritos voltarem ao stock.</p>
+                              <p className="text-sm text-gray-500 dark:text-slate-400 mb-2">{currentToken ? 'Este aparelho está registado.' : 'Ative também neste aparelho, mesmo que a conta já tenha notificações ativas.'} No iPhone, use a app adicionada ao ecrã principal.</p>
+                              <button type="button" disabled={notifLoading} onClick={() => void enableThisDevice()} className="text-primary font-bold underline mb-2">{currentToken ? 'Voltar a verificar este aparelho' : 'Ativar neste aparelho'}</button>
                               {isPushEnabled && (
                                   <span className="inline-flex items-center gap-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-xs px-2 py-1 rounded font-bold">
                                       <CheckCircle size={12}/> Ativo na sua conta

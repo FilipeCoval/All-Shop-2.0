@@ -1,5 +1,6 @@
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
 import { useEffect, useMemo, useState } from 'react';
+import { disconnectPushDevice } from '../../../services/firebaseConfig';
 import { auth } from '../../lib/firebase';
 
 const ADMIN_EMAILS = new Set([
@@ -56,6 +57,6 @@ export function useAdminAuth() {
     loading,
     error,
     login,
-    logout: () => auth ? signOut(auth) : Promise.resolve(),
+    logout: async () => { if (auth) { try { await disconnectPushDevice(); await signOut(auth); } catch (error) { window.alert(error instanceof Error ? error.message : 'Não foi possível terminar sessão. Tente novamente.'); } } },
   };
 }

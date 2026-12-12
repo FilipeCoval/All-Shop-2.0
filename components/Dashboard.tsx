@@ -35,7 +35,7 @@ import AnalyticsModal from './AnalyticsModal';
 import CategoriesTab from './CategoriesTab';
 import { useStoreCategories } from '../hooks/useStoreCategories';
 import { supabaseSync } from '../services/supabaseSync';
-import { reviewOrderRequest, setOrderStatus } from '../services/api';
+import { reviewOrderRequest, setOrderStatus, sendAuthenticatedPush } from '../services/api';
 import { isSupabaseEnabled } from '../services/supabaseConfig';
 import OrderXRayModal from './OrderXRayModal';
 import RequestsTab from './RequestsTab';
@@ -520,11 +520,10 @@ const Dashboard: React.FC<DashboardProps> = ({ user, isAdmin }) => {
       if (!pushForm.title || !pushForm.body) return alert("Preencha título e mensagem.");
       setIsSendingPush(true); setPushResult(null);
       try {
-          const response = await fetch('/api/send-push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pushForm) });
-          const data = await response.json();
-          if (response.ok && data.success) { 
+          const data = await sendAuthenticatedPush(pushForm);
+          if (data.success) {
               let msg = `Sucesso! Enviado para ${data.sentCount} dispositivos.`;
-              if (data.failureCount > 0) msg += ` (${data.failureCount} falhas: ${data.failedTokens.join(', ')})`;
+              if (data.failureCount > 0) msg += ` (${data.failureCount} falhas).`;
               setPushResult({ success: true, msg }); 
               setPushForm({ title: '', body: '', target: 'all', image: '' }); 
           } else { 
@@ -537,8 +536,7 @@ const Dashboard: React.FC<DashboardProps> = ({ user, isAdmin }) => {
       if (!notificationModalData || notificationModalData.targetUserIds.length === 0) return;
       setIsSendingPush(true);
       try {
-          const response = await fetch('/api/send-push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Produto Disponível! 📦', body: `${notificationModalData.productName} acabou de chegar ao stock! Compre antes que esgote.`, target: 'segment', userIds: notificationModalData.targetUserIds, link: `https://www.all-shop.net/#product/${notificationModalData.productId}` }) });
-          const data = await response.json();
+          const data = await sendAuthenticatedPush({ title: 'Produto Disponível! 📦', body: `${notificationModalData.productName} acabou de chegar ao stock! Compre antes que esgote.`, target: 'segment', userIds: notificationModalData.targetUserIds, link: `https://www.all-shop.net/#product/${notificationModalData.productId}` });
           if(data.success) { 
               let msg = `Enviado para ${data.sentCount} utilizadores interessados!`;
               if (data.failureCount > 0) msg += ` (${data.failureCount} falhas).`;

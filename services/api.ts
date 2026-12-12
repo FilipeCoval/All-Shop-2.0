@@ -21,6 +21,14 @@ const parseResponse = async (response: Response) => {
   return body;
 };
 
+export const notifyTicketActivity = async (ticketId: string) => parseResponse(await fetch('/api/admin?resource=push-devices', {
+  method: 'POST', headers: await requestHeaders(), body: JSON.stringify({ action: 'ticket_activity', ticketId }),
+}));
+
+export const sendAuthenticatedPush = async (message: Record<string, unknown>) => parseResponse(await fetch('/api/send-push', {
+  method: 'POST', headers: await requestHeaders(), body: JSON.stringify(message),
+}));
+
 export async function reserveStock(
   productId: string,
   variantName: string | undefined | null,

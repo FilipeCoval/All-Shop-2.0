@@ -56,7 +56,7 @@ import NativeUpdatePrompt from './components/NativeUpdatePrompt';
 import ProductComparator from './components/ProductComparator';
 import { ADMIN_EMAILS, STORE_NAME, LOYALTY_TIERS, LOGO_URL, LOGO_DARK_URL, INITIAL_PRODUCTS } from './constants';
 import { Product, CartItem, User, Order, Review, ProductVariant, UserTier, PointHistory, OrderItem } from './types';
-import {   auth, db, messaging , modularDb } from './services/firebaseConfig';
+import {   auth, db, subscribeForegroundPush, showForegroundPush, requestPushPermission, disconnectPushDevice, modularDb } from './services/firebaseConfig';
 import { doc, getDoc, setDoc, updateDoc, collection, getDocs, onSnapshot } from 'firebase/firestore';
 
 import { useStock } from './hooks/useStock'; 
@@ -252,29 +252,21 @@ const App: React.FC = () => {
     };
   }, []);
 
-  // --- FOREGROUND NOTIFICATION LISTENER ---
+  // Register this installation on every signed-in surface, not only the profile.
   useEffect(() => {
-      if (messaging) {
-          const unsubscribe = messaging.onMessage((payload: any) => {
-              console.log('Mensagem recebida em primeiro plano: ', payload);
-              setIncomingNotification({
-                  title: payload.notification?.title || 'Nova Mensagem',
-                  body: payload.notification?.body || '',
-                  image: payload.notification?.image || LOGO_URL
-              });
-              // Tocar som suave
-              const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-              audio.volume = 0.5;
-              audio.play().catch(() => {});
+    if (!user?.uid || !user.notificationsEnabled) return;
+    const refresh = () => { if (document.visibilityState === 'visible') void requestPushPermission({ prompt: false }).catch(() => {}); };
+    refresh();
+    window.addEventListener('focus', refresh);
+    window.addEventListener('allshop:native-resume', refresh);
+    return () => { window.removeEventListener('focus', refresh); window.removeEventListener('allshop:native-resume', refresh); };
+  }, [user?.uid, user?.notificationsEnabled]);
 
-              // Auto-fechar após 8 segundos
-              setTimeout(() => setIncomingNotification(null), 8000);
-          });
-          return () => {
-              // Unsubscribe function logic usually handled by Firebase internal cleanup
-          };
-      }
-  }, []);
+  useEffect(() => subscribeForegroundPush((payload) => {
+    setIncomingNotification({ title: payload.notification?.title || 'All-Shop', body: payload.notification?.body || '', image: payload.notification?.image || LOGO_URL });
+    void showForegroundPush(payload).catch(() => {});
+    setTimeout(() => setIncomingNotification(null), 8000);
+  }), []);
 
   useEffect(() => {
     if (route.includes('dashboard')) return;
@@ -630,8 +622,8 @@ const App: React.FC = () => {
   };
 
   const handleLogout = async () => {
-    try { await auth.signOut(); setUser(null); window.location.hash = '/'; }
-    catch (error) { console.error("Logout error", error); }
+    try { await disconnectPushDevice(); await auth.signOut(); setUser(null); window.location.hash = '/'; }
+    catch (error) { console.error("Logout error", error); alert(error instanceof Error ? error.message : 'Não foi possível terminar sessão. Verifique a ligação e tente novamente.'); }
   };
 
   const handleCheckout = async (newOrder: Order, isAutoSave: boolean = false): Promise<boolean> => {

@@ -6,6 +6,14 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
+$pushConfigPath = Join-Path $projectRoot 'android\app\google-services.json'
+if (-not (Test-Path -LiteralPath $pushConfigPath)) {
+    throw 'Falta android/app/google-services.json do Firebase para pt.allshop.app. A compilação foi interrompida para não distribuir outra APK sem notificações.'
+}
+$pushConfig = Get-Content -Raw -LiteralPath $pushConfigPath | ConvertFrom-Json
+if ($pushConfig.project_info.project_id -ne 'allshop-store-70851' -or -not ($pushConfig.client | Where-Object { $_.client_info.android_client_info.package_name -eq 'pt.allshop.app' })) {
+    throw 'O ficheiro Firebase não corresponde ao projeto All-Shop e à aplicação pt.allshop.app.'
+}
 $portableJava = Get-ChildItem -LiteralPath (Join-Path $projectRoot '.tools') -Directory -Filter 'jdk-*' -ErrorAction SilentlyContinue |
     Sort-Object Name -Descending |
     Select-Object -First 1
