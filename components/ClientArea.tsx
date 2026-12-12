@@ -159,7 +159,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
           }
       };
       checkStatus();
-  }, [user.notificationsEnabled, user.deviceTokens]); // Re-run se a preferência mudar
+  }, [user.uid, user.notificationsEnabled]); // Token writes must not restart registration.
 
   // Sincroniza o estado local com a base de dados
   useEffect(() => {
