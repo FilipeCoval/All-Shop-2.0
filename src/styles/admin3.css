@@ -2798,3 +2798,26 @@ html.dark .support-ticket-summary > div { background: #111c2e; border-color: #29
   .support-compose > div small { width: 100%; }
   .support-compose .save-button { width: 100%; justify-content: center; }
 }
+
+/* Keep page actions and app controls independent: neither group may shrink
+   underneath the other when more controls (updates, push, etc.) appear. */
+.admin-topbar { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: 18px; }
+.admin-page-heading { min-width: 0; }
+.admin-topbar .admin-actions { width: 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; }
+.admin-page-tools { min-width: 0; display: flex; flex: 1 1 540px; flex-wrap: wrap; align-items: center; gap: 10px; }
+.admin-page-tools .admin-search { width: auto; min-width: 0; max-width: 320px; flex: 1 1 220px; }
+.admin-page-tools .admin-search input { min-width: 0; }
+.admin-page-tools .order-create-actions { min-width: 0; flex: 0 1 auto; flex-wrap: wrap; }
+.admin-page-tools .order-create-actions > button { flex: 0 0 auto; min-width: 0; white-space: nowrap; }
+.admin-system-tools { min-width: 0; margin-left: auto; display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.admin-system-tools > * { flex: 0 0 auto; }
+.admin-system-tools > button { white-space: nowrap; justify-content: center; }
+.admin-topbar button svg, .admin-search > svg { flex-shrink: 0; }
+
+@media (max-width: 760px) {
+  .admin-page-tools { flex-basis: 100%; }
+  .admin-page-tools .admin-search { max-width: none; flex-basis: 100%; }
+  .admin-page-tools .order-create-actions { width: 100%; flex: 1 1 100%; }
+  .admin-page-tools .order-create-actions > button { flex: 1 1 160px; }
+  .admin-system-tools { width: 100%; margin-left: 0; justify-content: flex-start; }
+}

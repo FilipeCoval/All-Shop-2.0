@@ -234,10 +234,13 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
 
       <section className="admin-content">
         <header className="admin-topbar">
-          <div><p className="eyebrow">Centro de controlo</p><h1>{tabTitles[tab]}</h1><p className="admin-page-description">{tabDescriptions[tab]}</p></div>
+          <div className="admin-page-heading"><p className="eyebrow">Centro de controlo</p><h1>{tabTitles[tab]}</h1><p className="admin-page-description">{tabDescriptions[tab]}</p></div>
           <div className="admin-actions">
-            {!['overview', 'marketing', 'cashback', 'reports', 'backups'].includes(tab) && <label className="admin-search"><Search /><input placeholder={`Pesquisar em ${tabTitles[tab].toLocaleLowerCase('pt')}…`} value={search} onChange={(event) => setSearch(event.target.value)} /></label>}
-            {tab === 'orders' && <div className="order-create-actions"><button className="manual-order-button" type="button" onClick={() => setManualOrderOpen(true)}><Plus /> Nova encomenda</button><button className="telegram-recovery-button" type="button" onClick={() => setTelegramRecoveryOpen(true)}><History /> Recuperar Telegram</button></div>}
+            {!['overview', 'marketing', 'cashback', 'reports', 'backups'].includes(tab) && <div className="admin-page-tools">
+              <label className="admin-search"><Search /><input aria-label={`Pesquisar em ${tabTitles[tab].toLocaleLowerCase('pt')}`} placeholder={`Pesquisar em ${tabTitles[tab].toLocaleLowerCase('pt')}…`} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+              {tab === 'orders' && <div className="order-create-actions"><button className="manual-order-button" type="button" onClick={() => setManualOrderOpen(true)}><Plus /> Nova encomenda</button><button className="telegram-recovery-button" type="button" onClick={() => setTelegramRecoveryOpen(true)}><History /> Recuperar Telegram</button></div>}
+            </div>}
+            <div className="admin-system-tools" role="group" aria-label="Ferramentas da administração">
             <AdminPwaControls />
             <AdminPushControls />
             {data && <AdminNotificationCenter
@@ -254,6 +257,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
               <span>{isDarkMode ? 'Modo claro' : 'Modo escuro'}</span>
             </button>
             <button className="refresh-button" onClick={() => void refresh()} disabled={loading}><RefreshCw className={loading ? 'spin' : ''} /> Atualizar</button>
+            </div>
           </div>
         </header>
 
