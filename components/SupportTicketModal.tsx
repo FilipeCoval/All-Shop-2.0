@@ -49,18 +49,6 @@ const SupportTicketModal: React.FC<SupportTicketModalProps> = ({ ticket, user, o
             setNotificationPermission(Notification.permission);
         }
 
-        if (!ticket && variant === 'client') {
-            // Se for criar ticket, verificar permissões
-            if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') {
-                if (Notification.permission === 'default') {
-                    requestPushPermission().then(() => {
-                        if (typeof Notification !== 'undefined') {
-                            setNotificationPermission(Notification.permission);
-                        }
-                    });
-                }
-            }
-        }
     }, [ticket, variant]);
 
     // Carregar mensagens do ticket
@@ -91,26 +79,7 @@ const SupportTicketModal: React.FC<SupportTicketModalProps> = ({ ticket, user, o
     const handleCreateTicket = async (e: React.FormEvent) => {
         e.preventDefault();
         
-        // FORÇAR NOTIFICAÇÕES
-        if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') {
-            const confirm = window.confirm("Para receber a resposta do suporte, é CRUCIAL que ative as notificações. Sem isto, não saberá quando respondermos. Deseja ativar agora?");
-            if (confirm) {
-                const token = await requestPushPermission();
-                if (token) {
-                    setNotificationPermission('granted');
-                    // Salvar token
-                    await updateDoc(doc(modularDb, 'users', user.uid), {
-                        deviceTokens: arrayUnion(token)
-                    });
-                } else {
-                    alert("Não foi possível ativar as notificações. Verifique as definições do seu navegador.");
-                    return;
-                }
-            } else {
-                return; // Não deixa criar sem tentar ativar
-            }
-        }
-
+        // Notifications are optional; support remains available if OS permission is denied.
         setIsCreating(true);
         try {
             const newTicket: SupportTicket = {
@@ -269,16 +238,12 @@ const SupportTicketModal: React.FC<SupportTicketModalProps> = ({ ticket, user, o
                                 <div>
                                     <h4 className="font-bold text-blue-800 dark:text-blue-300 text-sm mb-1">Instale a App & Ative Notificações</h4>
                                     <p className="text-sm text-blue-700 dark:text-blue-400 mb-2">
-                                        Não enviamos emails. Para saber quando respondermos, precisa de ter as notificações ativas.
+                                        Ative as notificações neste aparelho para receber as respostas. Também pode consultar o pedido na sua conta, mesmo sem notificações.
                                     </p>
                                     {notificationPermission !== 'granted' && (
                                         <button 
                                             type="button"
-                                            onClick={() => requestPushPermission().then(() => {
-                                                if (typeof Notification !== 'undefined') {
-                                                    setNotificationPermission(Notification.permission);
-                                                }
-                                            })}
+                                            onClick={() => { void requestPushPermission().then(token => setNotificationPermission(token ? 'granted' : 'denied')).catch(error => alert(error instanceof Error ? error.message : 'Não foi possível ativar as notificações.')); }}
                                             className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-colors"
                                         >
                                             <Bell size={12} /> Ativar Notificações Agora

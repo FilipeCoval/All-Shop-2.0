@@ -69,6 +69,7 @@ assert.equal(status, 401, 'Legacy URL must reject anonymous broadcasts');
 const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 assert.match(read('services/firebaseConfig.ts'), /Notification\.requestPermission\(\)[\s\S]*await getPushMessaging\(\)/, 'Request permission directly from the click before Firebase async initialization');
 assert.doesNotMatch(read('App.tsx'), /messaging\.onMessage/, 'Use the modular foreground subscription');
+assert.doesNotMatch(read('components/SupportTicketModal.tsx'), /FORÇAR NOTIFICAÇÕES|Não deixa criar sem tentar ativar/, 'Support must remain available when notifications are unavailable');
 assert.doesNotMatch(read('components/ClientArea.tsx'), /\[user\.notificationsEnabled, user\.deviceTokens\]/, 'Registration writes must not cause an onSnapshot registration loop');
 assert.match(read('src/features/admin/AdminUtilitySections.tsx'), /target: 'admins'/);
 assert.match(read('scripts/build-android.ps1'), /google-services\.json/);
