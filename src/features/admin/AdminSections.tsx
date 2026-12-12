@@ -33,12 +33,10 @@ function ReportTimelineTooltip({ active, payload }: {
   </div>;
 }
 
-export function ProductsSection({ products, groups, search, reviewingContent, onReviewContent, onCreateProduct, onEditProduct, onCreateLot, onOpenStock }: {
+export function ProductsSection({ products, groups, search, onCreateProduct, onEditProduct, onCreateLot, onOpenStock }: {
   products: Product[];
   groups: StockGroup[];
   search: string;
-  reviewingContent: boolean;
-  onReviewContent: () => void;
   onCreateProduct: () => void;
   onEditProduct: (product: Product) => void;
   onCreateLot: (productId?: number) => void;
@@ -56,7 +54,7 @@ export function ProductsSection({ products, groups, search, reviewingContent, on
       <div><small>Produtos</small><strong>{products.length}</strong><span>{products.filter((item) => !item.isPrivate).length} publicados</span></div>
       <div><small>Disponível / a caminho</small><strong>{available} <em>+ {incoming}</em></strong><span>{available} para venda · {incoming} por receber</span></div>
       <div className={attention || contentAttention ? 'needs-attention' : ''}><small>A verificar</small><strong>{attention + contentAttention}</strong><span>{attention ? `${attention} no inventário · ${contentAttention} no conteúdo` : contentAttention ? `${contentAttention} fichas de produto a melhorar` : 'inventário e conteúdo consistentes'}</span></div>
-      <div className="products-primary-actions"><button onClick={onCreateProduct}><Plus /> Novo produto</button><button onClick={() => onCreateLot()}><PackagePlus /> Entrada de stock</button><button className="catalog-review-action" onClick={onReviewContent} disabled={reviewingContent}><Sparkles /> {reviewingContent ? 'A rever…' : 'Rever fichas'}</button></div>
+      <div className="products-primary-actions"><button onClick={onCreateProduct}><Plus /> Novo produto</button><button onClick={() => onCreateLot()}><PackagePlus /> Entrada de stock</button></div>
     </section>
     <TableCard title="Produtos e inventário" description="Preço, descrição, variantes e lotes organizados por produto — sem caminhos duplicados." count={`${visible.length} produtos`}>
       <table className="products-table"><colgroup><col className="product-col" /><col className="price-col" /><col className="number-col" /><col className="number-col" /><col className="number-col" /><col className="state-col" /><col className="actions-col" /></colgroup><thead><tr><th>Produto</th><th>Preço e opções</th><th>Físico</th><th>Reserva</th><th>Livre</th><th>Estado</th><th>Ações</th></tr></thead>

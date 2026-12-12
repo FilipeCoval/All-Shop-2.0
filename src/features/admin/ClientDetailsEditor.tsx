@@ -3,10 +3,12 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { adjustClientPoints, adminMutationsAvailable, mergeClientAccounts, recalculateClientLoyalty, updateClientFreebieQuota } from './adminMutations';
 import type { AdminOrder, AdminUser } from './adminTypes';
 import { clientOrderInsights, clientTopProducts } from './clientInsights';
+import { AdvancedToolsDisclosure } from './AdminAdvancedTools';
 
 const euro = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' });
 
-export function ClientDetailsEditor({ client, orders, users, onClose, onSaved }: {
+export function ClientDetailsEditor({ client, orders, users, onClose, onSaved, advancedTools = false }: {
+  advancedTools?: boolean;
   client: AdminUser;
   orders: AdminOrder[];
   users: AdminUser[];
@@ -132,6 +134,10 @@ export function ClientDetailsEditor({ client, orders, users, onClose, onSaved }:
               <button className="save-button" disabled={!adminMutationsAvailable || busy !== null}>{busy === 'quota' ? <Loader2 className="spin" /> : <Save />} Guardar quota</button>
             </form>
 
+          </div>
+        </ClientSection>
+        <AdvancedToolsDisclosure initiallyOpen={advancedTools} description="Recalcular fidelização, corrigir pontos ou fundir uma conta duplicada.">
+          <div className="client-management-grid">
             <article className="client-tool-card orange">
               <header><RefreshCw /><div><strong>Recalcular fidelização</strong><small>Corrige o total gasto e o nível através das encomendas.</small></div></header>
               <p>Encontrámos {insights.commercialOrders.length} encomendas válidas, no total de {euro.format(insights.totalSpent)}.</p>
@@ -153,7 +159,7 @@ export function ClientDetailsEditor({ client, orders, users, onClose, onSaved }:
               <button className="danger-button" disabled={!adminMutationsAvailable || busy !== null || !duplicate || confirmation.trim().toUpperCase() !== 'FUNDIR'}>{busy === 'merge' ? <Loader2 className="spin" /> : <Combine />} Confirmar fusão segura</button>
             </form>
           </div>
-        </ClientSection>
+        </AdvancedToolsDisclosure>
 
         {!adminMutationsAvailable && <p className="safe-action-note">As ferramentas de gestão ficam disponíveis no site publicado.</p>}
         {notice && <p className="form-success client-action-message">{notice}</p>}

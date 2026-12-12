@@ -33,6 +33,7 @@ try {
     await page.goto(`http://127.0.0.1:5184/__topbar-test?tab=orders${dark ? '&dark' : ''}`, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.locator('.admin-system-tools .push-active').waitFor();
     await page.getByRole('heading', { name: 'Encomendas', level: 1, exact: true }).waitFor();
+    assert.equal(await page.locator('.admin-topbar .telegram-recovery-button').count(), 0, 'Legacy recovery must not compete with normal order creation');
     const layout = await page.locator('.admin-topbar').evaluate(header => {
       const rect = element => { const r = element.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
       const controls = [...header.querySelectorAll('.admin-search, .order-create-actions > button, .admin-system-tools > *')].map(e => ({ name: e.textContent.trim() || e.getAttribute('aria-label') || 'search', ...rect(e) }));
@@ -52,8 +53,66 @@ try {
     await page.screenshot({ path: join(captures, `${dark ? 'dark' : 'light'}-${width}.png`) });
     await page.getByRole('button', { name: 'Nova encomenda', exact: true }).click();
     await page.locator('.manual-order-editor').waitFor();
+    await page.locator('.manual-order-editor').getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await page.locator('.manual-order-editor').waitFor({ state: 'detached' });
+    await page.evaluate(() => {
+      const state = window.__supportTest.state;
+      state.products = [{ id: 910, name: 'Filamento de teste', price: 14, category: 'Impressão 3D', stock: 0, variants: [{ name: 'Preto', price: 14, stock: 0 }] }];
+      state.lots = [{ id: 'advanced-lot', publicProductId: 910, name: 'Filamento de teste', quantityBought: 3, quantitySold: 2, purchasePrice: 9, receiptStatus: 'RECEIVED', units: [{ id: 'u1', serialNumber: 'SN-OLD', status: 'SOLD', soldToOrder: 'AS-123456' }, { id: 'u2', internalLabel: 'INT-TEST', status: 'AVAILABLE' }] }];
+      state.users = [{ id: 'advanced-client', name: 'Cliente de teste', email: 'cliente@example.invalid', loyaltyPoints: 5 }];
+      state.orders = ['Entregue', 'Cancelado', 'Pago'].map((status, index) => ({ id: `AS-12345${index + 6}`, status, date: '2026-12-10', total: 14, subtotal: 14, stockDeducted: true, ...(status === 'Entregue' ? { fulfillmentStatus: 'COMPLETED', serialNumbersUsed: ['SN-OLD'] } : {}), shippingInfo: { name: 'Cliente de teste', email: 'cliente@example.invalid', deliveryMethod: 'Pickup' }, items: [{ productId: 910, name: 'Filamento de teste', price: 14, quantity: 1, serialNumbers: status === 'Entregue' ? ['SN-OLD'] : [] }] }));
+    });
+    await page.locator('.refresh-button').click();
+    await page.locator('.admin-sidebar nav').getByRole('button', { name: 'Produtos e stock', exact: true }).click();
+    await page.getByText('Filamento de teste', { exact: true }).first().waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Rever fichas', exact: true }).count(), 0, 'Bulk review belongs only in advanced tools');
+    await page.locator('.admin-sidebar nav').getByRole('button', { name: 'Ferramentas avançadas', exact: true }).click();
+    await page.getByRole('heading', { name: 'Ferramentas avançadas', exact: true }).waitFor();
+    assert.equal(await page.locator('.advanced-tool-card').count(), 5);
+    assert.equal(await page.locator('.admin-search').count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Advanced workspace must fit the screen');
+    await page.screenshot({ path: join(captures, `advanced-${dark ? 'dark' : 'light'}-${width}.png`) });
+    // Opening the old recovery form must not create any order.
+    await page.getByRole('button', { name: 'Abrir recuperação Telegram', exact: true }).click();
+    await page.locator('.editor-drawer').getByRole('heading', { name: 'Recuperar pedido do Telegram', exact: true }).waitFor();
+    for (const label of ['Referência', 'Nome', 'Telemóvel']) assert.equal(await page.locator('.editor-drawer').getByLabel(label, { exact: true }).inputValue(), '', 'Recovery must not reuse customer details from an old incident');
+    await page.locator('.editor-drawer').getByRole('button', { name: 'Cancelar', exact: true }).click();
+    // The existing catalog confirmation still protects the bulk operation.
+    page.once('dialog', dialog => dialog.dismiss());
+    await page.getByRole('button', { name: 'Rever fichas do catálogo', exact: true }).click();
+    if (width === 390 || width === 1536) {
+      await page.getByLabel('Produto', { exact: true }).selectOption('910');
+      await page.getByRole('button', { name: 'Abrir ferramentas de stock', exact: true }).click();
+      const stockTools = page.locator('.admin-detail-drawer .advanced-tools-disclosure');
+      assert.equal(await stockTools.getAttribute('open'), '');
+      await stockTools.getByRole('button', { name: 'Sincronizar loja', exact: true }).waitFor();
+      await stockTools.getByLabel('Versão dos lotes antigos').waitFor();
+      await page.locator('.admin-detail-drawer > header .icon-button').click();
+      await page.getByLabel('Cliente', { exact: true }).selectOption('advanced-client');
+      await page.getByRole('button', { name: 'Abrir ferramentas do cliente', exact: true }).click();
+      const clientTools = page.locator('.client-details-editor .advanced-tools-disclosure');
+      assert.equal(await clientTools.getAttribute('open'), '');
+      await clientTools.getByRole('button', { name: 'Sincronizar agora', exact: true }).waitFor();
+      await clientTools.getByRole('button', { name: 'Atualizar pontos', exact: true }).waitFor();
+      await clientTools.getByRole('button', { name: 'Confirmar fusão segura', exact: true }).waitFor();
+      await page.locator('.client-details-editor').getByRole('button', { name: 'Fechar', exact: true }).click();
+      for (const [id, action] of [['AS-123456', 'Corrigir S/N'], ['AS-123457', 'Apagar definitivamente'], ['AS-123458', 'Libertar escolha automática de S/N']]) {
+        await page.getByLabel('Encomenda', { exact: true }).selectOption(id);
+        await page.getByRole('button', { name: 'Abrir ferramentas da encomenda', exact: true }).click();
+        const orderTools = page.locator('.admin-detail-drawer .advanced-tools-disclosure[open]');
+        await orderTools.getByRole('button', { name: action, exact: true }).waitFor();
+        await page.locator('.admin-detail-drawer > header .icon-button').click();
+      }
+      // Outside the central area, exceptional client actions start collapsed.
+      await page.locator('.admin-sidebar nav').getByRole('button', { name: 'Clientes', exact: true }).click();
+      await page.getByRole('button', { name: 'Gerir', exact: true }).click();
+      assert.equal(await page.locator('.client-details-editor .advanced-tools-disclosure').getAttribute('open'), null);
+      assert.equal(await page.locator('.client-details-editor').getByRole('button', { name: 'Guardar quota', exact: true }).isVisible(), true);
+    }
+    const mutations = await page.evaluate(() => window.__supportTest.calls.map(call => call.name).filter(name => !['registerAdminPushToken', 'loadAfterSales'].includes(name)));
+    assert.deepEqual(mutations, [], 'Navigation and disclosure expansion must never execute a correction');
     assert.deepEqual(errors, [], `Browser errors at ${width}`);
     await page.close();
   }
-  console.log('Admin topbar layout passed at 8 widths in both themes. Screenshots: ' + captures);
+  console.log('Admin toolbar and advanced tools passed at 8 widths in both themes; no correction executed by navigation. Screenshots: ' + captures);
 } finally { await browser.close(); await server.close(); }

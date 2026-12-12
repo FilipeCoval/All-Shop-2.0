@@ -1,4 +1,4 @@
-import { AlertTriangle, BellRing, Boxes, CircleDollarSign, ClipboardList, Database, FileBarChart, Headphones, History, Import, Layers, LayoutDashboard, LogOut, Megaphone, Moon, PackageCheck, PackagePlus, Plus, RefreshCw, Search, Sun, TicketPercent, UsersRound } from 'lucide-react';
+import { AlertTriangle, BellRing, Boxes, CircleDollarSign, ClipboardList, Database, FileBarChart, Headphones, History, Import, Layers, LayoutDashboard, LogOut, Megaphone, Moon, PackageCheck, PackagePlus, Plus, RefreshCw, Search, Sun, TicketPercent, UsersRound, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadAdminSnapshot, subscribeSupportTickets } from './adminApi';
 import type { AdminOrder, AdminSnapshot, InventoryLot, StockGroup } from './adminTypes';
@@ -20,6 +20,7 @@ import { AdminPushControls } from './AdminPushControls';
 import { PreordersSection } from './PreordersSection';
 import { reviewCatalogContent } from './adminMutations';
 import { isPreorderWorkflowOrder } from './preorderRouting';
+import { AdminAdvancedTools } from './AdminAdvancedTools';
 
 interface AdminDashboardProps {
   email: string;
@@ -28,8 +29,8 @@ interface AdminDashboardProps {
   onToggleDarkMode: () => void;
 }
 
-type AdminTab = 'overview' | 'products' | 'orders' | 'preorders' | 'clients' | 'coupons' | 'support' | 'marketing' | 'waitlist' | 'imports' | 'cashback' | 'categories' | 'reports' | 'audit' | 'backups';
-const adminTabs = new Set<AdminTab>(['overview', 'products', 'orders', 'preorders', 'clients', 'coupons', 'support', 'marketing', 'waitlist', 'imports', 'cashback', 'categories', 'reports', 'audit', 'backups']);
+type AdminTab = 'overview' | 'products' | 'orders' | 'preorders' | 'clients' | 'coupons' | 'support' | 'marketing' | 'waitlist' | 'imports' | 'cashback' | 'categories' | 'reports' | 'audit' | 'backups' | 'advanced';
+const adminTabs = new Set<AdminTab>(['overview', 'products', 'orders', 'preorders', 'clients', 'coupons', 'support', 'marketing', 'waitlist', 'imports', 'cashback', 'categories', 'reports', 'audit', 'backups', 'advanced']);
 const tabFromLocation = (): AdminTab => {
   const requested = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('tab');
   return requested && adminTabs.has(requested as AdminTab) ? requested as AdminTab : 'overview';
@@ -41,7 +42,7 @@ const orderDateValue = (date?: AdminOrder['date']) => {
   return Number.isFinite(value) ? value : 0;
 };
 const tabTitles: Record<AdminTab, string> = {
-  overview: 'Hoje na loja', products: 'Produtos e stock', orders: 'Encomendas', preorders: 'Pré-reservas', clients: 'Clientes',
+  overview: 'Hoje na loja', products: 'Produtos e stock', orders: 'Encomendas', preorders: 'Pré-reservas', clients: 'Clientes', advanced: 'Ferramentas avançadas',
   coupons: 'Cupões', support: 'Suporte', marketing: 'Marketing', waitlist: 'Lista de espera', imports: 'Importações', cashback: 'Cashback', categories: 'Categorias', reports: 'Relatórios', audit: 'Histórico', backups: 'Backups',
 };
 const tabDescriptions: Record<AdminTab, string> = {
@@ -58,6 +59,7 @@ const tabDescriptions: Record<AdminTab, string> = {
   cashback: 'Valores por receber e confirmação segura da sua receção.',
   categories: 'Organização visual do catálogo.',
   reports: 'Indicadores essenciais da operação.',
+  advanced: 'Recuperação, manutenção e correções excecionais, separadas do trabalho diário.',
   audit: 'Registo das alterações administrativas.',
   backups: 'Exportação segura dos dados atuais.',
 };
@@ -107,7 +109,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
         setData(snapshot);
         setSelectedOrder((current) => current ? snapshot.orders.find((order) => order.id === current.id) ?? current : null);
         setActionTarget((current) => current?.kind === 'client'
-          ? { kind: 'client', value: snapshot.users.find((user) => user.id === current.value.id) ?? current.value }
+          ? { ...current, value: snapshot.users.find((user) => user.id === current.value.id) ?? current.value }
           : current);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Não foi possível carregar a dashboard.');
@@ -225,6 +227,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
           <button className={tab === 'categories' ? 'active' : ''} onClick={() => setTab('categories')}><Layers /> Categorias</button>
           <button className={tab === 'audit' ? 'active' : ''} onClick={() => setTab('audit')}><History /> Histórico</button>
           <button className={tab === 'backups' ? 'active' : ''} onClick={() => setTab('backups')}><Database /> Backups</button>
+          <button className={tab === 'advanced' ? 'active' : ''} onClick={() => { setTab('advanced'); setSearch(''); }} title="Ferramentas avançadas"><Wrench /> Ferramentas avançadas</button>
         </nav>
         <div className="admin-sidebar-footer">
           <span>{email}</span>
@@ -236,9 +239,9 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
         <header className="admin-topbar">
           <div className="admin-page-heading"><p className="eyebrow">Centro de controlo</p><h1>{tabTitles[tab]}</h1><p className="admin-page-description">{tabDescriptions[tab]}</p></div>
           <div className="admin-actions">
-            {!['overview', 'marketing', 'cashback', 'reports', 'backups'].includes(tab) && <div className="admin-page-tools">
+            {!['overview', 'marketing', 'cashback', 'reports', 'backups', 'advanced'].includes(tab) && <div className="admin-page-tools">
               <label className="admin-search"><Search /><input aria-label={`Pesquisar em ${tabTitles[tab].toLocaleLowerCase('pt')}`} placeholder={`Pesquisar em ${tabTitles[tab].toLocaleLowerCase('pt')}…`} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-              {tab === 'orders' && <div className="order-create-actions"><button className="manual-order-button" type="button" onClick={() => setManualOrderOpen(true)}><Plus /> Nova encomenda</button><button className="telegram-recovery-button" type="button" onClick={() => setTelegramRecoveryOpen(true)}><History /> Recuperar Telegram</button></div>}
+              {tab === 'orders' && <div className="order-create-actions"><button className="manual-order-button" type="button" onClick={() => setManualOrderOpen(true)}><Plus /> Nova encomenda</button></div>}
             </div>}
             <div className="admin-system-tools" role="group" aria-label="Ferramentas da administração">
             <AdminPwaControls />
@@ -300,7 +303,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
           </>
         )}
 
-        {data && tab === 'products' && <ProductsSection products={data.products} groups={stockGroups} search={search} reviewingContent={catalogReviewBusy} onReviewContent={() => void reviewCatalog()} onCreateProduct={() => { setEditingProduct(null); setCatalogEditorOpen(true); }} onEditProduct={(product) => { setEditingProduct(product); setCatalogEditorOpen(true); }} onCreateLot={(productId) => { setEditingLot(null); setInitialLotProductId(productId); setLotEditorOpen(true); }} onOpenStock={(group) => { setSelectedStock(group); setSelectedOrder(null); }} />}
+        {data && tab === 'products' && <ProductsSection products={data.products} groups={stockGroups} search={search} onCreateProduct={() => { setEditingProduct(null); setCatalogEditorOpen(true); }} onEditProduct={(product) => { setEditingProduct(product); setCatalogEditorOpen(true); }} onCreateLot={(productId) => { setEditingLot(null); setInitialLotProductId(productId); setLotEditorOpen(true); }} onOpenStock={(group) => { setSelectedStock(group); setSelectedOrder(null); }} />}
         {data && tab === 'orders' && <OrdersSection orders={data.orders.filter((order) => !isPreorderWorkflowOrder(order))} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} />}
         {data && tab === 'preorders' && <PreordersSection orders={data.orders} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} />}
         {data && tab === 'clients' && <ClientsSection users={data.users} search={search} onOpen={(user) => setActionTarget({ kind: 'client', value: user })} />}
@@ -314,8 +317,9 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
 {data && tab === 'reports' && <ReportsSection afterSales={data.afterSales} orders={data.orders} groups={stockGroups} users={data.users} categories={data.categories} />}
         {data && tab === 'audit' && <AuditSection entries={data.audit} search={search} />}
         {data && tab === 'backups' && <BackupsSection data={data} />}
+        {data && tab === 'advanced' && <AdminAdvancedTools groups={stockGroups} orders={data.orders} users={data.users} reviewingCatalog={catalogReviewBusy} onRecoverTelegram={() => setTelegramRecoveryOpen(true)} onReviewCatalog={() => void reviewCatalog()} onStock={(group) => { setSelectedStock(group); setSelectedOrder(null); }} onOrder={(order) => { setSelectedOrder(order); setSelectedStock(null); }} onClient={(client) => setActionTarget({ kind: 'client', value: client, advancedTools: true })} />}
       </section>
-<AdminDetails afterSales={data?.afterSales ?? []} order={selectedOrder} stock={currentSelectedStock} lots={data?.lots ?? []} orders={data?.orders ?? []} products={data?.products ?? []} onClose={() => { setSelectedOrder(null); setSelectedStock(null); }} onChanged={refresh} onOpenOrder={(order) => { setSelectedOrder(order); setSelectedStock(null); }} onEditLot={(lot) => { setEditingLot(lot); setInitialLotProductId(lot.publicProductId); setLotEditorOpen(true); }} />
+<AdminDetails advancedTools={tab === 'advanced'} afterSales={data?.afterSales ?? []} order={selectedOrder} stock={currentSelectedStock} lots={data?.lots ?? []} orders={data?.orders ?? []} products={data?.products ?? []} onClose={() => { setSelectedOrder(null); setSelectedStock(null); }} onChanged={refresh} onOpenOrder={(order) => { setSelectedOrder(order); setSelectedStock(null); }} onEditLot={(lot) => { setEditingLot(lot); setInitialLotProductId(lot.publicProductId); setLotEditorOpen(true); }} />
       {data && <CatalogEditor open={catalogEditorOpen} product={editingProduct} categories={data.categories} reviews={data.reviews} onClose={() => setCatalogEditorOpen(false)} onSaved={refresh} />}
       {data && <LotEditor open={lotEditorOpen} lot={editingLot} initialProductId={initialLotProductId} products={data.products} onClose={() => setLotEditorOpen(false)} onSaved={refresh} />}
       {data && <ImportEditor open={importEditorOpen} shipment={editingImport} products={data.products} onClose={() => setImportEditorOpen(false)} onSaved={refresh} />}

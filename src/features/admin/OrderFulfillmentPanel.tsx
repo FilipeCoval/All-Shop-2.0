@@ -4,6 +4,7 @@ import type { AdminOrder, AdminOrderItem, InventoryLot } from './adminTypes';
 import { adminMutationsAvailable, correctFulfillmentSerials, fulfillOrder, releasePendingOrderSerials } from './adminMutations';
 import { displayUnitCode, normalizeUnitCode, stableUnitId, unitMatchesCode } from './unitIdentity';
 import { fulfillmentAvailableUnitCapacity, isGeneratedInternalUnit } from '../../domain/fulfillmentCapacity';
+import { AdvancedToolsDisclosure } from './AdminAdvancedTools';
 
 type ScannedUnit = { serial: string; itemIndex: number; lotId: string; unitId: string };
 type SelectableUnit = { serial: string; lotId: string; unitId: string; assignedToOrder: boolean; generatedInternal: boolean };
@@ -30,7 +31,7 @@ const selectableUnitsInLot = (lot: InventoryLot, orderId: string, includeExcessA
   return [...assigned, ...available];
 };
 
-export function OrderFulfillmentPanel({ order, lots, onChanged }: { order: AdminOrder; lots: InventoryLot[]; onChanged: () => Promise<void> }) {
+export function OrderFulfillmentPanel({ order, lots, onChanged, advancedTools = false }: { advancedTools?: boolean; order: AdminOrder; lots: InventoryLot[]; onChanged: () => Promise<void> }) {
   const completed = order.fulfillmentStatus === 'COMPLETED' || ['Enviado', 'Entregue'].includes(order.status);
   const items = useMemo(() => orderItems(order), [order]);
   const packages = order.packages ?? [];
@@ -150,11 +151,11 @@ export function OrderFulfillmentPanel({ order, lots, onChanged }: { order: Admin
   };
 
   const registeredSerials = Math.max((order.serialNumbersUsed ?? []).length, inventoryItems.reduce((sum, item) => sum + (item.serialNumbers?.length ?? 0), 0));
-if (completed && !correcting) return <section className="fulfillment-complete"><CheckCircle2 /><div><strong>{isPickup ? 'Entrega validada' : 'Expedição concluída'}</strong><p>{totalNeeded ? `${registeredSerials} S/N registado(s)` : 'Artigo por pedido registado sem movimento de stock'}{order.trackingNumber ? ` · Rastreio ${order.trackingNumber}` : ''}</p></div>{totalNeeded > 0 && <button type="button" onClick={beginCorrection} disabled={!adminMutationsAvailable || Boolean(order.afterSalesCount)} title={order.afterSalesCount ? 'Use Devoluções e trocas para gerir os S/N desta encomenda.' : undefined}>Corrigir S/N</button>}{error && <p className="form-error">{error}</p>}</section>;
+if (completed && !correcting) return <section className="fulfillment-complete"><CheckCircle2 /><div><strong>{isPickup ? 'Entrega validada' : 'Expedição concluída'}</strong><p>{totalNeeded ? `${registeredSerials} S/N registado(s)` : 'Artigo por pedido registado sem movimento de stock'}{order.trackingNumber ? ` · Rastreio ${order.trackingNumber}` : ''}</p></div>{totalNeeded > 0 && <AdvancedToolsDisclosure initiallyOpen={advancedTools} description="Corrigir um S/N registado por engano, sem criar uma nova venda."><button type="button" className="secondary-button" onClick={beginCorrection} disabled={!adminMutationsAvailable || Boolean(order.afterSalesCount)} title={order.afterSalesCount ? 'Use Devoluções e trocas para gerir os S/N desta encomenda.' : undefined}>Corrigir S/N</button></AdvancedToolsDisclosure>}{error && <p className="form-error">{error}</p>}</section>;
 
   return <div className="fulfillment-panel">
     <header><span><PackageCheck /></span><div><strong>{correcting ? 'Corrigir S/N expedidos' : isPickup ? 'Validar levantamento' : 'Preparar e expedir'}</strong><p>{correcting ? 'Retire apenas o S/N incorreto e escolha o que foi realmente enviado. A quantidade vendida não muda.' : totalNeeded ? 'Leia o S/N da unidade que colocou na embalagem. Só fica associado ao confirmar a entrega ou expedição.' : 'Este pedido contém apenas artigos por pedido e não necessita de S/N.'}</p></div><b>{scanned.length}/{totalNeeded}</b></header>
-    {automaticallyAssigned && <div className="form-notice"><p>Esta encomenda antiga pode ter S/N escolhidos automaticamente. Pode libertar essa escolha sem libertar a quantidade reservada.</p><button type="button" className="table-action" disabled={busy || !adminMutationsAvailable} onClick={() => void releaseAutomatic()}>Libertar escolha automática de S/N</button></div>}
+    {automaticallyAssigned && <AdvancedToolsDisclosure initiallyOpen={advancedTools} description="Libertar S/N escolhidos automaticamente numa encomenda antiga."><div className="form-notice"><p>Esta encomenda antiga pode ter S/N escolhidos automaticamente. Pode libertar essa escolha sem libertar a quantidade reservada.</p><button type="button" className="table-action" disabled={busy || !adminMutationsAvailable} onClick={() => void releaseAutomatic()}>Libertar escolha automática de S/N</button></div></AdvancedToolsDisclosure>}
     <div className="fulfillment-progress"><i style={{ width: `${totalNeeded ? Math.min(100, scanned.length / totalNeeded * 100) : 0}%` }} /></div>
     {totalNeeded > 0 && <form className="serial-entry" onSubmit={(event) => { event.preventDefault(); addSerial(current); }}>
       <label><Barcode /> S/N da unidade<input ref={inputRef} value={current} onChange={(event) => setCurrent(event.target.value)} disabled={busy || !adminMutationsAvailable} placeholder="Leia ou escreva o S/N e carregue Enter" autoComplete="off" /></label>

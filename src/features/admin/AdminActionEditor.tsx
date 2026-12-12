@@ -12,7 +12,7 @@ export type AdminActionTarget =
   | { kind: 'coupon'; value: AdminCoupon | null }
   | { kind: 'ticket'; value: SupportTicket }
   | { kind: 'request'; value: ProductRequest }
-  | { kind: 'client'; value: AdminUser }
+  | { kind: 'client'; value: AdminUser; advancedTools?: boolean }
   | { kind: 'category'; value: StoreCategory | null };
 
 export function AdminActionEditor({ target, orders = [], users = [], products = [], onClose, onSaved }: { target: AdminActionTarget | null; orders?: AdminOrder[]; users?: AdminUser[]; products?: Product[]; onClose: () => void; onSaved: () => Promise<void> }) {
@@ -32,7 +32,7 @@ export function AdminActionEditor({ target, orders = [], users = [], products = 
 
   if (!target) return null;
   if (target.kind === 'ticket') return <SupportTicketEditor key={target.value.id} ticket={target.value} onClose={onClose} onSaved={onSaved} />;
-  if (target.kind === 'client') return <ClientDetailsEditor client={target.value} orders={orders} users={users} onClose={onClose} onSaved={onSaved} />;
+  if (target.kind === 'client') return <ClientDetailsEditor key={target.value.id} advancedTools={target.advancedTools} client={target.value} orders={orders} users={users} onClose={onClose} onSaved={onSaved} />;
   const title = target.kind === 'coupon' ? (target.value ? 'Editar cupão' : 'Novo cupão') : target.kind === 'request' ? 'Gerir pedido' : (target.value ? 'Editar categoria' : 'Nova categoria');
   const set = (key: string, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }));
   const submit = async (event: FormEvent) => {

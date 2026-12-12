@@ -8,13 +8,13 @@ type Row = { productId: number | ''; variantName: string; quantity: number; pric
 const newRow = (): Row => ({ productId: '', variantName: '', quantity: 1, price: 0 });
 
 export function TelegramOrderRecovery({ open, products, onClose, onSaved }: { open: boolean; products: Product[]; onClose: () => void; onSaved: () => Promise<void> }) {
-  const [orderId, setOrderId] = useState('AS-970041');
-  const [name, setName] = useState('RODRIGO Silva MONTEIRO');
-  const [phone, setPhone] = useState('915196583');
+  const [orderId, setOrderId] = useState('');
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('MB Way');
   const [deliveryMethod, setDeliveryMethod] = useState('Pickup');
-  const [total, setTotal] = useState(14);
+  const [total, setTotal] = useState(0);
   const [rows, setRows] = useState<Row[]>([newRow(), newRow()]);
   const [allowWithoutStock, setAllowWithoutStock] = useState(true);
   const [busy, setBusy] = useState(false);
