@@ -1,7 +1,7 @@
 
 import React from 'react';
 import { RefreshCw, AlertTriangle, CheckCircle, Package, Truck, Mail } from 'lucide-react';
-import { STORE_NAME } from '../constants';
+import { STORE_NAME, SUPPORT_EMAIL } from '../constants';
 
 const Returns: React.FC = () => {
   return (
@@ -82,7 +82,7 @@ const Returns: React.FC = () => {
 
           <div className="text-center pt-8 border-t border-gray-100">
               <p className="text-gray-500 text-sm">
-                  Dúvidas? Envie um email para <strong className="text-gray-700">suporte@allshop.com</strong>
+                  Dúvidas? Envie um email para <a href={`mailto:${SUPPORT_EMAIL}`} className="font-bold text-gray-700 hover:underline">{SUPPORT_EMAIL}</a>
               </p>
           </div>
       </div>

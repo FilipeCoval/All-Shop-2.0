@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { Mail, Phone, MapPin, Send, CheckCircle, MessageCircle } from 'lucide-react';
-import { TELEGRAM_LINK, SELLER_PHONE } from '../constants';
+import { TELEGRAM_LINK, SELLER_PHONE, SUPPORT_EMAIL } from '../constants';
 
 const Contact: React.FC = () => {
   const [formStatus, setFormStatus] = useState<'idle' | 'submitting' | 'success'>('idle');
@@ -72,7 +72,7 @@ const Contact: React.FC = () => {
                 </div>
                 <div>
                     <h3 className="font-bold text-gray-900 dark:text-white mb-1">E-mail</h3>
-                    <p className="text-gray-600 dark:text-gray-400 mb-1">suporte@all-shop.net</p>
+                    <a href={`mailto:${SUPPORT_EMAIL}`} className="text-gray-600 dark:text-gray-400 mb-1 hover:underline">{SUPPORT_EMAIL}</a>
                     <p className="text-sm text-gray-400 dark:text-gray-500">Resposta em até 24h</p>
                 </div>
             </div>

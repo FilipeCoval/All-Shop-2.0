@@ -8,6 +8,14 @@ O modelo **não está ativo**. O Firebase recusou tanto a personalização compl
 
 O modelo personalizado só deve ser ativado depois de o Google desbloquear a configuração ou de existir um serviço de envio/SMTP autorizado pelo proprietário. Não mudar o fluxo de recuperação para um fornecedor ainda não configurado. Não criar serviços pagos nem pedir credenciais por mensagens.
 
+## Receção de suporte
+
+O proprietário autorizou encaminhar `suporte@all-shop.net` para o Gmail indicado na conversa, mantendo o endereço pessoal fora do código público de contactos. `SUPPORT_EMAIL`, em `constants.ts`, centraliza o endereço público. A página de devoluções anunciava incorretamente um endereço de outro domínio; foi corrigida no código.
+
+A ativação do encaminhamento ainda aguarda acesso à conta Cloudflare que contém `all-shop.net`. A conta acessível em 14/12/2026 só apresenta outro domínio, e não foram alterados registos DNS nem criadas regras de encaminhamento. Não transferir o domínio ou mudar nameservers para ultrapassar esta falta de acesso.
+
+Quando houver acesso, verificar o destino e criar apenas a regra de suporte necessária. Preservar os registos do site e a autorização SPF existente do Firebase (`include:_spf.firebasemail.com`); não criar dois registos SPF concorrentes nem substituir a autorização existente sem a integrar com o serviço novo. Testar a receção a partir de uma conta diferente do destino. Receção de suporte e envio dos emails automáticos são configurações separadas.
+
 ## Ferramenta de configuração
 
 `node scripts/configure-auth-email.cjs` lê apenas o estado público relevante, sem imprimir tokens ou a configuração completa de autenticação. Usa a sessão já autorizada do Firebase CLI. `FIREBASE_TOOLS_LIB` pode indicar outra instalação do CLI.

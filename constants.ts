@@ -2,6 +2,7 @@
 import { Product } from './types';
 
 export const STORE_NAME = "All-Shop";
+export const SUPPORT_EMAIL = 'suporte@all-shop.net';
 export const STORE_ADDRESS = {
     senderName: "Rodrigo Monteiro",
     street: "Rua central, n82",
