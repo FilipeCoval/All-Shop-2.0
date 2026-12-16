@@ -252,7 +252,7 @@ export default async function handler(req: Request, res: Response) {
           if (['Enviado', 'Entregue'].includes(newStatus) && order.fulfillmentStatus !== 'COMPLETED') throw new Error('Valide primeiro os S/N na preparação da encomenda.');
         }
 
-        if (order.awaitingCustomerConfirmation === true) {
+        if (order.awaitingCustomerConfirmation === true && newStatus !== 'Cancelado') {
           throw new Error('Este pedido ainda aguarda a confirmação do cliente. Ainda não houve pagamento nem baixa de stock.');
         }
 
@@ -282,6 +282,10 @@ export default async function handler(req: Request, res: Response) {
         }
 
         if (newStatus === 'Cancelado' && currentStatus !== 'Cancelado') {
+          if (order.awaitingCustomerConfirmation === true || currentStatus === 'A confirmar') {
+            update.awaitingCustomerConfirmation = false;
+            update.confirmationCancelledAt = now;
+          }
           const cancellationItems = requestItems({ type: 'TOTAL' }, order);
           if (cancellationItems.length === 0) throw new Error('Não foi possível identificar os artigos a cancelar.');
           const restocked = await restoreCancelledStock(
