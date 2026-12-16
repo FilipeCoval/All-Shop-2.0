@@ -46,8 +46,7 @@ const Terms: React.FC = () => {
             <Truck size={20} className="text-primary" /> 3. Envios e Entregas
           </h2>
           <p>
-            Oferecemos portes de envio para Portugal Continental e Ilhas em encomendas <strong>superiores a 50€</strong>. 
-            Para encomendas de valor inferior, será calculada a taxa de envio no checkout.
+            Oferecemos portes de envio grátis para clientes registados em encomendas de <strong>65€ ou mais</strong>. As compras como convidado têm uma taxa fixa de envio de <strong>4,99€</strong>, independentemente do valor da encomenda. Para clientes registados abaixo desse valor, aplica-se a taxa normal de envio indicada no checkout.
             O tempo estimado de entrega é de 1 a 3 dias úteis para o Continente e até 5 dias úteis para as Ilhas.
           </p>
         </section>

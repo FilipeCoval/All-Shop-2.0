@@ -65,7 +65,7 @@ const Home: React.FC<HomeProps> = ({
     },
     {
       id: 3,
-      title: "Envios Grátis > 50€",
+      title: "Envios Grátis ≥ 65€ (clientes)",
       subtitle: "Para Portugal Continental. Compre com confiança e rapidez.",
       cta: "Aproveitar",
       image: "https://images.unsplash.com/photo-1566576912321-d58ddd7a6088?q=80&w=2500&auto=format&fit=crop",
@@ -184,7 +184,7 @@ const Home: React.FC<HomeProps> = ({
                   </div>
                   <div className="flex flex-col md:flex-row items-center justify-center gap-1.5 md:gap-3 p-2 md:p-3 rounded-2xl transition-all duration-300 md:hover:bg-white dark:md:hover:bg-[#0f172a] md:hover:shadow-lg cursor-default group">
                       <div className="bg-green-100 dark:bg-green-900/30 p-1.5 md:p-2.5 rounded-full text-green-600 dark:text-green-400 shrink-0 md:group-hover:scale-110 transition-transform"><Truck size={14} className="md:w-5 md:h-5" /></div>
-                      <div><h3 className="font-bold text-gray-900 dark:text-white text-[10px] md:text-sm leading-tight">Envio Grátis</h3><p className="text-[9px] md:text-xs text-gray-500 dark:text-slate-400 block">acima de 50€</p></div>
+                      <div><h3 className="font-bold text-gray-900 dark:text-white text-[10px] md:text-sm leading-tight">Envio Grátis</h3><p className="text-[9px] md:text-xs text-gray-500 dark:text-slate-400 block">clientes a partir de 65€</p></div>
                   </div>
                   <div className="flex flex-col md:flex-row items-center justify-center gap-1.5 md:gap-3 p-2 md:p-3 rounded-2xl transition-all duration-300 md:hover:bg-white dark:md:hover:bg-[#0f172a] md:hover:shadow-lg cursor-default group">
                       <div className="bg-purple-100 dark:bg-purple-900/30 p-1.5 md:p-2.5 rounded-full text-purple-600 dark:text-purple-400 shrink-0 md:group-hover:scale-110 transition-transform"><ShieldCheck size={14} className="md:w-5 md:h-5" /></div>

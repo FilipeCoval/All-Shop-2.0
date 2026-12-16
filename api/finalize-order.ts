@@ -20,6 +20,7 @@ import { notifyAdminsOfNewOrder } from '../services/server/admin-push.js';
 import { notifyTelegramOfRecordedOrder } from '../services/server/order-telegram.js';
 import { adminAuditEntry } from '../src/server/adminAudit.js';
 import { orderQuantityHolds, QUANTITY_RESERVATION_MODE } from '../src/server/orderQuantityReservations.js';
+import { calculateShippingCost } from '../src/domain/shipping.js';
 
 type RequestedItem = {
   productId: number;
@@ -33,12 +34,6 @@ const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100)
 const validateOrderId = (value: unknown): string | null => {
   const id = String(value || '').trim().replace(/^#+/, '');
   return /^AS-\d{6,12}$/.test(id) ? id : null;
-};
-
-const calculateShipping = (subtotalAfterDiscount: number, shippingInfo: any): number => {
-  if (shippingInfo?.deliveryMethod === 'Pickup') return 0;
-  if (shippingInfo?.paymentMethod === 'Cobrança') return subtotalAfterDiscount < 50 ? 12 : 7;
-  return subtotalAfterDiscount >= 50 ? 0 : 4.99;
 };
 
 const validateShippingInfo = (value: any) => {
@@ -275,7 +270,12 @@ return async function handler(req: Request, res: Response) {
         });
       }
 
-      const shippingCost = calculateShipping(roundMoney(subtotal - discountValue), shippingInfo);
+      const shippingCost = calculateShippingCost({
+        subtotal: roundMoney(subtotal - discountValue),
+        deliveryMethod: shippingInfo.deliveryMethod,
+        paymentMethod: shippingInfo.paymentMethod,
+        isAuthenticated: Boolean(identity.userId),
+      });
       const total = roundMoney(subtotal - discountValue + shippingCost);
       if (freebieUpdate) transaction.update(freebieUpdate.ref, { freebieQuota: freebieUpdate.quota });
       const orderHolds = orderQuantityHolds(orderId, canonicalItems);
@@ -299,6 +299,8 @@ return async function handler(req: Request, res: Response) {
         id: orderId,
         date: existingDraft?.date || new Date().toISOString(),
         total,
+        subtotal: roundMoney(subtotal - discountValue),
+        shippingCost,
         status: 'Processamento',
         statusHistory: [
           ...(Array.isArray(existingDraft?.statusHistory) ? existingDraft.statusHistory : []),

@@ -6,6 +6,7 @@ import { createPreorder } from '../services/api';
 import type { PreorderOffer } from '../src/domain/preorder';
 import PreorderMessageActions from './PreorderMessageActions';
 import PreorderItemsEditor, { type PreorderSelection } from './PreorderItemsEditor';
+import { calculateShippingCost } from '../src/domain/shipping';
 
 const euro = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' });
 const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -71,7 +72,7 @@ export default function PreorderModal({ product, allProducts, selectedVariant, c
       const variant = selectedProduct?.variants?.find((candidate) => candidate.name === item.selectedVariant);
       return sum + Number(variant?.price ?? selectedProduct?.price ?? 0) * item.quantity;
     }, 0));
-    const shipping = deliveryMethod === 'Pickup' || subtotal >= 50 ? 0 : 4.99;
+    const shipping = calculateShippingCost({ subtotal, deliveryMethod, paymentMethod, isAuthenticated: Boolean(currentUser) });
     const total = roundMoney(subtotal + shipping);
     const deposit = roundMoney(total * 0.5);
     return { total, shipping, deposit, balance: roundMoney(total - deposit) };

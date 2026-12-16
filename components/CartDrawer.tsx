@@ -8,6 +8,7 @@ import { collection, query, where, getDocs, limit, doc, updateDoc } from 'fireba
 import OrderTutorial from './OrderTutorial';
 import { isCartReservationExpired } from '../src/domain/cartReservation';
 import { refreshExpiredCartStock } from '../services/api';
+import { calculateShippingCost, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_COST } from '../src/domain/shipping';
 
 const ReservationBanner: React.FC<{ items: CartItem[] }> = ({ items }) => {
     const [displayTime, setDisplayTime] = useState<string | null>(null);
@@ -292,24 +293,11 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
       return Math.min(amount, total); 
   }, [appliedCoupon, total, cartItems]);
 
-  // Cálculo Portes (Atualizado para Cobrança)
+  // Grátis a partir de 65 € apenas para clientes autenticados.
   const shippingCost = useMemo(() => {
-      if (deliveryMethod === 'Pickup') return 0;
-      
       const payableTotal = total - discountAmount;
-      
-      // Lógica específica para Pagamento à Cobrança
-      if (userInfo.paymentMethod === 'Cobrança') {
-          // Se < 50€: Custo 12€
-          // Se >= 50€: Custo 7€ (Custo extra aplicado sobre o "grátis")
-          return payableTotal < 50 ? 12 : 7;
-      }
-
-      // Lógica Normal (Outros métodos)
-      // < 50€: 4.99€
-      // >= 50€: Grátis
-      return payableTotal >= 50 ? 0 : 4.99;
-  }, [total, discountAmount, deliveryMethod, userInfo.paymentMethod]);
+      return calculateShippingCost({ subtotal: payableTotal, deliveryMethod, paymentMethod: userInfo.paymentMethod, isAuthenticated: Boolean(user) });
+  }, [total, discountAmount, deliveryMethod, userInfo.paymentMethod, user]);
 
   const finalTotal = Math.max(0, total - discountAmount + shippingCost);
 
@@ -463,17 +451,19 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
             <div className="bg-blue-50 dark:bg-blue-900/20 border-b border-blue-100 dark:border-blue-800 p-4 animate-fade-in shrink-0">
                 <div className="flex justify-between items-end mb-2">
                     <p className="text-xs font-bold text-blue-800 dark:text-blue-300 uppercase tracking-wider">
-                        {total - discountAmount >= 50 
+                        {user && total - discountAmount >= FREE_SHIPPING_THRESHOLD
                             ? <span className="flex items-center gap-1 text-green-600 dark:text-green-400"><PartyPopper size={14}/> Portes Grátis Conseguidos!</span>
-                            : <span>Faltam {formatCurrency(50 - (total - discountAmount))} para Portes Grátis</span>
+                            : user
+                              ? <span>Faltam {formatCurrency(Math.max(0, FREE_SHIPPING_THRESHOLD - (total - discountAmount)))} para Portes Grátis</span>
+                              : <span>Inicie sessão para ter portes grátis acima de {formatCurrency(FREE_SHIPPING_THRESHOLD)}</span>
                         }
                     </p>
-                    <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400">{Math.min(100, ((total - discountAmount) / 50) * 100).toFixed(0)}%</span>
+                    <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400">{user ? `${Math.min(100, ((total - discountAmount) / FREE_SHIPPING_THRESHOLD) * 100).toFixed(0)}%` : formatCurrency(STANDARD_SHIPPING_COST)}</span>
                 </div>
                 <div className="w-full bg-blue-200 dark:bg-blue-800 h-1.5 rounded-full overflow-hidden">
                     <div 
-                        className={`h-full transition-all duration-500 ${total - discountAmount >= 50 ? 'bg-green-500' : 'bg-blue-600'}`} 
-                        style={{ width: `${Math.min(100, ((total - discountAmount) / 50) * 100)}%` }}
+                        className={`h-full transition-all duration-500 ${user && total - discountAmount >= FREE_SHIPPING_THRESHOLD ? 'bg-green-500' : 'bg-blue-600'}`}
+                        style={{ width: `${user ? Math.min(100, ((total - discountAmount) / FREE_SHIPPING_THRESHOLD) * 100) : 0}%` }}
                     ></div>
                 </div>
             </div>

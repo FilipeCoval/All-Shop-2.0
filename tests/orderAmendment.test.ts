@@ -101,7 +101,9 @@ assert.equal((await call()).code, 409, 'Do not silently resurrect missing origin
 seed(); conflict = () => docs.set(`orders/${id}`, { ...docs.get(`orders/${id}`), status: 'Enviado' });
 assert.equal((await call()).code, 409); assert.equal(notices, 0); assert.equal(docs.get(`orders/${id}`).total, 12);
 const refund = amendmentTotals({ total: 53.99, status: 'Pago', items: [{ price: 49, quantity: 1 }], shippingInfo: { deliveryMethod: 'Shipping' } }, 1);
-assert.equal(refund.total, 50); assert.equal(refund.refundDue, 3.99);
+assert.equal(refund.total, 54.99); assert.equal(refund.refundDue, 0);
+const registeredFree = amendmentTotals({ total: 64.99, userId: 'client', status: 'Pago', items: [{ price: 64, quantity: 1 }], shippingInfo: { deliveryMethod: 'Shipping' } }, 1);
+assert.equal(registeredFree.total, 65); assert.equal(registeredFree.shippingCost, 0);
 assert.doesNotThrow(() => assertAmendmentPaid({ amendmentPayment: { due: 10 }, shippingInfo: { paymentMethod: 'Cobrança' } }), 'Preserve payment on delivery');
 
 // Chunked Telegram messages: no live credential, no real network or order.

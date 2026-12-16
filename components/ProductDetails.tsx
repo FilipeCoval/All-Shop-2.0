@@ -16,6 +16,7 @@ import { effectiveProductPrice } from '../src/domain/productPricing';
 import { formatPreorderDate, getPreorderOffer, getPreorderRemainingForVariant } from '../src/domain/preorder';
 import PreorderModal from './PreorderModal';
 import FilamentRequestPanel from './FilamentRequestPanel';
+import { FREE_SHIPPING_THRESHOLD } from '../src/domain/shipping';
 
 const formatCurrency = (value: number) => new Intl.NumberFormat('pt-PT', {
     style: 'currency',
@@ -171,7 +172,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   const variantDescription = String(selectedVariant?.description ?? '').trim();
   const variantFeatures = (selectedVariant?.features || []).filter(Boolean);
   const specEntries = Object.entries(product.specs || {});
-  const shippingIsFree = currentPrice > 50;
+  const shippingIsFree = Boolean(currentUser) && currentPrice >= FREE_SHIPPING_THRESHOLD;
   const selectedImageIndex = Math.max(0, uniqueImages.indexOf(selectedImage));
 
   const relatedProducts = (allProducts || [])
@@ -614,7 +615,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
               </div>
 
               <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><Truck size={21} className="shrink-0 text-orange-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">{shippingIsFree ? 'Envio grátis' : 'Envio rápido'}</p><p className="text-[11px] text-slate-500">{shippingIsFree ? 'Nesta compra' : 'Grátis acima de 50 €'}</p></div></div>
+                <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><Truck size={21} className="shrink-0 text-orange-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">{shippingIsFree ? 'Envio grátis' : 'Envio rápido'}</p><p className="text-[11px] text-slate-500">{shippingIsFree ? 'Nesta compra' : `Grátis para clientes acima de ${FREE_SHIPPING_THRESHOLD} €`}</p></div></div>
                 <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><PackageCheck size={21} className="shrink-0 text-emerald-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">Entrega 1–3 dias</p><p className="text-[11px] text-slate-500">Stock em Portugal</p></div></div>
                 <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><ShieldCheck size={21} className="shrink-0 text-blue-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">3 anos garantia</p><p className="text-[11px] text-slate-500">Compra protegida</p></div></div>
               </div>

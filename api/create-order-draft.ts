@@ -8,6 +8,7 @@ import { notifyTelegramOfConfirmedPreorder } from '../services/server/preorder-t
 import { projectPublicStock } from '../src/server/stockProjection.js';
 import { adminAuditEntry } from '../src/server/adminAudit.js';
 import { preorderMessageConfirmation } from '../src/server/preorderConfirmation.js';
+import { calculateShippingCost } from '../src/domain/shipping.js';
 
 type DraftItem = {
   productId: number;
@@ -253,10 +254,13 @@ export const editPreorder = async (firestore: NonNullable<typeof db>, req: Reque
       };
     });
 
-    const shippingCost = order.shippingInfo?.deliveryMethod === 'Pickup'
-      ? 0
-      : canonicalItems.reduce((sum, item) => sum + item.price * item.quantity, 0) >= 50 ? 0 : 4.99;
     const subtotal = roundMoney(canonicalItems.reduce((sum, item) => sum + item.price * item.quantity, 0));
+    const shippingCost = calculateShippingCost({
+      subtotal,
+      deliveryMethod: order.shippingInfo?.deliveryMethod,
+      paymentMethod: order.shippingInfo?.paymentMethod,
+      isAuthenticated: Boolean(identity.userId),
+    });
     const total = roundMoney(subtotal + shippingCost);
     const depositDue = roundMoney(total * 0.5);
     const lines = canonicalItems.map((item) => ({ productId: item.productId, variantName: item.selectedVariant || null, quantity: item.quantity, estimatedDispatchDate: item.estimatedDispatchDate }));
@@ -477,7 +481,12 @@ export const createPreorder = async (firestore: NonNullable<typeof db>, req: Req
     const unitPrice = Number(variant?.price ?? product.price);
     if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error('O preço deste produto precisa de ser atualizado antes de aceitar pré-reservas.');
     const subtotal = roundMoney(unitPrice * quantity);
-    const shippingCost = shippingInfo.deliveryMethod === 'Pickup' || subtotal >= 50 ? 0 : 4.99;
+    const shippingCost = calculateShippingCost({
+      subtotal,
+      deliveryMethod: shippingInfo.deliveryMethod,
+      paymentMethod: shippingInfo.paymentMethod,
+      isAuthenticated: Boolean(identity.userId),
+    });
     const total = roundMoney(subtotal + shippingCost);
     const depositDue = roundMoney(total * 0.5);
     const createdAt = now.toISOString();

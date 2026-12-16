@@ -3,6 +3,7 @@ import { Save, Trash2, X } from 'lucide-react';
 import type { Order, Product } from '../types';
 import { cancelCustomerPreorder, editPreorder } from '../services/api';
 import PreorderItemsEditor, { type PreorderSelection } from './PreorderItemsEditor';
+import { calculateShippingCost } from '../src/domain/shipping';
 
 const euro = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' });
 
@@ -18,7 +19,7 @@ export default function PreorderEditModal({ order, products, onClose }: { order:
     const existing = order.items.find((candidate: any) => Number(candidate?.productId) === item.productId && String(candidate?.selectedVariant ?? '') === item.selectedVariant) as any;
     return sum + Number(existing?.price ?? variant?.price ?? product?.price ?? 0) * item.quantity;
   }, 0), [items, order.items, products]);
-  const shipping = order.shippingInfo.deliveryMethod === 'Pickup' || subtotal >= 50 ? 0 : 4.99;
+  const shipping = calculateShippingCost({ subtotal, deliveryMethod: order.shippingInfo.deliveryMethod, paymentMethod: order.shippingInfo.paymentMethod, isAuthenticated: Boolean(order.userId) });
   const total = Math.round((subtotal + shipping) * 100) / 100;
 
   const save = async () => {
