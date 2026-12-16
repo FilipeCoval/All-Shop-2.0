@@ -955,15 +955,17 @@ export default async function handler(request: VercelRequest, response: VercelRe
         if (status === 'Enviado' && !isOrderFulfillmentComplete(order)) throw new ApiError(409, 'Use “Preparar e expedir” para validar os S/N antes de marcar como enviado.');
         if (status === 'Entregue' && !isOrderFulfillmentComplete(order) && order.status !== 'Enviado') throw new ApiError(409, 'Valide primeiro a expedição e os S/N desta encomenda.');
         if (order.awaitingCustomerConfirmation === true || order.status === 'A confirmar') {
-          if (status !== 'Processamento' || !manualConfirmation) {
+          if (status !== 'Cancelado' && (status !== 'Processamento' || !manualConfirmation)) {
             throw new ApiError(409, 'Esta encomenda ainda aguarda a confirmação do cliente. Use a confirmação manual explícita ou cancele-a.');
           }
-          manualConfirmationPlan = await prepareManualConfirmation(transaction, database, orderId, order);
-          update.awaitingCustomerConfirmation = false;
-          update.confirmationManuallyConfirmedAt = now;
-          update.confirmationManuallyConfirmedBy = admin.uid;
-          update.stockDeducted = false;
-          update.stockReservationMode = QUANTITY_RESERVATION_MODE;
+          if (status === 'Processamento') {
+            manualConfirmationPlan = await prepareManualConfirmation(transaction, database, orderId, order);
+            update.awaitingCustomerConfirmation = false;
+            update.confirmationManuallyConfirmedAt = now;
+            update.confirmationManuallyConfirmedBy = admin.uid;
+            update.stockDeducted = false;
+            update.stockReservationMode = QUANTITY_RESERVATION_MODE;
+          }
         }
         if (status === 'Cancelado') {
           if (order.stockReservationMode === QUANTITY_RESERVATION_MODE && order.stockDeducted !== true) quantityRelease = await prepareQuantityRelease(transaction, database, orderId, cleanItems(order).map(i => ({ ...i, selectedVariant: i.variant })));
