@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { modularDb } from '../services/firebaseConfig';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { Product } from '../types';
+import { withFilamentImageCutout } from '../src/domain/filamentImageOverrides';
 
 export const usePublicProducts = () => {
   const [products, setProducts] = useState<Product[]>([]);
@@ -35,7 +36,7 @@ export const usePublicProducts = () => {
           const productId = (data.id !== undefined && data.id !== null) ? Number(data.id) : (isNaN(docIdNum) ? null : docIdNum);
           
           if (data && productId !== null) {
-             const product = { ...data, id: productId } as Product;
+             const product = withFilamentImageCutout({ ...data, id: productId } as Product);
              items.push(product);
           } else {
             console.warn(`[usePublicProducts] Documento '${doc.id}' foi ignorado por não ter um ID válido.`);
