@@ -34,6 +34,10 @@ const ReportsTab: React.FC<ReportsTabProps> = ({ orders, inventoryProducts, onVi
             if (order.id.startsWith('MANUAL-')) {
                 const diff = order.total - payableTotal;
                 standardCustomerShipping = diff > 0 && diff < 20 ? diff : 0;
+            } else if (typeof order.shippingCost === 'number' && Number.isFinite(order.shippingCost)) {
+                // New orders persist the server-validated value (including the
+                // registered-customer/guest distinction) instead of guessing it.
+                standardCustomerShipping = Math.max(0, order.shippingCost);
             } else {
                 if (paymentMethod === 'Cobrança') {
                     standardCustomerShipping = payableTotal < 50 ? 12 : 7;

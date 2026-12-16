@@ -59,6 +59,8 @@ export interface Order {
   id: string;
   date: string;
   total: number;
+  subtotal?: number;
+  shippingCost?: number;
   status: 'A confirmar' | 'Pendente' | 'Processamento' | 'Pago' | 'Enviado' | 'Entregue' | 'Cancelado' | 'Reclamação' | 'Devolvido' | 'Levantamento em Loja';
   items: (OrderItem | string)[];
   userId?: string | null;
