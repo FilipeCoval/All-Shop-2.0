@@ -3,6 +3,7 @@ import { getApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, type DocumentData, type DocumentReference, type QueryDocumentSnapshot, type Transaction } from 'firebase-admin/firestore';
 import { sendPushToUsers } from '../../../services/server/push-delivery.js';
+import { notifyAdminsOfNewOrder } from '../../../services/server/admin-push.js';
 import { ApiError, handleApiError, requireAdmin, requirePost } from '../adminAuth.js';
 import { getAdminDb } from '../firebaseAdmin.js';
 import { projectPublicStock, type LotData, type ReservationData } from '../stockProjection.js';
@@ -355,7 +356,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
       } else {
         orderSnapshot = await transaction.get(orderRef);
       }
-      const withDocument = (order: DocumentData, changed = true, firstConfirmation = false) => ({ order, documentId: orderRef.id, changed, firstConfirmation });
+      const withDocument = (order: DocumentData, changed = true, firstConfirmation = false, manualConfirmation = false) => ({ order, documentId: orderRef.id, changed, firstConfirmation, manualConfirmation });
       const now = new Date().toISOString();
 
       if (creatingOrder) {
@@ -911,6 +912,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
       let restockContexts: RestockContext[] = [];
       let quantityRelease: Awaited<ReturnType<typeof prepareQuantityRelease>> = [];
       let manualConfirmationPlan: ManualConfirmationContext[] = [];
+      let manualConfirmation = false;
 
       if (action === 'update_tracking') {
         const requestedTrackingNumber = text(request.body?.trackingNumber, 150);
@@ -940,7 +942,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
 
       if (action === 'set_status') {
         const status = text(request.body?.status, 60);
-        const manualConfirmation = request.body?.manualConfirmation === true;
+        manualConfirmation = request.body?.manualConfirmation === true;
         if (['Enviado', 'Entregue', 'Levantamento em Loja'].includes(status) && amendmentBlocksDispatch(order)) throw new ApiError(409, 'Confirme o pagamento da alteração antes de expedir.');
         if (status === 'Pago' && order.amendmentPayment) update.amendmentPayment = settledAmendmentPayment(order, now);
         if (!STATUSES.has(status)) throw new ApiError(400, 'Estado inválido.');
@@ -1064,7 +1066,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
       const firstConfirmation = action === 'set_status' && preorder?.kind !== 'PREORDER'
         && (order.status ?? 'Pendente') === 'Pendente' && confirmedStates.includes(String(update.status))
         && !(Array.isArray(order.statusHistory) && order.statusHistory.some(entry => confirmedStates.includes(String(entry?.status))));
-      return withDocument({ ...order, ...update, id: orderId }, true, firstConfirmation);
+      return withDocument({ ...order, ...update, id: orderId }, true, firstConfirmation, manualConfirmation && String(update.status) === 'Processamento');
     });
     const result = transactionResult.order;
     const persistedOrderRef = database.collection('orders').doc(transactionResult.documentId);
@@ -1091,6 +1093,20 @@ export default async function handler(request: VercelRequest, response: VercelRe
         telegramNotification = await notifyTelegramOfRecordedOrder(result);
       } catch {
         console.warn('[order-telegram] O estado foi guardado, mas o aviso Telegram falhou.');
+      }
+    }
+    if (transactionResult.manualConfirmation) {
+      try {
+        const pushResult = await notifyAdminsOfNewOrder(database, result);
+        notification = { sentCount: pushResult.sent, failureCount: pushResult.failed };
+      } catch {
+        notification = { sentCount: 0, failureCount: 1 };
+        console.warn('[admin-push] A confirmação manual foi guardada, mas o aviso push falhou.');
+      }
+      try {
+        telegramNotification = await notifyTelegramOfRecordedOrder(result);
+      } catch {
+        console.warn('[order-telegram] A confirmação manual foi guardada, mas o aviso Telegram falhou.');
       }
     }
     return response.status(200).json({ success: true, order: result, ...(notification ? { notification } : {}), ...(telegramNotification ? { telegramNotification } : {}) });
