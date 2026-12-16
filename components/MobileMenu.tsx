@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { catalogSuggestions } from '../src/domain/catalogSearch';
 import { X, Search, User, LogIn, LogOut, Sun, Moon, ShoppingBag } from 'lucide-react';
 import { STORE_NAME, LOGO_URL, LOGO_DARK_URL } from '../constants';
 import { User as UserType, Product } from '../types';
@@ -27,12 +28,7 @@ const MobileMenu: React.FC<MobileMenuProps> = ({
 
   useEffect(() => {
     if (searchTerm.length >= 2 && products) {
-        const results = products.filter(product => 
-            (product.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (product.description || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (product.category || '').toLowerCase().includes(searchTerm.toLowerCase())
-        ).slice(0, 5);
-        setSearchResults(results);
+        setSearchResults(catalogSuggestions(products, searchTerm));
         setShowResults(true);
     } else {
         setSearchResults([]);

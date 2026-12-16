@@ -680,6 +680,7 @@ const App: React.FC = () => {
 
   const handleSearchChange = (term: string) => {
       setSearchTerm(term);
+      if (term.trim()) setSelectedCategory('Todas');
       if (term && route !== '#/') window.location.hash = '/';
       if (term) setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }), 100);
   };
@@ -720,7 +721,7 @@ const App: React.FC = () => {
         case '#returns': return <Returns />;
         case '#tracking': return <OrderTracker />; 
         case '#allpoints': return <LoyaltyPage user={user} onUpdateUser={handleUpdateUser} onOpenLogin={() => setIsLoginOpen(true)} />; // NOVA ROTA
-        default: return <Home products={dbProducts} reviews={reviews} onAddToCart={addToCart} getStock={getStockForProduct} wishlist={wishlist} onToggleWishlist={toggleWishlist} searchTerm={searchTerm} selectedCategory={selectedCategory} onCategoryChange={setSelectedCategory} processingProductIds={processingProductIds} compareList={compareList} onToggleCompare={toggleCompare} onOpenComparator={() => setIsComparatorOpen(true)} isAdmin={isAdmin} />;
+        default: return <Home products={dbProducts} reviews={reviews} onAddToCart={addToCart} getStock={getStockForProduct} wishlist={wishlist} onToggleWishlist={toggleWishlist} searchTerm={searchTerm} selectedCategory={selectedCategory} onCategoryChange={category => { setSelectedCategory(category); setSearchTerm(''); }} processingProductIds={processingProductIds} compareList={compareList} onToggleCompare={toggleCompare} onOpenComparator={() => setIsComparatorOpen(true)} isAdmin={isAdmin} />;
     }
   };
 

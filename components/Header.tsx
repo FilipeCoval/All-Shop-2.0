@@ -1,4 +1,5 @@
 import React from 'react';
+import { catalogSuggestions } from '../src/domain/catalogSearch';
 import { ShoppingCart, ShoppingBag, Menu, User as UserIcon, LogIn, LogOut, Search, X, Award, Moon, Sun, ChevronLeft, ArrowRight } from 'lucide-react';
 import { STORE_NAME, LOGO_URL, LOGO_DARK_URL, LOYALTY_TIERS } from '../constants';
 import { User, Product } from '../types';
@@ -74,13 +75,7 @@ const Header: React.FC<HeaderProps> = ({
   
   const [showResults, setShowResults] = React.useState(false);
   
-  const searchResults = React.useMemo(() => {
-      if (!searchTerm || searchTerm.length < 2) return [];
-      return products.filter(p => 
-          (p.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
-          (p.description || '').toLowerCase().includes(searchTerm.toLowerCase())
-      ).slice(0, 5);
-  }, [searchTerm, products]);
+  const searchResults = React.useMemo(() => catalogSuggestions(products, searchTerm), [searchTerm, products]);
 
   const handleNav = (path: string) => (e: React.MouseEvent) => {
     e.preventDefault();

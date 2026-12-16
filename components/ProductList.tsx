@@ -9,6 +9,7 @@ import { useStoreCategories } from '../hooks/useStoreCategories';
 import { effectiveProductAvailability, type EffectiveProductAvailability } from '../src/domain/productAvailability';
 import { productStartingPrice, publicProductSummary } from '../src/domain/productPresentation';
 import { hasPreorderAvailability } from '../src/domain/preorder';
+import { filamentFacets, FILAMENT_MATERIALS, matchesCatalogSearch, normalizeCatalogText as normalizeString, type FilamentMaterial } from '../src/domain/catalogSearch';
 
 interface ProductListProps {
   products: Product[];
@@ -61,6 +62,8 @@ const ProductList: React.FC<ProductListProps> = ({
   }, [viewMode]);
 
   const [currentPage, setCurrentPage] = useState(1);
+  const [material, setMaterial] = useState<FilamentMaterial | ''>('');
+  const [brand, setBrand] = useState('');
   const itemsPerPage = 9; 
 
   const handleProductClick = (id: number) => (e: React.MouseEvent) => {
@@ -69,20 +72,20 @@ const ProductList: React.FC<ProductListProps> = ({
   };
 
   useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, selectedCategory, sortOption]);
+    setMaterial('');
+    setBrand('');
+  }, [searchTerm, selectedCategory]);
 
   const { categories: storeCategories } = useStoreCategories();
 
-  const normalizeString = (str: string) => str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const visibleProducts = useMemo(() => products.filter(product => !product.isPrivate || isAdmin), [products, isAdmin]);
 
   const categories = useMemo(() => {
-    if (!products) return ['Todas'];
     const predefinedCats = storeCategories.map(c => c.name);
     const predefinedNormalized = new Set(predefinedCats.map(normalizeString));
     
     let extraCats = new Set<string>();
-    products.forEach(p => {
+    visibleProducts.forEach(p => {
         const cat = p.category || 'Outros';
         if (!predefinedNormalized.has(normalizeString(cat))) {
             extraCats.add(cat);
@@ -101,28 +104,37 @@ const ProductList: React.FC<ProductListProps> = ({
     });
 
     return uniqueList;
-  }, [products, storeCategories]);
+  }, [visibleProducts, storeCategories]);
+
+  const candidates = useMemo(() => visibleProducts
+    .filter(product => selectedCategory === 'Todas' || normalizeString(product.category || 'Outros') === normalizeString(selectedCategory))
+    .map(product => ({ product, facets: filamentFacets(product) }))
+    .filter(({ product, facets }) => matchesCatalogSearch(product, searchTerm, facets)),
+  [visibleProducts, selectedCategory, searchTerm]);
+
+  const materials = FILAMENT_MATERIALS.filter(option => candidates.some(({ facets }) => facets?.material === option));
+  const showFilters = materials.length > 0 && (selectedCategory !== 'Todas' || !!searchTerm.trim());
+  const activeMaterial = showFilters && material && materials.includes(material) ? material : '';
+  const brands = new Map<string, string>();
+  for (const { facets } of candidates) {
+    if (facets?.brand && (!activeMaterial || facets.material === activeMaterial)) {
+      brands.set(normalizeString(facets.brand), facets.brand);
+    }
+  }
+  const activeBrand = showFilters && brands.has(brand) ? brand : '';
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, selectedCategory, activeMaterial, activeBrand, sortOption]);
 
   const filteredAndSortedProducts = useMemo(() => {
-      if (!products) return [];
-      
-      // 1. Filtragem
-      let result = products.filter(product => {
-        const name = product.name || '';
-        const description = product.description || '';
-        const category = product.category || 'Outros';
-
-        const matchesSearch = (name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
-                              (description || '').toLowerCase().includes(searchTerm.toLowerCase());
-        const matchesCategory = selectedCategory === 'Todas' || normalizeString(category) === normalizeString(selectedCategory);
-        
-        if (product.isPrivate && !isAdmin) return false;
-        
-        return matchesSearch && matchesCategory;
-      });
+      const result = candidates.filter(({ facets }) =>
+        (!activeMaterial || facets?.material === activeMaterial) &&
+        (!activeBrand || (facets && normalizeString(facets.brand) === activeBrand))
+      );
 
       // 2. Ordenação
-      result.sort((a, b) => {
+      result.sort(({ product: a }, { product: b }) => {
           // Helper para obter o menor preço (se tiver variantes)
           const getPrice = (p: Product) => productStartingPrice(p);
 
@@ -165,7 +177,7 @@ const ProductList: React.FC<ProductListProps> = ({
       });
 
       return result;
-  }, [products, searchTerm, selectedCategory, sortOption, getStock]); // getStock é dependência para reagir a mudanças de inventário
+  }, [candidates, activeMaterial, activeBrand, sortOption, getStock]);
 
   const totalPages = Math.ceil(filteredAndSortedProducts.length / itemsPerPage);
   const paginatedProducts = filteredAndSortedProducts.slice(
@@ -209,7 +221,7 @@ const ProductList: React.FC<ProductListProps> = ({
   };
 
   return (
-    <section id="products" className="pt-2 pb-12 bg-gray-50 dark:bg-[#020617] min-h-[600px] transition-colors duration-300">
+    <section id="products" className="scroll-mt-20 pt-2 pb-12 bg-gray-50 dark:bg-[#020617] min-h-[600px] transition-colors duration-300">
       <div className="container mx-auto px-4">
         
         <div className="max-w-6xl mx-auto space-y-6 mb-8">
@@ -219,7 +231,8 @@ const ProductList: React.FC<ProductListProps> = ({
                     {categories.map(cat => (
                         <button
                             key={cat}
-                            onClick={() => onCategoryChange(cat)}
+                            aria-pressed={selectedCategory === cat}
+                            onClick={() => { setMaterial(''); setBrand(''); onCategoryChange(cat); }}
                             className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 border
                                 ${selectedCategory === cat 
                                     ? 'bg-primary text-white border-primary shadow-sm' 
@@ -232,10 +245,11 @@ const ProductList: React.FC<ProductListProps> = ({
                     ))}
                 </div>
 
-                <div className="flex items-center gap-4 border-t dark:border-slate-800 md:border-t-0 pt-4 md:pt-0 w-full md:w-auto justify-between md:justify-end">
-                    <div className="relative group min-w-[180px]">
+                <div className="flex items-center gap-2 sm:gap-4 border-t border-gray-200 dark:border-slate-800 md:border-t-0 pt-4 md:pt-0 w-full md:w-auto justify-between md:justify-end md:shrink-0 max-[380px]:flex-col">
+                    <div className="relative group min-w-0 md:min-w-[180px] max-[380px]:w-full">
                         <ArrowUpDown size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                         <select 
+                            aria-label="Ordenar produtos"
                             value={sortOption}
                             onChange={(e) => setSortOption(e.target.value as any)}
                             className="w-full pl-10 pr-4 py-2 border border-gray-200 dark:border-slate-700 rounded-lg text-sm bg-white dark:bg-slate-800 focus:ring-2 focus:ring-primary outline-none cursor-pointer text-gray-700 dark:text-slate-200 font-medium"
@@ -252,6 +266,42 @@ const ProductList: React.FC<ProductListProps> = ({
                     </div>
                 </div>
             </div>
+            {searchTerm.trim() && (
+                <div className="flex items-center justify-between gap-3 text-sm text-gray-700 dark:text-slate-200">
+                    <span className="break-words min-w-0">Pesquisa: <strong>“{searchTerm.trim()}”</strong></span>
+                    <button type="button" className="shrink-0 font-semibold underline underline-offset-4" onClick={() => onCategoryChange('Todas')}>Limpar pesquisa</button>
+                </div>
+            )}
+            {showFilters && (
+                <div className="flex flex-col gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:flex-row sm:items-end sm:justify-between">
+                    <fieldset className="min-w-0">
+                        <legend className="mb-2 text-sm font-bold text-gray-900 dark:text-white">Material do filamento</legend>
+                        <div className="flex flex-wrap gap-2">
+                            {(['', ...materials] as const).map(option => (
+                                <button key={option || 'all'} type="button" aria-pressed={option === activeMaterial}
+                                    onClick={() => { setMaterial(option); setBrand(''); }}
+                                    className={`min-h-11 rounded-full border px-4 text-sm font-semibold transition-colors ${option === activeMaterial
+                                      ? 'border-orange-600 bg-orange-50 text-orange-800 dark:border-orange-400 dark:bg-orange-950 dark:text-orange-200'
+                                      : 'border-gray-200 text-gray-700 hover:border-primary dark:border-slate-700 dark:text-slate-200'}`}>
+                                    {option || 'Todos'}
+                                </button>
+                            ))}
+                        </div>
+                    </fieldset>
+                    {brands.size > 0 && (
+                        <label className="flex min-w-0 flex-col gap-2 text-sm font-bold text-gray-900 dark:text-white sm:w-52 sm:shrink-0">
+                            Marca
+                            <select className="min-h-11 w-full rounded-lg border border-gray-200 bg-white px-3 text-base font-medium dark:border-slate-700 dark:bg-slate-800 sm:text-sm"
+                                value={activeBrand} onChange={event => setBrand(event.target.value)}>
+                                <option value="">Todas as marcas</option>
+                                {[...brands].sort((first, second) => first[1].localeCompare(second[1], 'pt')).map(([key, label]) => (
+                                    <option key={key} value={key}>{label}</option>
+                                ))}
+                            </select>
+                        </label>
+                    )}
+                </div>
+            )}
         </div>
 
         {/* FLOATING COMPARATOR BUTTON */}
@@ -277,7 +327,8 @@ const ProductList: React.FC<ProductListProps> = ({
                 ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8' 
                 : 'flex flex-col gap-4'
             }`}>
-            {paginatedProducts.map((product) => {
+            {paginatedProducts.map(({ product, facets }) => {
+                const categoryLabel = facets ? [facets.material, facets.brand].filter(Boolean).join(' · ') : product.category;
                 const stock = getStock(product.id);
                 const availability = effectiveProductAvailability(product, stock);
                 const isOutOfStock = availability === 'OUT_OF_STOCK';
@@ -303,15 +354,15 @@ const ProductList: React.FC<ProductListProps> = ({
                 if (viewMode === 'list') {
                     return (
                         <div key={product.id} className="bg-white dark:bg-[#0f172a] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all border border-gray-100 dark:border-slate-800 flex items-stretch group animate-fade-in relative">
-                            <a href={`#product/${product.id}`} onClick={handleProductClick(product.id)} className="w-32 sm:w-56 self-stretch bg-gray-50 dark:bg-slate-900 relative shrink-0 p-2 sm:p-4 flex items-center justify-center min-h-[8rem]">
+                            <a href={`#product/${product.id}`} onClick={handleProductClick(product.id)} className="w-1/3 sm:w-56 self-stretch bg-gray-50 dark:bg-slate-900 relative shrink-0 p-2 sm:p-4 flex items-center justify-center min-h-[8rem]">
                                 <img src={product.image} alt={product.name} className={`max-w-[110%] max-h-[110%] object-contain scale-110 transition-transform group-hover:scale-125 ${isOutOfStock && !preorderAvailable ? 'grayscale opacity-70' : ''}`} />
                                 {isOutOfStock && !preorderAvailable && <span className="absolute top-2 left-2 bg-red-600 text-white text-[10px] font-bold px-2 py-1 rounded">ESGOTADO</span>}
                                 {badge && <span className={`absolute top-2 left-2 ${badge.color} text-white text-[10px] font-bold px-2 py-1 rounded flex items-center gap-1 shadow-sm`}>{badge.icon}{badge.text}</span>}
                             </a>
-                            <div className="flex-1 p-6 flex flex-col sm:flex-row gap-4">
+                            <div className="min-w-0 flex-1 p-3 sm:p-6 flex flex-col md:flex-row gap-4">
                                 <div className="flex-1">
                                     <div className="flex items-center justify-between mb-2">
-                                        <div className="text-xs font-bold text-primary uppercase tracking-wider">{product.category}</div>
+                                        <div className="text-xs font-bold text-primary uppercase tracking-wider">{categoryLabel}</div>
                                         <div className="flex gap-2">
                                             <button onClick={(e) => { e.stopPropagation(); onToggleCompare(product.id); }} className={`p-1.5 rounded-full transition-colors ${compareList.includes(product.id) ? 'bg-primary text-white' : 'text-gray-300 hover:text-primary dark:text-slate-500 dark:hover:text-primary'}`} title="Comparar">
                                                 <Scale size={18} />
@@ -326,7 +377,7 @@ const ProductList: React.FC<ProductListProps> = ({
                                     </a>
                                     <p className="text-sm text-gray-500 dark:text-slate-400 line-clamp-2 mb-3">{publicDescription}</p>
                                 </div>
-                                <div className="flex flex-row sm:flex-col justify-between items-end sm:items-end gap-4 min-w-[140px] sm:border-l border-gray-100 dark:border-slate-800 sm:pl-6">
+                                <div className="flex flex-wrap md:flex-col justify-between items-end gap-3 md:min-w-[140px] md:border-l border-gray-100 dark:border-slate-800 md:pl-6">
                                     <div className="text-right">
                                         {pricePrefix && <div className="text-xs text-gray-500 dark:text-slate-400">{pricePrefix}</div>}
                                         {showPromo && <div className="text-sm text-gray-400 line-through font-medium">{new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(product.originalPrice!)}</div>}
@@ -354,6 +405,7 @@ const ProductList: React.FC<ProductListProps> = ({
                     <InteractiveProductCard 
                         key={product.id}
                         product={product}
+                        categoryLabel={categoryLabel}
                         availableStock={stock}
                         onAddToCart={onAddToCart}
                         isProcessing={isProcessing}
