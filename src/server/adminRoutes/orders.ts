@@ -125,6 +125,78 @@ const cleanItems = (order: DocumentData) => sourceOrderItems(order)
   .map((item) => ({ productId: Number(item.productId), quantity: Math.max(0, Number(item.quantity ?? 0)), variant: text(item.selectedVariant, 120) }))
   .filter((item) => Number.isInteger(item.productId) && item.productId > 0 && item.quantity > 0);
 
+type ManualConfirmationContext = {
+  productId: number;
+  productRef: DocumentReference;
+  product: DocumentData;
+  lots: LotData[];
+  batchSnapshots: Array<{ id: string; ref: DocumentReference; data: () => DocumentData }>;
+  reservations: ReservationData[];
+  holds: ReservationData[];
+};
+
+/**
+ * Turns an explicit admin confirmation of a message-stage order into the same
+ * quantity reservation used by the normal customer confirmation flow. No unit
+ * or serial number is selected here; that still happens during preparation.
+ */
+async function prepareManualConfirmation(transaction: Transaction, database: ReturnType<typeof getAdminDb>, orderId: string, order: DocumentData): Promise<ManualConfirmationContext[]> {
+  const grouped = new Map<string, { productId: number; quantity: number; variant: string }>();
+  for (const item of cleanItems(order)) {
+    const key = `${item.productId}:${normalizeVariant(item.variant)}`;
+    const current = grouped.get(key);
+    grouped.set(key, { productId: item.productId, quantity: (current?.quantity ?? 0) + item.quantity, variant: item.variant });
+  }
+  if (!grouped.size) return [];
+
+  const productIds = [...new Set([...grouped.values()].map((item) => item.productId))];
+  const contexts = await Promise.all(productIds.map(async (productId) => {
+    const productRef = database.collection('products_public').doc(String(productId));
+    const [productSnapshot, lotsSnapshot, reservationsSnapshot] = await Promise.all([
+      transaction.get(productRef),
+      transaction.get(database.collection('products_inventory').where('publicProductId', '==', productId)),
+      transaction.get(database.collection('stock_reservations').where('productId', '==', productId)),
+    ]);
+    if (!productSnapshot.exists || lotsSnapshot.empty) throw new ApiError(409, `O produto ${productId} não tem inventário disponível.`);
+    return {
+      productId,
+      productRef,
+      product: productSnapshot.data() ?? {},
+      lots: lotsSnapshot.docs.map((document) => ({ id: document.id, ...document.data(), ...(document.data().units !== undefined ? { units: inventoryUnits(document.data().units, document.id) } : {}) } as LotData)),
+      batchSnapshots: lotsSnapshot.docs.map((document) => ({ id: document.id, ref: document.ref, data: () => document.data() })),
+      reservations: reservationsSnapshot.docs.map((document) => ({ id: document.id, ...document.data() } as ReservationData)).filter((item) => toMillis(item.expiresAt) > Date.now()),
+    };
+  }));
+
+  // Work on a copy so two variants that share a generic lot cannot reserve the
+  // same physical quantity during this single confirmation.
+  const workingLots = new Map<number, LotData[]>(contexts.map((context) => [context.productId, context.lots.map((lot) => ({ ...lot, ...(lot.units ? { units: lot.units.map((unit) => ({ ...unit })) } : {}) }))]));
+  for (const item of grouped.values()) {
+    const context = contexts.find((candidate) => candidate.productId === item.productId)!;
+    const activeOtherReservations = context.reservations.filter((reservation) => !ownsOrderHold(reservation, orderId));
+    const requestedVariant = normalizeVariant(item.variant);
+    const reservedByOthers = activeOtherReservations
+      .filter((reservation) => Number(reservation.productId) === item.productId && (normalizeVariant(reservation.variantKey ?? reservation.variantName) === requestedVariant || (!normalizeVariant(reservation.variantKey ?? reservation.variantName) && Boolean(requestedVariant))))
+      .reduce((sum, reservation) => sum + Math.max(0, Number(reservation.quantity ?? 0)), 0);
+    let allocation;
+    try {
+      allocation = allocateSale(workingLots.get(item.productId) ?? [], item.productId, item.variant, item.quantity, reservedByOthers);
+    } catch {
+      throw new ApiError(409, `Não existe stock livre suficiente para “${String(context.product.name ?? 'este produto')}”.`);
+    }
+    for (const entry of allocation) {
+      const lot = (workingLots.get(item.productId) ?? []).find((candidate) => candidate.id === entry.lot.id);
+      if (lot) lot.quantitySold = Number(lot.quantitySold ?? 0) + entry.sold;
+    }
+  }
+
+  const holds = orderQuantityHolds(orderId, cleanItems(order).map((item) => ({ productId: item.productId, quantity: item.quantity, selectedVariant: item.variant })));
+  return contexts.map((context) => ({
+    ...context,
+    holds: holds.filter((hold) => hold.productId === context.productId),
+  }));
+}
+
 async function prepareRestock(transaction: Transaction, orderId: string, order: DocumentData, selectedItems = cleanItems(order)): Promise<RestockContext[]> {
   if (order.stockDeducted !== true) return [];
   const database = getAdminDb();
@@ -838,6 +910,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
       let update: DocumentData = { updatedAt: FieldValue.serverTimestamp() };
       let restockContexts: RestockContext[] = [];
       let quantityRelease: Awaited<ReturnType<typeof prepareQuantityRelease>> = [];
+      let manualConfirmationPlan: ManualConfirmationContext[] = [];
 
       if (action === 'update_tracking') {
         const requestedTrackingNumber = text(request.body?.trackingNumber, 150);
@@ -867,6 +940,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
 
       if (action === 'set_status') {
         const status = text(request.body?.status, 60);
+        const manualConfirmation = request.body?.manualConfirmation === true;
         if (['Enviado', 'Entregue', 'Levantamento em Loja'].includes(status) && amendmentBlocksDispatch(order)) throw new ApiError(409, 'Confirme o pagamento da alteração antes de expedir.');
         if (status === 'Pago' && order.amendmentPayment) update.amendmentPayment = settledAmendmentPayment(order, now);
         if (!STATUSES.has(status)) throw new ApiError(400, 'Estado inválido.');
@@ -880,6 +954,17 @@ export default async function handler(request: VercelRequest, response: VercelRe
         if (order.status === 'Entregue' && status === 'Enviado') throw new ApiError(409, 'Uma encomenda entregue não pode voltar ao estado enviado.');
         if (status === 'Enviado' && !isOrderFulfillmentComplete(order)) throw new ApiError(409, 'Use “Preparar e expedir” para validar os S/N antes de marcar como enviado.');
         if (status === 'Entregue' && !isOrderFulfillmentComplete(order) && order.status !== 'Enviado') throw new ApiError(409, 'Valide primeiro a expedição e os S/N desta encomenda.');
+        if (order.awaitingCustomerConfirmation === true || order.status === 'A confirmar') {
+          if (status !== 'Processamento' || !manualConfirmation) {
+            throw new ApiError(409, 'Esta encomenda ainda aguarda a confirmação do cliente. Use a confirmação manual explícita ou cancele-a.');
+          }
+          manualConfirmationPlan = await prepareManualConfirmation(transaction, database, orderId, order);
+          update.awaitingCustomerConfirmation = false;
+          update.confirmationManuallyConfirmedAt = now;
+          update.confirmationManuallyConfirmedBy = admin.uid;
+          update.stockDeducted = false;
+          update.stockReservationMode = QUANTITY_RESERVATION_MODE;
+        }
         if (status === 'Cancelado') {
           if (order.stockReservationMode === QUANTITY_RESERVATION_MODE && order.stockDeducted !== true) quantityRelease = await prepareQuantityRelease(transaction, database, orderId, cleanItems(order).map(i => ({ ...i, selectedVariant: i.variant })));
           else restockContexts = await prepareRestock(transaction, orderId, order);
@@ -887,7 +972,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
         const userRef = typeof order.userId === 'string' && order.userId ? database.collection('users').doc(order.userId) : null;
         const needsUser = Boolean(userRef && ((status === 'Entregue' && !order.pointsAwarded) || status === 'Cancelado'));
         const userSnapshot = needsUser && userRef ? await transaction.get(userRef) : null;
-        update = { ...update, status, statusHistory: FieldValue.arrayUnion({ status, date: now, notes: 'Estado alterado na All-Shop 3.0' }) };
+        update = { ...update, status, statusHistory: FieldValue.arrayUnion({ status, date: now, notes: manualConfirmation ? 'Confirmação manual pelo administrador. Quantidade reservada; S/N por escolher na preparação.' : 'Estado alterado na All-Shop 3.0' }) };
         if (status === 'Cancelado' && restockContexts.length) { update.stockRestoredAt = now; update.stockRestoredItems = cleanItems(order); }
         if (order.cancellationRequest?.status === 'Pendente' && status === 'Cancelado') update.cancellationRequest = { ...order.cancellationRequest, status: 'Aprovado', reviewedAt: now, reviewedByUserId: admin.uid };
 
@@ -903,6 +988,16 @@ export default async function handler(request: VercelRequest, response: VercelRe
             const totalSpent = Math.max(0, Number(user.totalSpent ?? 0) - total);
             transaction.update(userRef, { loyaltyPoints: Math.max(0, Number(user.loyaltyPoints ?? 0) - (order.pointsAwarded ? points : 0)), totalSpent, tier: totalSpent >= 600 ? 'Ouro' : totalSpent >= 250 ? 'Prata' : 'Bronze' });
             if (order.pointsAwarded) update.pointsAwarded = false;
+          }
+        }
+        if (manualConfirmationPlan.length) {
+          for (const context of manualConfirmationPlan) {
+            const activeReservations = context.reservations.filter((reservation) => toMillis(reservation.expiresAt) > Date.now() && !ownsOrderHold(reservation, orderId));
+            const reservationsForProjection = [...activeReservations, ...context.holds];
+            for (const hold of context.holds) transaction.set(database.collection('stock_reservations').doc(String(hold.id)), { ...hold, createdAt: FieldValue.serverTimestamp() });
+            const activeRecords = reservationsForProjection.map((reservation) => toReservationRecord({ id: String(reservation.id), data: () => reservation } as any)).filter((record): record is NonNullable<typeof record> => !!record);
+            syncInventoryReservedSummary(transaction, context.batchSnapshots as any, activeRecords);
+            transaction.update(context.productRef, { ...projectPublicStock(context.productId, context.product, context.lots, reservationsForProjection), stockUpdatedAt: FieldValue.serverTimestamp() });
           }
         }
       }

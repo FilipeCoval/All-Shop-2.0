@@ -46,7 +46,7 @@ export const adminMutationsAvailable = import.meta.env.PROD || import.meta.env.V
 export const loadAfterSales = () => callAdminApi(adminApiPath('orders'), { action: 'after_sales_list' }, { retryTransient: true });
 export const saveAfterSales = (orderId: string, payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { ...payload, action: 'after_sales', orderId }, { retryTransient: true });
 
-export const setOrderStatus = (orderId: string, status: OrderStatus) => callAdminApi(adminApiPath('orders'), { action: 'set_status', orderId, status }, { retryTransient: true });
+export const setOrderStatus = (orderId: string, status: OrderStatus, manualConfirmation = false) => callAdminApi(adminApiPath('orders'), { action: 'set_status', orderId, status, ...(manualConfirmation ? { manualConfirmation: true } : {}) }, { retryTransient: true });
 export const recoverTelegramOrder = (payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { action: 'recover_telegram_order', ...payload });
 export const createManualOrder = (payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { action: 'create_manual_order', ...payload });
 export const linkOrderToCustomerAccount = (orderId: string, accountEmail: string) => callAdminApi(adminApiPath('orders'), { action: 'link_customer_account', orderId, accountEmail });
