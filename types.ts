@@ -51,6 +51,7 @@ export interface OrderPackage {
 }
 
 export interface Order {
+  storeReviewedAt?: string;
   amendmentRevision?: number;
   amendmentPayment?: import('./src/domain/orderAmendment').OrderAmendmentPayment;
   lastAmendment?: { date: string; revision: number };

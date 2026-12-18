@@ -6,6 +6,7 @@ import ProductList from './ProductList';
 import {  db , modularDb } from '../services/firebaseConfig';
 import { collection, addDoc } from 'firebase/firestore';
 import { useStoreCategories } from '../hooks/useStoreCategories';
+import StoreReviews from './StoreReviews';
 
 interface HomeProps {
   products: Product[];
@@ -266,6 +267,8 @@ const Home: React.FC<HomeProps> = ({
           </section>
           );
       })()}
+
+      <StoreReviews />
 
       {/* NEWSLETTER SECTION */}
       <section className="bg-secondary dark:bg-gray-900 text-white py-8 relative overflow-hidden mt-8 border-t border-transparent dark:border-gray-800 transition-colors duration-300">

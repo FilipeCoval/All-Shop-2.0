@@ -84,6 +84,23 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const action = text(request.body?.action, 40);
     const database = getAdminDb();
     const requestId = adminRequestId(request.headers);
+    if (action === 'delete_store_review') {
+      const reviewId = text(request.body?.reviewId, 100);
+      if (!/^AS-\d{6,16}$/.test(reviewId)) throw new ApiError(400, 'Avaliação da loja inválida.');
+      const reviewRef = database.collection('store_reviews').doc(reviewId);
+      await database.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(reviewRef);
+        if (!snapshot.exists) throw new ApiError(404, 'A avaliação já não existe.');
+        transaction.delete(reviewRef);
+        transaction.set(database.collection('admin_audit_log').doc(), adminAuditEntry({
+          action: 'delete_store_review', actor: admin, requestId,
+          target: { type: 'Avaliação da loja', id: reviewId, label: `Encomenda #${reviewId}` },
+          before: snapshot.data(), after: null,
+          summary: 'Avaliação da loja removida por um administrador.',
+        }));
+      });
+      return response.status(200).json({ success: true, reviewId });
+    }
     if (action === 'delete_review') {
       const reviewId = text(request.body?.reviewId, 200);
       const productId = Number(request.body?.productId);

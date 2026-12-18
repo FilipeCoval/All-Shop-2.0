@@ -198,3 +198,16 @@ export async function setOrderStatus(orderId: string, status: string) {
 export async function addOrderItems(input: { orderId: string; requestId: string; revision: number; items: Array<{ productId: number; selectedVariant: string; quantity: number }>; preview?: boolean; expectedTotal?: number }) {
   return parseResponse(await fetch('/api/update-order', { method: 'POST', headers: await requestHeaders(), body: JSON.stringify({ action: 'add_order_items', ...input }) }));
 }
+
+export async function updateOrderShippingAddress(orderId: string, address: Record<string, string>) {
+  return parseResponse(await fetch('/api/update-order', {
+    method: 'POST', headers: await requestHeaders(),
+    body: JSON.stringify({ action: 'update_shipping_address', orderId, address }),
+  }));
+}
+
+export async function submitStoreReview(input: { orderId: string; overall: number; response: number; shipping: number; comment: string }) {
+  return parseResponse(await fetch('/api/update-order', {
+    method: 'POST', headers: await requestHeaders(), body: JSON.stringify({ action: 'submit_store_review', ...input }),
+  }));
+}

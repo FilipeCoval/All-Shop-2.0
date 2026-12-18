@@ -51,6 +51,7 @@ export const recoverTelegramOrder = (payload: Record<string, unknown>) => callAd
 export const createManualOrder = (payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { action: 'create_manual_order', ...payload });
 export const linkOrderToCustomerAccount = (orderId: string, accountEmail: string) => callAdminApi(adminApiPath('orders'), { action: 'link_customer_account', orderId, accountEmail });
 export const updateOrderTracking = (orderId: string, trackingNumber: string, packageTrackingNumbers?: string[]) => callAdminApi(adminApiPath('orders'), { action: 'update_tracking', orderId, trackingNumber, ...(packageTrackingNumbers ? { packageTrackingNumbers } : {}) }, { retryTransient: true });
+export const updateOrderShippingAddress = (orderId: string, address: Record<string, string>) => callAdminApi('/api/update-order', { action: 'update_shipping_address', orderId, address });
 export const fulfillOrder = (orderId: string, selections: Array<{ serialNumber: string; itemIndex: number }>, trackingNumber: string, packageTrackingNumbers?: string[]) => callAdminApi(adminApiPath('orders'), { action: 'fulfill_order', orderId, selections, trackingNumber, ...(packageTrackingNumbers ? { packageTrackingNumbers } : {}) });
 export const correctFulfillmentSerials = (orderId: string, selections: Array<{ serialNumber: string; itemIndex: number }>) => callAdminApi(adminApiPath('orders'), { action: 'correct_fulfillment_serials', orderId, selections });
 export const releasePendingOrderSerials = (orderId: string) => callAdminApi(adminApiPath('orders'), { action: 'release_pending_serials', orderId }, { retryTransient: true });
@@ -62,6 +63,7 @@ export const reviewOrderRequest = (orderId: string, requestKind: 'cancellation' 
 export const saveCatalogProduct = (product: Record<string, unknown>) => callAdminApi(adminApiPath('catalog'), { action: 'save_product', product });
 export const reviewCatalogContent = () => callAdminApi(adminApiPath('catalog'), { action: 'review_catalog_content' }, { retryTransient: true });
 export const deleteProductReview = (reviewId: string, productId: number) => callAdminApi(adminApiPath('catalog'), { action: 'delete_review', reviewId, productId });
+export const deleteStoreReview = (reviewId: string) => callAdminApi(adminApiPath('catalog'), { action: 'delete_store_review', reviewId });
 export const saveInventoryLot = (lot: Record<string, unknown>, lotId: string) => callAdminApi(adminApiPath('inventory'), { action: 'save_lot', lotId, lot }, { retryTransient: true });
 export const confirmInventoryLotReceived = (lotId: string, publicProductId: number) => callAdminApi(adminApiPath('inventory'), { action: 'confirm_lot_received', lotId, publicProductId }, { retryTransient: true });
 export const confirmInventoryCashbackReceived = (lotId: string, paidDate: string) => callAdminApi(adminApiPath('inventory'), { action: 'confirm_cashback_received', lotId, paidDate }, { retryTransient: true });

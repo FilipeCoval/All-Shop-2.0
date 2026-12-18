@@ -13,7 +13,7 @@ const getCollection = async <T>(name: string): Promise<T[]> => {
 };
 
 export async function loadAdminSnapshot(): Promise<AdminSnapshot> {
-  const [products, reviews, lots, reservations, orders, users, coupons, tickets, imports, requests, categories, audit, stockAlerts, afterSalesResult] = await Promise.all([
+  const [products, reviews, lots, reservations, orders, users, coupons, tickets, imports, requests, categories, audit, stockAlerts, afterSalesResult, storeReviews] = await Promise.all([
     getCollection<Product>('products_public'),
     getCollection<ProductReview>('reviews'),
     getCollection<InventoryLot>('products_inventory'),
@@ -28,9 +28,11 @@ export async function loadAdminSnapshot(): Promise<AdminSnapshot> {
     getCollection<AdminAuditEntry>('admin_audit_log').catch(() => []),
     getCollection<StockAlert>('stock_alerts').catch(() => []),
     loadAfterSales(),
+    getCollection<AdminSnapshot['storeReviews'][number]>('store_reviews'),
   ]);
 
   return {
+    storeReviews: storeReviews.sort((a, b) => new Date(b.date ?? 0).getTime() - new Date(a.date ?? 0).getTime()),
     afterSales: afterSalesResult.cases as AfterSalesCase[],
     products: products
       .map((product) => ({

@@ -138,6 +138,7 @@ export interface AdminOrder {
 }
 
 export interface AdminSnapshot {
+  storeReviews: Array<{ id: string; orderId: string; name: string; overall: number; response: number; shipping: number; comment: string; date: string }>;
   afterSales: AfterSalesCase[];
   products: Product[];
   reviews: ProductReview[];

@@ -19,6 +19,10 @@ import PreorderMessageActions from './PreorderMessageActions';
 import PreorderEditModal from './PreorderEditModal';
 import OrderAmendmentModal from './OrderAmendmentModal';
 import { canAmendOrder } from '../src/domain/orderAmendment';
+import { canEditOrderAddress } from '../src/domain/orderAddress';
+import OrderAddressModal from './OrderAddressModal';
+import StoreReviewModal from './StoreReviewModal';
+import { canReviewStoreOrder } from '../src/domain/storeReview';
 
 import SupportTicketModal from './SupportTicketModal';
 import ReturnRequestModal from './ReturnRequestModal';
@@ -107,6 +111,8 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
   const [modalState, setModalState] = useState<{ type: 'cancel' | 'return'; order: Order | null }>({ type: 'cancel', order: null });
   const [editingPreorder, setEditingPreorder] = useState<Order | null>(null);
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+  const [editingAddressOrder, setEditingAddressOrder] = useState<Order | null>(null);
+  const [reviewingStoreOrder, setReviewingStoreOrder] = useState<Order | null>(null);
   const [modalReason, setModalReason] = useState('');
   const [isProcessingAction, setIsProcessingAction] = useState(false);
   const [copyTrackingSuccess, setCopyTrackingSuccess] = useState('');
@@ -1041,6 +1047,9 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                                     {order.amendmentPayment && <div className="rounded-xl bg-orange-50 p-4 dark:bg-slate-800"><strong>Encomenda alterada · {order.amendmentRevision} alteração(ões)</strong><p>Já pago: {formatCurrency(order.amendmentPayment.paidAmount)} · Por pagar: {formatCurrency(order.amendmentPayment.due)}</p>{order.amendmentPayment.refundDue > 0 && <p>A devolver pela loja: {formatCurrency(order.amendmentPayment.refundDue)}</p>}</div>}
                                     <div className="flex flex-wrap gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
                                         {canAmendOrder(order) && <button onClick={() => setEditingOrder(order)} className="flex items-center gap-2 rounded-lg bg-orange-100 px-4 py-2 text-sm font-bold text-orange-700 dark:bg-orange-900/30 dark:text-orange-300"><Plus size={16}/> Editar / adicionar artigos</button>}
+                                        {canEditOrderAddress(order) && <button onClick={() => setEditingAddressOrder(order)} className="flex items-center gap-2 rounded-lg bg-blue-100 px-4 py-2 text-sm font-bold text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"><MapPin size={16}/> Corrigir morada</button>}
+                                        {canReviewStoreOrder(order) && <button onClick={() => setReviewingStoreOrder(order)} className="flex items-center gap-2 rounded-lg bg-amber-100 px-4 py-2 text-sm font-bold text-amber-800 dark:bg-amber-900/30 dark:text-amber-200"><Award size={16}/> Avaliar a loja</button>}
+                                        {order.storeReviewedAt && <span className="flex items-center gap-1 text-sm font-semibold text-green-700 dark:text-green-300"><CheckCircle size={16}/> Loja avaliada</span>}
                                         <button onClick={() => handlePrintOrder(order)} className="flex items-center gap-2 text-sm font-bold text-blue-600 bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400 px-4 py-2 rounded-lg hover:bg-blue-200 dark:hover:bg-blue-900/50 shadow-sm"><Printer size={16}/> Imprimir Fatura / Garantia</button>
                                         
                                         {!preorder && ['Pendente', 'A confirmar'].includes(order.status) && (
@@ -1209,6 +1218,8 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
         {/* Modal Genérico para Ações de Encomenda */}
         {editingPreorder && <PreorderEditModal order={editingPreorder} products={publicProducts} onClose={() => setEditingPreorder(null)} />}
         {editingOrder && <OrderAmendmentModal order={editingOrder} products={publicProducts} onClose={() => setEditingOrder(null)} />}
+        {editingAddressOrder && <OrderAddressModal order={editingAddressOrder} onClose={() => setEditingAddressOrder(null)} />}
+        {reviewingStoreOrder && <StoreReviewModal order={reviewingStoreOrder} onClose={() => setReviewingStoreOrder(null)} />}
 
         {modalState.order && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">

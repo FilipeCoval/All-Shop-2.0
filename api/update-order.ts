@@ -14,6 +14,8 @@ import {
 } from '../services/server/stock-utils.js';
 import { adminAuditEntry } from '../src/server/adminAudit.js';
 import { applyQuantityRelease, prepareQuantityRelease, QUANTITY_RESERVATION_MODE } from '../src/server/orderQuantityReservations.js';
+import { canEditOrderAddress, parseOrderAddress } from '../src/domain/orderAddress.js';
+import storeReviewsHandler from '../src/server/storeReviews.js';
 
 type ClientAction = 'cancel_order' | 'cancel_item' | 'request_return';
 type ReviewDecision = 'approve' | 'reject';
@@ -216,6 +218,9 @@ const restoreCancelledStock = async (
  * can approve/reject it. A cancellation approval restores stock atomically.
  */
 export default async function handler(req: Request, res: Response) {
+  if ((req.method === 'GET' && req.query?.resource === 'store_reviews') || (req.method === 'POST' && req.body?.action === 'submit_store_review')) {
+    return storeReviewsHandler(req, res);
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido.' });
   const firestore = db;
   if (!firestore) return res.status(503).json({ error: 'O serviço de encomendas está temporariamente indisponível.' });
@@ -226,6 +231,41 @@ export default async function handler(req: Request, res: Response) {
     const action = String(req.body?.action || '');
     const orderId = cleanOrderId(req.body?.orderId);
     if (!orderId) return res.status(400).json({ error: 'A encomenda é inválida.' });
+
+    if (action === 'update_shipping_address') {
+      if (!identity.userId) return res.status(401).json({ error: 'Faça login para corrigir a morada.' });
+      const administrator = isAdminEmail(identity.email);
+      let address;
+      try { address = parseOrderAddress(req.body?.address); }
+      catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Morada inválida.' }); }
+      const result = await firestore.runTransaction(async (transaction) => {
+        const canonical = firestore.collection('orders').doc(orderId);
+        const legacy = firestore.collection('orders').doc(`#${orderId}`);
+        const [canonicalSnapshot, legacySnapshot] = await Promise.all([transaction.get(canonical), transaction.get(legacy)]);
+        if (canonicalSnapshot.exists && legacySnapshot.exists) throw new Error('Existem duas encomendas com esta referência. Contacte a loja.');
+        const snapshot = canonicalSnapshot.exists ? canonicalSnapshot : legacySnapshot;
+        if (!snapshot.exists) throw new Error('Encomenda não encontrada.');
+        const order = snapshot.data() || {};
+        const owner = order.userId === identity.userId || (!order.userId && identity.emailVerified && normaliseEmail(order.shippingInfo?.email) === identity.email);
+        if (!administrator && !owner) throw new Error('Não tem permissão para alterar esta encomenda.');
+        if (!canEditOrderAddress(order)) throw new Error('A morada desta encomenda já não pode ser alterada. Contacte a loja.');
+        const now = new Date().toISOString();
+        const updated = { ...order.shippingInfo, ...address };
+        transaction.update(snapshot.ref, {
+          shippingInfo: updated,
+          updatedAt: FieldValue.serverTimestamp(),
+          statusHistory: FieldValue.arrayUnion({ status: 'Morada corrigida', date: now, notes: administrator ? 'Corrigida pela loja' : 'Corrigida pelo cliente' }),
+        });
+        transaction.set(firestore.collection('admin_audit_log').doc(), adminAuditEntry({
+          action: 'update_shipping_address', actor: { uid: identity.userId, email: identity.email, kind: administrator ? 'ADMIN' : 'CLIENT' },
+          target: { type: 'Encomenda', id: orderId, label: `#${orderId}` },
+          before: { shippingInfo: order.shippingInfo }, after: { shippingInfo: updated },
+          summary: administrator ? 'Morada de envio corrigida pela loja.' : 'Morada de envio corrigida pelo cliente.',
+        }));
+        return safeOrderForOwner(snapshot.id, { ...order, shippingInfo: updated });
+      });
+      return res.status(200).json({ success: true, order: result });
+    }
 
     // ADMIN: change an order status through a verified server route. This avoids
     // browser-rule drift and keeps cancellation/restocking in one transaction.

@@ -6,6 +6,7 @@ import { makeOwnerKey } from './stock-utils.js';
 export type RequestIdentity = {
   userId: string | null;
   email: string | null;
+  emailVerified: boolean;
   guestToken: string | null;
   ownerKey: string;
 };
@@ -24,6 +25,7 @@ export const getRequestIdentity = async (req: Request, guestTokenInput?: unknown
       return {
         userId: decoded.uid,
         email: typeof decoded.email === 'string' ? decoded.email.toLowerCase() : null,
+        emailVerified: decoded.email_verified === true,
         guestToken: null,
         ownerKey: makeOwnerKey(decoded.uid, null),
       };
@@ -39,6 +41,7 @@ export const getRequestIdentity = async (req: Request, guestTokenInput?: unknown
   return {
     userId: null,
     email: null,
+    emailVerified: false,
     guestToken: guestTokenInput,
     ownerKey: makeOwnerKey(null, guestTokenInput),
   };
