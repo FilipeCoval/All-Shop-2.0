@@ -2868,3 +2868,41 @@ html.dark .advanced-tool-card > svg, html.dark .advanced-tool-card select { bord
   .admin-page-tools .order-create-actions > button { flex: 1 1 160px; }
   .admin-system-tools { width: 100%; margin-left: 0; justify-content: flex-start; }
 }
+
+.traffic-compact { width: 100%; margin-top: 16px; padding: 17px 20px; display: flex; align-items: center; gap: 14px; border: 1px solid #bfdbfe; border-radius: 16px; background: linear-gradient(110deg,#eff6ff,#fff); color: var(--navy); text-align: left; cursor: pointer; transition: transform .18s, box-shadow .18s, border-color .18s; }
+.traffic-compact:hover { transform: translateY(-2px); border-color: #60a5fa; box-shadow: 0 8px 22px rgba(37,99,235,.1); }
+.traffic-compact:focus-visible { outline: 3px solid #60a5fa; outline-offset: 3px; }
+.traffic-compact > span:nth-child(2) { min-width: 0; display: grid; gap: 3px; }
+.traffic-compact strong { font-size: 15px; }
+.traffic-compact small { color: #64748b; font-size: 12px; }
+.traffic-compact > svg { width: 18px; height: 18px; margin-left: auto; flex: none; color: #2563eb; }
+.traffic-live-dot { width: 11px; height: 11px; flex: none; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 5px #d1fae5; }
+.traffic-dashboard { display: grid; gap: 18px; }
+.traffic-heading { padding: 21px 24px; display: flex; align-items: center; justify-content: space-between; gap: 18px; border: 1px solid var(--line); border-radius: 17px; background: white; }
+.traffic-heading h2 { margin: 3px 0 5px; font-size: 22px; }
+.traffic-heading p:last-child { margin: 0; color: var(--muted); font-size: 13px; }
+.traffic-heading .refresh-button { flex: none; }
+.traffic-metrics { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 14px; }
+.traffic-metrics article { min-width: 0; padding: 19px; display: grid; gap: 7px; border: 1px solid var(--line); border-radius: 16px; background: white; }
+.traffic-metrics svg { width: 21px; height: 21px; color: #2563eb; }
+.traffic-metrics span { color: var(--muted); font-size: 12px; font-weight: 750; }
+.traffic-metrics strong { font-size: 29px; line-height: 1; }
+.traffic-metrics small { color: var(--muted); font-size: 11px; }
+.traffic-panels { display: grid; grid-template-columns: minmax(0,2fr) minmax(230px,1fr); gap: 16px; }
+.traffic-bars { min-height: 245px; padding: 22px 18px 17px; display: flex; align-items: end; gap: 7px; overflow-x: auto; }
+.traffic-bars > div { min-width: 30px; height: 205px; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.traffic-bars > div > span { width: 100%; min-height: 120px; flex: 1; display: flex; align-items: end; justify-content: center; }
+.traffic-bars i { width: min(100%,32px); min-height: 4px; display: block; border-radius: 6px 6px 2px 2px; background: linear-gradient(#60a5fa,#2563eb); }
+.traffic-bars b { font-size: 11px; }
+.traffic-bars small { color: var(--muted); font-size: 10px; white-space: nowrap; }
+.traffic-devices > div { padding: 18px 20px; display: grid; gap: 13px; }
+.traffic-devices > div > span { display: flex; align-items: center; gap: 9px; font-size: 13px; }
+.traffic-devices > div svg { width: 18px; height: 18px; color: #2563eb; }
+.traffic-devices > div strong { margin-left: auto; font-size: 17px; }
+.traffic-devices > p { margin: 0; padding: 0 20px 20px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.traffic-updated { margin: 0; color: var(--muted); font-size: 11px; text-align: right; }
+html.dark .traffic-compact { border-color: #244a72; background: linear-gradient(110deg,#102a49,#111c2e); color: #e8eef8; }
+html.dark .traffic-compact small { color: #9aa8bd; }
+html.dark .traffic-heading, html.dark .traffic-metrics article { border-color: var(--line); background: #111c2e; color: #e8eef8; }
+@media (max-width: 1050px) { .traffic-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } .traffic-panels { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .traffic-heading { align-items: flex-start; flex-direction: column; } .traffic-metrics { gap: 9px; } .traffic-metrics article { padding: 14px; } .traffic-metrics strong { font-size: 24px; } .traffic-bars > div { min-width: 30px; } }

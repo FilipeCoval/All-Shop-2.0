@@ -1,78 +1,55 @@
-import {   db , modularDb } from './firebaseConfig';
-import { doc, getDoc, setDoc, updateDoc, runTransaction, serverTimestamp, increment, collection, query, where, getDocs } from 'firebase/firestore';
+import { modularDb } from './firebaseConfig';
+import { collection, query, where, getDocs } from 'firebase/firestore';
+import { sessionExpired, TRAFFIC_HEARTBEAT_MS, validTrafficId } from '../src/domain/traffic';
 
+const VISITOR_KEY = 'allshop_traffic_visitor';
+const SESSION_KEY = 'allshop_traffic_session';
+const LAST_SEEN_KEY = 'allshop_traffic_last_seen';
+const newId = () => globalThis.crypto.randomUUID();
 
-const SESSION_KEY = 'allshop_visit_tracked';
-
-interface LocationData {
-    city?: string;
-    country_name?: string;
-    region?: string;
-}
-
-export const trackVisit = async () => {
-    // 1. Check if already tracked in this session
-    if (sessionStorage.getItem(SESSION_KEY)) {
-        return;
-    }
-
+const storedId = (kind: 'localStorage' | 'sessionStorage', key: string) => {
     try {
-        // 2. Mark as tracked immediately to prevent double-firing
-        sessionStorage.setItem(SESSION_KEY, 'true');
+        const storage = window[kind];
+        const existing = storage.getItem(key);
+        if (validTrafficId(existing)) return existing;
+        const id = newId();
+        storage.setItem(key, id);
+        return id;
+    } catch { return newId(); }
+};
 
-        // 3. Get Location (Best effort)
-        let locationString = 'Desconhecido';
+/** Conta sessões e presença aproximada sem guardar IP, nome ou páginas visitadas. */
+export const trackVisit = () => {
+    const visitorId = storedId('localStorage', VISITOR_KEY);
+    let sessionId = storedId('sessionStorage', SESSION_KEY);
+    let inFlight = false;
+    const ping = () => {
+        if (document.visibilityState !== 'visible' || !navigator.onLine || inFlight) return;
         try {
-            const response = await fetch('https://ipapi.co/json/', { 
-                method: 'GET',
-                headers: { 'Accept': 'application/json' },
-                signal: AbortSignal.timeout(5000) // 5s timeout
-            });
-            
-            if (response.ok) {
-                const data: LocationData = await response.json();
-                if (data.city && data.country_name) {
-                    locationString = `${data.city}, ${data.country_name}`;
-                } else if (data.country_name) {
-                    locationString = data.country_name;
-                }
+            if (sessionExpired(sessionStorage.getItem(LAST_SEEN_KEY), Date.now())) {
+                sessionId = newId();
+                sessionStorage.setItem(SESSION_KEY, sessionId);
             }
-        } catch (err) {
-            console.warn("Analytics: Could not fetch location", err);
-        }
-
-        // 4. Update Firestore (Using 'online_users' collection to avoid permission issues)
-        const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
-        const statsRef = doc(modularDb, 'online_users', `stats_${today}`);
-
-        await runTransaction(modularDb, async (transaction) => {
-            const docSnap = await transaction.get(statsRef);
-            
-            if (!docSnap.exists()) {
-                transaction.set(statsRef, {
-                    type: 'daily_stats', // Marker to identify stats docs
-                    date: today,
-                    totalVisits: 1,
-                    locations: { [locationString]: 1 },
-                    lastUpdated: serverTimestamp()
-                } as any);
-            } else {
-                const data = docSnap.data();
-                const currentLocations = data?.locations || {};
-                const newCount = (currentLocations[locationString] || 0) + 1;
-                
-                transaction.update(statsRef, {
-                    totalVisits: increment(1),
-                    [`locations.${locationString}`]: newCount,
-                    lastUpdated: serverTimestamp()
-                } as any);
-            }
-        });
-
-    } catch (error) {
-        console.error("Analytics Error:", error);
-        // Don't block the app if analytics fails
-    }
+            sessionStorage.setItem(LAST_SEEN_KEY, String(Date.now()));
+        } catch { /* Storage can be disabled; keep this tab's session ID. */ }
+        inFlight = true;
+        void fetch('/api/admin?resource=traffic', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'ping', visitorId, sessionId }),
+        }).catch(() => undefined).finally(() => { inFlight = false; });
+    };
+    ping();
+    const interval = window.setInterval(ping, TRAFFIC_HEARTBEAT_MS);
+    document.addEventListener('visibilitychange', ping);
+    window.addEventListener('focus', ping);
+    window.addEventListener('online', ping);
+    return () => {
+        window.clearInterval(interval);
+        document.removeEventListener('visibilitychange', ping);
+        window.removeEventListener('focus', ping);
+        window.removeEventListener('online', ping);
+    };
 };
 
 export interface DailyStats {

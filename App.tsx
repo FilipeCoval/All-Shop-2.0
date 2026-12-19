@@ -118,8 +118,6 @@ const App: React.FC = () => {
   }, [isDarkMode]);
 
   useEffect(() => {
-    trackVisit();
-    
     // Referral Tracking (URL contains ?ref=uid)
     try {
         const params = new URLSearchParams(window.location.search);
@@ -171,6 +169,11 @@ const App: React.FC = () => {
     const userEmail = user.email.trim().toLowerCase();
     return ADMIN_EMAILS.some(adminEmail => adminEmail.trim().toLowerCase() === userEmail);
   }, [user]);
+
+  useEffect(() => {
+    if (authLoading || isAdmin) return;
+    return trackVisit();
+  }, [authLoading, isAdmin]);
 
   // --- LÓGICA DE STOCK ---
   const { loading: stockLoading } = useStock(isAdmin);
@@ -267,26 +270,6 @@ const App: React.FC = () => {
     void showForegroundPush(payload).catch(() => {});
     setTimeout(() => setIncomingNotification(null), 8000);
   }), []);
-
-  useEffect(() => {
-    if (route.includes('dashboard')) return;
-    const updatePresence = async () => {
-        if (!sessionId) return;
-        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-        await setDoc(doc(modularDb, 'online_users', sessionId), {
-            lastActive: Date.now(),
-            page: route,
-            userName: user ? user.name : 'Visitante',
-            device: isMobile ? 'Mobile' : 'Desktop',
-            userId: user?.uid || null
-        }).catch(err => {
-            console.debug("Presence sync failed:", err);
-        });
-    };
-    updatePresence();
-    const interval = setInterval(updatePresence, 20000);
-    return () => clearInterval(interval);
-  }, [route, user, sessionId]);
 
   useEffect(() => {
     const loadReviews = async () => {

@@ -3,7 +3,7 @@ import type { OrderStatus } from './adminTypes';
 import { adminApiErrorMessage, isRetryableAdminResponse, parseAdminApiPayload } from './adminRequestPolicy';
 
 const pause = (milliseconds: number) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
-const adminApiPath = (resource: 'catalog' | 'inventory' | 'marketing' | 'misc' | 'orders') => `/api/admin?resource=${resource}`;
+const adminApiPath = (resource: 'catalog' | 'inventory' | 'marketing' | 'misc' | 'orders' | 'traffic') => `/api/admin?resource=${resource}`;
 
 async function callAdminApi(path: string, body: Record<string, unknown>, options: { retryTransient?: boolean } = {}) {
   const user = auth?.currentUser;
@@ -44,6 +44,7 @@ async function callAdminApi(path: string, body: Record<string, unknown>, options
 export const adminMutationsAvailable = import.meta.env.PROD || import.meta.env.VITE_ADMIN_API_ENABLED === 'true';
 
 export const loadAfterSales = () => callAdminApi(adminApiPath('orders'), { action: 'after_sales_list' }, { retryTransient: true });
+export const loadTrafficSummary = () => callAdminApi(adminApiPath('traffic'), { action: 'summary' }, { retryTransient: true });
 export const saveAfterSales = (orderId: string, payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { ...payload, action: 'after_sales', orderId }, { retryTransient: true });
 
 export const setOrderStatus = (orderId: string, status: OrderStatus, manualConfirmation = false) => callAdminApi(adminApiPath('orders'), { action: 'set_status', orderId, status, ...(manualConfirmation ? { manualConfirmation: true } : {}) }, { retryTransient: true });

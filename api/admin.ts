@@ -26,6 +26,10 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const selected = await import('../src/server/pushDevices.js');
     return selected.default(request, response);
   }
+  if (resource === 'traffic') {
+    const selected = await import('../src/server/traffic.js');
+    return selected.default(request, response);
+  }
   const load = handlers[resource as keyof typeof handlers];
   if (!load) return response.status(404).json({ success: false, error: 'Área administrativa não encontrada.' });
   try {
