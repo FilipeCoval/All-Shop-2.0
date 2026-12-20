@@ -73,3 +73,21 @@ html.dark .lp-app .lp-btn.secondary:not(:disabled):hover{background:#1b2b40;colo
 html.dark .lp-app .lp-btn.danger{color:#fca5a5}
 html.dark .lp-app .lp-notice{background:#123a2a;color:#bbf7d0;border-color:#285a42}
 html.dark .lp-app .lp-notice.error{background:#491f25;color:#fecaca;border-color:#753139}
+/* Clear criteria, individual tier progress and lifetime referral status. */
+.lp-level-card{display:flex;flex-direction:column}
+.lp-tier-requirement{margin-top:12px;min-height:118px;display:flex;flex-direction:column;gap:4px}
+.lp-tier-requirement>span{font-size:10px;font-weight:650;color:var(--muted)}
+.lp-tier-requirement>strong{font-size:12px;line-height:1.45;color:var(--navy);font-weight:700}
+.lp-tier-requirement>p{font-size:11px;line-height:1.5;color:var(--muted)}
+.lp-tier-progress{margin-top:8px;display:flex;flex-direction:column;gap:7px;min-height:56px}
+.lp-tier-progress>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:10px;color:var(--muted);font-weight:650}
+.lp-tier-progress strong{color:var(--tier-color);font-size:11px}
+.lp-tier-track{height:5px;border-radius:20px;overflow:hidden;background:var(--border)}
+.lp-tier-track>i{height:100%;display:block;border-radius:20px;background:var(--tier-color)}
+.lp-tier-progress>small{font-size:10px;color:var(--muted)}
+.lp-level-card ul{margin-top:12px}
+.lp-invite-box{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--border);border-radius:11px;background:var(--lp-subtle);color:var(--navy)}
+.lp-invite-box svg{color:#8651be;margin-top:1px}.lp-invite-box strong{font-size:13px;font-weight:700}.lp-invite-box p{font-size:12px;line-height:1.55;color:var(--muted);margin-top:4px}
+.lp-referral-table{min-width:720px}.lp-referral-summary .lp-ambassador-header{margin-bottom:4px}
+html.dark .lp-tier-progress strong{color:color-mix(in srgb,var(--tier-color) 65%,white)}
+@container loyalty (max-width:670px){.lp-tier-requirement{min-height:104px}.lp-tier-progress{min-height:48px}}
