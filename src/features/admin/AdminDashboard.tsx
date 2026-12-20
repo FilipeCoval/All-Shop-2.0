@@ -1,5 +1,5 @@
 import { Activity, AlertTriangle, BellRing, Boxes, CircleDollarSign, ClipboardList, Database, FileBarChart, Headphones, History, Import, Layers, LayoutDashboard, LogOut, Megaphone, Moon, PackageCheck, PackagePlus, Plus, RefreshCw, Search, Star, Sun, TicketPercent, UsersRound, Wrench } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadAdminSnapshot, subscribeSupportTickets } from './adminApi';
 import type { AdminOrder, AdminSnapshot, InventoryLot, StockGroup } from './adminTypes';
 import { buildStockGroups } from './stockMetrics';
@@ -31,8 +31,11 @@ interface AdminDashboardProps {
   onToggleDarkMode: () => void;
 }
 
-type AdminTab = 'overview' | 'products' | 'orders' | 'preorders' | 'clients' | 'coupons' | 'support' | 'marketing' | 'waitlist' | 'imports' | 'cashback' | 'categories' | 'reports' | 'traffic' | 'reviews' | 'audit' | 'backups' | 'advanced';
-const adminTabs = new Set<AdminTab>(['overview', 'products', 'orders', 'preorders', 'clients', 'coupons', 'support', 'marketing', 'waitlist', 'imports', 'cashback', 'categories', 'reports', 'traffic', 'reviews', 'audit', 'backups', 'advanced']);
+const loyaltyPreviewEnabled = import.meta.env.VITE_LOYALTY_PREVIEW === 'true';
+const LoyaltyPreview = loyaltyPreviewEnabled ? lazy(() => import('../loyalty-preview/LoyaltyPreview').then(m => ({ default: m.LoyaltyPreview }))) : null;
+
+type AdminTab = 'loyalty-preview' | 'overview' | 'products' | 'orders' | 'preorders' | 'clients' | 'coupons' | 'support' | 'marketing' | 'waitlist' | 'imports' | 'cashback' | 'categories' | 'reports' | 'traffic' | 'reviews' | 'audit' | 'backups' | 'advanced';
+const adminTabs = new Set<AdminTab>(['overview', 'products', 'orders', 'preorders', 'clients', 'coupons', 'support', 'marketing', 'waitlist', 'imports', 'cashback', 'categories', 'reports', 'traffic', 'reviews', 'audit', 'backups', 'advanced', ...(loyaltyPreviewEnabled ? ['loyalty-preview' as const] : [])]);
 const tabFromLocation = (): AdminTab => {
   const requested = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('tab');
   return requested && adminTabs.has(requested as AdminTab) ? requested as AdminTab : 'overview';
@@ -44,10 +47,12 @@ const orderDateValue = (date?: AdminOrder['date']) => {
   return Number.isFinite(value) ? value : 0;
 };
 const tabTitles: Record<AdminTab, string> = {
+  'loyalty-preview': 'Fidelização e Embaixadores',
   overview: 'Hoje na loja', products: 'Produtos e stock', orders: 'Encomendas', preorders: 'Pré-reservas', clients: 'Clientes', advanced: 'Ferramentas avançadas',
   coupons: 'Cupões', support: 'Suporte', marketing: 'Marketing', waitlist: 'Lista de espera', imports: 'Importações', cashback: 'Cashback', categories: 'Categorias', reports: 'Relatórios', traffic: 'Visitantes', reviews: 'Avaliações da loja', audit: 'Histórico', backups: 'Backups',
 };
 const tabDescriptions: Record<AdminTab, string> = {
+  'loyalty-preview': 'Escalões, rentabilidade e recompensas — demonstração com dados fictícios.',
   overview: 'O que precisa da sua atenção, sem ruído.',
   products: 'Um único local para catálogo, preços, variantes e lotes.',
   orders: 'Acompanhe o pedido desde a entrada até à entrega.',
@@ -219,7 +224,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
           <button className={tab === 'orders' ? 'active' : ''} onClick={() => setTab('orders')}><ClipboardList /> Encomendas</button>
           <button className={tab === 'preorders' ? 'active' : ''} onClick={() => { setTab('preorders'); setSearch(''); }}><PackageCheck /> Pré-reservas{activePreorders > 0 && <span className="admin-nav-count">{activePreorders}</span>}</button>
           <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}><UsersRound /> Clientes</button>
-          {import.meta.env.VITE_LOYALTY_PREVIEW === 'true' && <button onClick={() => window.location.assign('/fidelizacao-teste.html?view=admin')}><TicketPercent /> Fidelização (teste)</button>}
+          {loyaltyPreviewEnabled && <button className={tab === 'loyalty-preview' ? 'active' : ''} onClick={() => { setTab('loyalty-preview'); setSearch(''); }}><TicketPercent /> Fidelização</button>}
           <button className={tab === 'support' ? 'active' : ''} onClick={() => setTab('support')}><Headphones /> Suporte{unreadSupportCount > 0 && <span className="admin-nav-count">{unreadSupportCount}</span>}</button>
           <button className={tab === 'reports' ? 'active' : ''} onClick={() => setTab('reports')}><FileBarChart /> Relatórios</button>
           <button className={tab === 'traffic' ? 'active' : ''} onClick={() => setTab('traffic')}><Activity /> Visitantes</button>
@@ -246,7 +251,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
         <header className="admin-topbar">
           <div className="admin-page-heading"><p className="eyebrow">Centro de controlo</p><h1>{tabTitles[tab]}</h1><p className="admin-page-description">{tabDescriptions[tab]}</p></div>
           <div className="admin-actions">
-            {!['overview', 'marketing', 'cashback', 'reports', 'traffic', 'backups', 'advanced'].includes(tab) && <div className="admin-page-tools">
+            {!['overview', 'marketing', 'cashback', 'reports', 'traffic', 'backups', 'advanced', 'loyalty-preview'].includes(tab) && <div className="admin-page-tools">
               <label className="admin-search"><Search /><input aria-label={`Pesquisar em ${tabTitles[tab].toLocaleLowerCase('pt')}`} placeholder={`Pesquisar em ${tabTitles[tab].toLocaleLowerCase('pt')}…`} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
               {tab === 'orders' && <div className="order-create-actions"><button className="manual-order-button" type="button" onClick={() => setManualOrderOpen(true)}><Plus /> Nova encomenda</button></div>}
             </div>}
@@ -271,8 +276,10 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
           </div>
         </header>
 
-        {error && <div className="admin-error">{error}</div>}
-        {loading && !data && <div className="admin-loading"><RefreshCw className="spin" /> A carregar dados protegidos…</div>}
+        {tab !== 'loyalty-preview' && error && <div className="admin-error">{error}</div>}
+        {tab !== 'loyalty-preview' && loading && !data && <div className="admin-loading"><RefreshCw className="spin" /> A carregar dados protegidos…</div>}
+
+        {tab === 'loyalty-preview' && LoyaltyPreview && <Suspense fallback={<div className="admin-loading"><RefreshCw className="spin" /> A carregar fidelização…</div>}><LoyaltyPreview mode="admin" /></Suspense>}
 
         {data && tab === 'overview' && (
           <>

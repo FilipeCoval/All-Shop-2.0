@@ -7,6 +7,8 @@ import { redeemLoyaltyReward } from '../services/api';
 import { Coins, Gift, Calendar, Star, ArrowRight, Loader2, CheckCircle, AlertTriangle, Lock, Share2, Ticket, Copy } from 'lucide-react';
 import { LOYALTY_TIERS, SHARE_URL } from '../constants';
 
+const LoyaltyPreview = import.meta.env.VITE_LOYALTY_PREVIEW === 'true' ? React.lazy(() => import('../src/features/loyalty-preview/LoyaltyPreview').then(m => ({ default: m.LoyaltyPreview }))) : null;
+
 interface AllPointsProps {
   user: User | null;
   onUpdateUser: (user: Partial<User>) => void;
@@ -15,6 +17,7 @@ interface AllPointsProps {
 }
 
 const AllPoints: React.FC<AllPointsProps> = ({ user, onUpdateUser, onOpenLogin, isEmbedded = false }) => {
+  const [showDemo, setShowDemo] = useState(false);
   const [loading, setLoading] = useState(false);
   const [generatedCoupon, setGeneratedCoupon] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -96,12 +99,14 @@ const AllPoints: React.FC<AllPointsProps> = ({ user, onUpdateUser, onOpenLogin, 
     }
   };
 
+  if (showDemo && LoyaltyPreview) return <React.Suspense fallback={<div className="flex justify-center p-8"><Loader2 className="animate-spin text-primary" /></div>}><LoyaltyPreview mode="customer" compact={isEmbedded} onExit={() => setShowDemo(false)} /></React.Suspense>;
+
   return (
     <div className={`animate-fade-in ${isEmbedded ? "w-full max-w-6xl mx-auto p-2" : "container mx-auto px-4 py-12"}`}>
         {import.meta.env.VITE_LOYALTY_PREVIEW === 'true' && (
-          <a href="/fidelizacao-teste.html" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 dark:bg-slate-800 dark:border-slate-600 px-4 py-4 text-blue-800 dark:text-blue-200">
+          <button type="button" onClick={() => setShowDemo(true)} className="w-full text-left mb-6 flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 dark:bg-slate-800 dark:border-slate-600 px-4 py-4 text-blue-800 dark:text-blue-200">
             <div><strong className="block">Experimentar a nova fidelização</strong><span className="text-sm">Platina, Diamante, Mestre e AllCoins · ambiente de demonstração</span></div><ArrowRight size={20} className="shrink-0"/>
-          </a>
+          </button>
         )}
         {/* Hero Section */}
         <div className="bg-gradient-to-r from-gray-900 to-gray-800 rounded-3xl p-8 md:p-12 text-white shadow-2xl mb-12 relative overflow-hidden">

@@ -68,6 +68,8 @@ import { reserveStock, refreshExpiredCartStock, finalizeOrder, saveOrderDraft, s
 import { CART_STORAGE_KEY, restoreCart, isCartReservationExpired } from './src/domain/cartReservation';
 import { effectiveProductAvailability } from './src/domain/productAvailability';
 
+const LoyaltyPreview = import.meta.env.VITE_LOYALTY_PREVIEW === 'true' ? React.lazy(() => import('./src/features/loyalty-preview/LoyaltyPreview').then(m => ({ default: m.LoyaltyPreview }))) : null;
+
 const App: React.FC = () => {
 
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -676,6 +678,9 @@ const App: React.FC = () => {
   };
 
   const renderContent = () => {
+    if (LoyaltyPreview && route.startsWith('#allpoints?') && new URLSearchParams(route.split('?')[1]).get('demo') === '1') {
+      return <React.Suspense fallback={<div className="flex justify-center p-12"><Loader2 className="animate-spin text-primary" /></div>}><LoyaltyPreview key={route} mode="customer" /></React.Suspense>;
+    }
     // A administração moderna vive num bundle isolado. Assim, os estilos e a
     // lógica da dashboard nunca interferem com a loja ou a área de cliente 2.0.
     if (route === '#dashboard') {

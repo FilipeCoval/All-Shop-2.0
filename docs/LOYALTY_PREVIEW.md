@@ -1,13 +1,13 @@
 # Proposta de fidelização — preview privada da Vercel
 
-A página `/fidelizacao-teste.html` é uma simulação funcional independente. É emitida apenas quando `VERCEL_ENV=preview` (ou execução de desenvolvimento/`ALLSHOP_LOYALTY_PREVIEW=1` fora da produção). Nenhuma nova função acede a Firebase, Supabase, APIs de produção, pedidos reais, pagamentos ou stock. Não modifica o programa AllPoints existente. O estado local desta demo pode ser reposto e não é partilhado entre navegadores.
+A simulação funcional está integrada no painel habitual (`/admin?tab=loyalty-preview`, menu Fidelização) e na área AllPoints da loja (`/#allpoints?demo=1`, ou botão Experimentar a nova fidelização na página AllPoints e na área pessoal). O painel mantém a autenticação de administração existente e o cliente mantém o cabeçalho, rodapé, navegação e modo escuro habituais. O antigo `/fidelizacao-teste.html` só redireciona para estes percursos. As entradas e os componentes da demo são ativados apenas quando `VERCEL_ENV=preview` (ou desenvolvimento/`ALLSHOP_LOYALTY_PREVIEW=1` fora da produção). O shell normal pode ler os dados habituais após autenticação; as novas ações de simulação nunca acedem a Firebase, Supabase, APIs de produção, pedidos reais, pagamentos ou stock, e não modificam o programa AllPoints existente. O estado local desta demo pode ser reposto e não é partilhado entre navegadores.
 
 ## Percurso sugerido
 
-1. Abrir **Área do cliente** e alternar os sete perfis de teste. Ver pontos, carteira AllCoins, seis níveis, vouchers e embaixadores.
-2. Escolher Diogo (Diamante perto de Mestre). Criar encomenda com margem suficiente, entregar em **Administração**, avançar prazo. Confirmar promoção; esta compra não recebe AllCoins pessoais retroativamente.
+1. Abrir **AllPoints → Experimentar a nova fidelização** e alternar os sete perfis de teste. Ver pontos, carteira AllCoins, seis níveis, vouchers e embaixadores.
+2. Escolher Diogo (Diamante perto de Mestre). Criar encomenda com margem suficiente, entregar em **Painel Admin → Fidelização**, avançar prazo. Confirmar promoção; esta compra não recebe AllCoins pessoais retroativamente.
 3. Escolher Ana (Mestre). Criar compra, utilizar parte dos 12,50 AllCoins demonstrativos e verificar o saldo reservado, cashback pendente, entrega e confirmação.
-4. Escolher Cliente novo, inserir ANA01 na simulação de compra. Ver a comissão pendente da Ana e o bónus de convite na primeira compra confirmada. O link de teste partilhado abre a simulação de checkout, não o registo real.
+4. Escolher Cliente novo, inserir ANA01 na simulação de compra. Ver a comissão pendente da Ana e o bónus de convite na primeira compra confirmada. O link de teste partilhado abre a simulação de checkout dentro do layout da loja, não o registo real; usa demoRef, sem gravar referrer do programa real.
 5. Fazer devolução parcial/total e ver as reversões; se os créditos já estiverem gastos, o saldo contabilizado pode ficar negativo e bloqueia novas utilizações.
 6. Alterar regras na administração, voltar à área de cliente e analisar a progressão. Repor no topo para repetir cenários.
 
