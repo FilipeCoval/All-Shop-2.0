@@ -9,6 +9,8 @@ import OrderTutorial from './OrderTutorial';
 import { isCartReservationExpired } from '../src/domain/cartReservation';
 import { refreshExpiredCartStock } from '../services/api';
 import { calculateShippingCost, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_COST } from '../src/domain/shipping';
+import { formatPostalCode, isPostalCode } from '../src/domain/postalAddress';
+import CheckoutAddressFields from './CheckoutAddressFields';
 
 const ReservationBanner: React.FC<{ items: CartItem[] }> = ({ items }) => {
     const [displayTime, setDisplayTime] = useState<string | null>(null);
@@ -311,9 +313,19 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
             return;
         }
         // Se for envio, exige morada completa
-        if (deliveryMethod === 'Shipping' && (!userInfo.street || !userInfo.doorNumber || !userInfo.zip || !userInfo.city)) {
-            alert("Por favor, preencha a morada completa (incluindo Nº Porta).");
-            return;
+        if (deliveryMethod === 'Shipping') {
+            if (!userInfo.street.trim() || !userInfo.doorNumber.trim() || !userInfo.zip.trim() || !userInfo.city.trim()) {
+                alert("Por favor, preencha a morada completa (incluindo Nº Porta).");
+                return;
+            }
+            const zip = formatPostalCode(userInfo.zip);
+            if (!isPostalCode(zip)) {
+                alert("O código postal deve ter o formato 0000-000.");
+                return;
+            }
+            // The lookup helps the customer; an unavailable/incomplete
+            // address database must never block a valid manual address.
+            if (zip !== userInfo.zip) setUserInfo(previous => ({ ...previous, zip }));
         }
 
         if (!currentOrderId) {
@@ -669,24 +681,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
                   </div>
 
                   {deliveryMethod === 'Shipping' ? (
-                      <div className="animate-fade-in">
-                          <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase mb-1">Morada de Entrega</label>
-                          <div className="grid grid-cols-3 gap-2 mb-3">
-                              <div className="col-span-2">
-                                  <input type="text" placeholder="Rua *" className="w-full p-3 border dark:border-slate-700 rounded-xl dark:bg-slate-800 dark:text-white" value={userInfo.street} onChange={e => setUserInfo({...userInfo, street: e.target.value})} />
-                              </div>
-                              <div>
-                                  <input type="text" placeholder="Nº Porta *" className="w-full p-3 border dark:border-slate-700 rounded-xl dark:bg-slate-800 dark:text-white" value={userInfo.doorNumber} onChange={e => setUserInfo({...userInfo, doorNumber: e.target.value})} />
-                              </div>
-                          </div>
-                          <div className="mb-3">
-                              <input type="text" placeholder="Andar, Bloco, Lote (Opcional)" className="w-full p-3 border dark:border-slate-700 rounded-xl dark:bg-slate-800 dark:text-white" value={userInfo.addressExtra || ''} onChange={e => setUserInfo({...userInfo, addressExtra: e.target.value})} />
-                          </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            <input type="text" placeholder="Localidade *" className="w-full p-3 border dark:border-slate-700 rounded-xl dark:bg-slate-800 dark:text-white" value={userInfo.city} onChange={e => setUserInfo({...userInfo, city: e.target.value})} />
-                            <input type="text" placeholder="Cód. Postal *" className="w-full p-3 border dark:border-slate-700 rounded-xl dark:bg-slate-800 dark:text-white" value={userInfo.zip} onChange={e => setUserInfo({...userInfo, zip: e.target.value})} />
-                          </div>
-                      </div>
+                      <CheckoutAddressFields value={userInfo} onChange={patch => setUserInfo(previous => ({ ...previous, ...patch }))} />
                   ) : (
                       <div className="bg-green-50 dark:bg-green-900/20 p-4 rounded-xl border border-green-200 dark:border-green-800 animate-fade-in">
                           <div className="flex items-start gap-3">
