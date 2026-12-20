@@ -34,9 +34,27 @@ export type DemoCustomer = {
   ambassador: boolean; invitedBy?: string;
 };
 export type DemoVoucher = { id: string; customerId: string; rewardId: RewardId; usedBy?: string };
+export const DEMO_CATEGORIES = ['Filamentos', 'TV Box', 'Acessórios', 'Outros'] as const;
+export type DemoCategory = typeof DEMO_CATEGORIES[number];
+export type Campaign = {
+  id: string; title: string; minLevel: LoyaltyLevel; exactLevel: boolean;
+  category: DemoCategory | 'Todos'; percent: number; cap: number; minimum: number;
+  startDay: number; endDay: number; earlyDays: number; pointsCost: number;
+  maxUses: number; enabled: boolean;
+};
+export type SupportRequest = {
+  id: string; customerId: string; subject: string; message: string; level: LoyaltyLevel;
+  priority: boolean; day: number; status: 'open' | 'resolved'; reply?: string;
+};
+export type PreorderOffer = { id: string; title: string; capacity: number; enabled: boolean };
+export type PreorderRequest = {
+  id: string; offerId: string; customerId: string; level: LoyaltyLevel; priority: boolean;
+  day: number; status: 'waiting' | 'allocated' | 'cancelled';
+};
 export type DemoOrder = {
   id: string; customerId: string; referrerId?: string; title: string;
   subtotal: number; productCost: number; shippingPaid: number; shippingCost: number;
+  category?: DemoCategory; campaignId?: string; campaignTitle?: string; campaignDiscount?: number; campaignPoints?: number;
   voucherId?: string; voucherDiscount: number; shippingDiscount: number; coinsUsed: number;
   paidMerchandise: number; paidTotal: number; contribution: number;
   earnPersonal: number; earnReferral: number; earnPoints: number;
@@ -52,14 +70,22 @@ export type DemoOrder = {
 export type LoyaltyDemo = {
   version: 2; day: number; settings: LoyaltySettings; customers: DemoCustomer[];
   orders: DemoOrder[]; vouchers: DemoVoucher[]; nextId: number;
+  campaigns?: Campaign[]; supportRequests?: SupportRequest[]; preorderOffers?: PreorderOffer[]; preorderRequests?: PreorderRequest[];
 };
 export type BasketInput = {
   customerId: string; title: string; subtotal: number; productCost: number;
   shippingPaid: number; shippingCost: number; coinsUsed: number; voucherId?: string;
-  referrerCode?: string; excluded: boolean;
+  referrerCode?: string; excluded: boolean; category?: DemoCategory; campaignId?: string;
 };
 export const initialLoyaltyDemo = (): LoyaltyDemo => ({
   version: 2, day: 0, settings: { ...DEFAULT_LOYALTY_SETTINGS }, nextId: 1, orders: [], vouchers: [],
+  campaigns: [
+    {id:'C-PRATA',title:'5% nos filamentos',minLevel:'Prata',exactLevel:false,category:'Filamentos',percent:5,cap:500,minimum:2500,startDay:0,endDay:30,earlyDays:0,pointsCost:0,maxUses:1,enabled:true},
+    {id:'C-ANTECIPADO',title:'Campanha de acessórios',minLevel:'Bronze',exactLevel:false,category:'Acessórios',percent:8,cap:400,minimum:1500,startDay:3,endDay:12,earlyDays:3,pointsCost:0,maxUses:1,enabled:true},
+    {id:'C-PLATINA',title:'Recompensa Platina: 10% nos filamentos',minLevel:'Platina',exactLevel:false,category:'Filamentos',percent:10,cap:800,minimum:3000,startDay:0,endDay:30,earlyDays:0,pointsCost:300,maxUses:1,enabled:true},
+    {id:'C-DIAMANTE',title:'Oferta Diamante: 5% em TV Box',minLevel:'Diamante',exactLevel:false,category:'TV Box',percent:5,cap:500,minimum:2500,startDay:0,endDay:30,earlyDays:0,pointsCost:0,maxUses:1,enabled:true},
+  ],
+  supportRequests: [], preorderOffers: [{id:'P-DEMO',title:'Novo lote de filamentos (teste)',capacity:2,enabled:true}], preorderRequests: [],
   customers: [
     { id: 'bruno', name: 'Bruno Silva', code: 'BRUNO01', oldTier: 'Bronze', initialSpend: 8500, initialProfit: 1600, initialPoints: 85, initialCoins: 0, ambassador: false },
     { id: 'ines', name: 'Inês Rocha', code: 'INES01', oldTier: 'Prata', initialSpend: 38000, initialProfit: 7400, initialPoints: 360, initialCoins: 0, ambassador: false },
@@ -140,6 +166,7 @@ export function accountFor(demo: LoyaltyDemo, id: string) {
     const e = orderEconomics(o);
     if (o.customerId === id) {
       coins -= e.used; spentCoins += e.used;
+      if (o.status !== 'cancelled' && o.refunded < 10000) points -= o.campaignPoints ?? 0;
       if (confirmed(o)) {
         spend += e.paid; profit += e.profit; cost += e.cost;
         coins += e.personal; earnedPersonal += e.personal; points += e.points;
@@ -182,7 +209,16 @@ export function quoteBasket(demo: LoyaltyDemo, input: BasketInput): Omit<DemoOrd
     if (reward.percent) voucherDiscount = Math.min(reward.max, Math.round(subtotal * reward.percent/100));
     else shippingDiscount = Math.min(shippingPaid,reward.max);
   }
-  const paidMerchandise = subtotal - voucherDiscount - coinsUsed;
+  let campaign: Campaign | undefined, campaignDiscount = 0;
+  if (input.campaignId) {
+    if (input.voucherId || coinsUsed > 0) fail('Uma campanha não acumula com vouchers nem AllCoins.');
+    campaign = (demo.campaigns ?? []).find(c => c.id === input.campaignId) ?? fail('Campanha inexistente.');
+    const reason = campaignBlockReason(demo, customerId, campaign, subtotal, input.category);
+    if (reason) fail(reason);
+    campaignDiscount = Math.min(campaign.cap, Math.round(subtotal * campaign.percent / 100));
+    if (campaignDiscount <= 0) fail('O desconto desta campanha é nulo.');
+  }
+  const paidMerchandise = subtotal - voucherDiscount - coinsUsed - campaignDiscount;
   const paidTotal = paidMerchandise + shippingPaid - shippingDiscount;
   const contribution = paidTotal - productCost - shippingCost;
   const margin = paidMerchandise > 0 ? contribution * 10000 / paidMerchandise : -1;
@@ -211,6 +247,7 @@ export function quoteBasket(demo: LoyaltyDemo, input: BasketInput): Omit<DemoOrd
   earnReferral = Math.min(earnReferral,rewardLimit-earnPersonal);
   return { customerId, title:input.title.trim().slice(0,100), referrerId:referrer?.id,
     subtotal, productCost, shippingPaid, shippingCost, voucherId:input.voucherId || undefined,
+    category:input.category, campaignId:campaign?.id, campaignTitle:campaign?.title, campaignDiscount, campaignPoints:campaign?.pointsCost ?? 0,
     voucherDiscount, shippingDiscount, coinsUsed, paidMerchandise, paidTotal, contribution,
     earnPersonal, earnReferral, earnPoints:Math.floor(paidMerchandise * multiplierFor(a.level)/100),
     referralMode, referralQualificationMinimum: qualifies ? s.referralMinimum : undefined,
@@ -258,4 +295,83 @@ export function redeemDemoPoints(demo: LoyaltyDemo, customerId: string, rewardId
 export function setAmbassador(demo: LoyaltyDemo, id: string, enabled: boolean): LoyaltyDemo {
   if (enabled && (!demo.settings.ambassadorEnabled || accountFor(demo,id).level !== 'Mestre')) fail('Programa de embaixadores reservado a membros Mestre.');
   return {...demo,customers:demo.customers.map(c=>c.id===id?{...c,ambassador:enabled}:c)};
+}
+
+/** Benefits are implemented by eligibility checks, not just displayed badges.
+ * Preview IDs and the simulated cart category must be replaced with trusted
+ * customer/product data when these rules are connected to the live backend. */
+const atLeast = (level: LoyaltyLevel, minimum: LoyaltyLevel) => LEVELS.indexOf(level) >= LEVELS.indexOf(minimum);
+export const campaignAudienceMatches = (level:LoyaltyLevel,c:Campaign) =>
+  c.exactLevel ? level === c.minLevel : atLeast(level,c.minLevel);
+export const campaignOpens = (level:LoyaltyLevel,c:Campaign) =>
+  c.startDay - (atLeast(level,'Ouro') ? c.earlyDays : 0);
+export const campaignUses = (demo:LoyaltyDemo,customerId:string,campaignId:string) =>
+  demo.orders.filter(o=>o.campaignId===campaignId && o.customerId===customerId && o.status!=='cancelled' && o.refunded<10000).length;
+export function campaignBlockReason(demo:LoyaltyDemo,customerId:string,c:Campaign,subtotal?:number,category?:DemoCategory):string|undefined {
+  const a=accountFor(demo,customerId);
+  if (!c.enabled || demo.day > c.endDay) return 'Campanha indisponível ou terminada.';
+  if (!campaignAudienceMatches(a.level,c)) return 'Campanha não disponível para este escalão.';
+  if (demo.day < campaignOpens(a.level,c)) return 'A campanha ainda não abriu para este escalão.';
+  if (campaignUses(demo,customerId,c.id)>=c.maxUses) return 'Limite de utilizações desta campanha atingido.';
+  if (a.points<c.pointsCost) return 'AllPoints insuficientes para esta recompensa.';
+  if (subtotal!==undefined && subtotal<c.minimum) return 'Subtotal inferior ao mínimo da campanha.';
+  if (subtotal!==undefined && c.category!=='Todos' && c.category!==category) return 'Esta campanha não se aplica à categoria selecionada.';
+}
+export function saveCampaign(demo:LoyaltyDemo,draft:Omit<Campaign,'id'>,id?:string):LoyaltyDemo {
+  if (!draft.title.trim() || draft.title.length>100) fail('Indique um nome de campanha válido.');
+  if (!LEVELS.includes(draft.minLevel) || !['Todos',...DEMO_CATEGORIES].includes(draft.category)) fail('Escalão ou categoria inválidos.');
+  if (![draft.cap,draft.minimum,draft.startDay,draft.endDay,draft.pointsCost].every(v=>safeInteger(v)) ||
+    !safeInteger(draft.percent,100) || draft.percent<1 || draft.cap<1 || draft.endDay<draft.startDay ||
+    !safeInteger(draft.earlyDays,30) || !safeInteger(draft.maxUses,100) || draft.maxUses<1) fail('Verifique os valores, limites e prazo da campanha.');
+  if (draft.pointsCost>0 && !atLeast(draft.minLevel,'Platina')) fail('Recompensas exclusivas em pontos começam no nível Platina.');
+  const current=demo.campaigns??[];
+  if (id && !current.some(c=>c.id===id)) fail('Campanha inexistente.');
+  const campaign={...draft,title:draft.title.trim(),id:id??'C-'+demo.nextId};
+  return {...demo,nextId:demo.nextId+(id?0:1),campaigns:id?current.map(c=>c.id===id?campaign:c):[campaign,...current]};
+}
+export function addSupportRequest(demo:LoyaltyDemo,customerId:string,subject:string,message:string):LoyaltyDemo {
+  if (!subject.trim()||subject.length>100||!message.trim()||message.length>2000) fail('Preencha o assunto e a mensagem.');
+  const {level}=accountFor(demo,customerId);
+  const request:SupportRequest={id:'S-'+demo.nextId,customerId,subject:subject.trim(),message:message.trim(),level,priority:atLeast(level,'Ouro'),day:demo.day,status:'open'};
+  return {...demo,nextId:demo.nextId+1,supportRequests:[...(demo.supportRequests??[]),request]};
+}
+export function supportQueue(demo:LoyaltyDemo) {
+  return (demo.supportRequests??[]).filter(r=>r.status==='open').sort((a,b)=>Number(b.priority)-Number(a.priority)||a.day-b.day);
+}
+export function resolveSupportRequest(demo:LoyaltyDemo,id:string,reply:string):LoyaltyDemo {
+  if (!reply.trim()||reply.length>2000) fail('Escreva uma resposta.');
+  if (!(demo.supportRequests??[]).some(r=>r.id===id&&r.status==='open')) fail('Pedido não disponível.');
+  return {...demo,supportRequests:demo.supportRequests!.map(r=>r.id===id?{...r,status:'resolved',reply:reply.trim()}:r)};
+}
+export function savePreorderOffer(demo:LoyaltyDemo,title:string,capacity:number,enabled:boolean,id?:string):LoyaltyDemo {
+  if (!title.trim()||title.length>100||!safeInteger(capacity,10000)||capacity<1) fail('Indique um produto e uma quantidade válida.');
+  if (id && !(demo.preorderOffers??[]).some(o=>o.id===id)) fail('Pré-reserva inexistente.');
+  if(id && capacity<(demo.preorderRequests??[]).filter(r=>r.offerId===id&&r.status==='allocated').length) fail('A quantidade não pode ficar abaixo das unidades já atribuídas.');
+  const offer={id:id??'P-'+demo.nextId,title:title.trim(),capacity,enabled};
+  const offers=demo.preorderOffers??[];
+  return {...demo,nextId:demo.nextId+(id?0:1),preorderOffers:id?offers.map(o=>o.id===id?offer:o):[offer,...offers]};
+}
+export function preorderQueue(demo:LoyaltyDemo,offerId:string) {
+  return (demo.preorderRequests??[]).filter(r=>r.offerId===offerId&&r.status==='waiting').sort((a,b)=>Number(b.priority)-Number(a.priority)||a.day-b.day);
+}
+export function preorderRemaining(demo:LoyaltyDemo,offer:PreorderOffer) {
+  return Math.max(0,offer.capacity-(demo.preorderRequests??[]).filter(r=>r.offerId===offer.id&&r.status==='allocated').length);
+}
+export function requestPreorder(demo:LoyaltyDemo,customerId:string,offerId:string):LoyaltyDemo {
+  const offer=(demo.preorderOffers??[]).find(o=>o.id===offerId);
+  if (!offer?.enabled) fail('Pré-reserva indisponível.');
+  if ((demo.preorderRequests??[]).some(r=>r.offerId===offerId&&r.customerId===customerId&&r.status!=='cancelled')) fail('Já existe uma pré-reserva deste produto.');
+  const {level}=accountFor(demo,customerId);
+  const request:PreorderRequest={id:'P-R-'+demo.nextId,offerId,customerId,level,priority:atLeast(level,'Diamante'),day:demo.day,status:'waiting'};
+  return {...demo,nextId:demo.nextId+1,preorderRequests:[...(demo.preorderRequests??[]),request]};
+}
+export function allocateNextPreorder(demo:LoyaltyDemo,offerId:string):LoyaltyDemo {
+  const offer=(demo.preorderOffers??[]).find(o=>o.id===offerId) ?? fail('Pré-reserva inexistente.');
+  if (preorderRemaining(demo,offer)<1) fail('Não existem unidades disponíveis.');
+  const next=preorderQueue(demo,offerId)[0] ?? fail('Não existem clientes em espera.');
+  return {...demo,preorderRequests:demo.preorderRequests!.map(r=>r.id===next.id?{...r,status:'allocated'}:r)};
+}
+export function cancelPreorder(demo:LoyaltyDemo,id:string,customerId?:string):LoyaltyDemo {
+  if (!(demo.preorderRequests??[]).some(r=>r.id===id&&r.status!=='cancelled'&&(!customerId||r.customerId===customerId))) fail('Pré-reserva indisponível.');
+  return {...demo,preorderRequests:demo.preorderRequests!.map(r=>r.id===id?{...r,status:'cancelled'}:r)};
 }

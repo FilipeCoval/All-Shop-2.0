@@ -91,3 +91,22 @@ html.dark .lp-app .lp-notice.error{background:#491f25;color:#fecaca;border-color
 .lp-referral-table{min-width:720px}.lp-referral-summary .lp-ambassador-header{margin-bottom:4px}
 html.dark .lp-tier-progress strong{color:color-mix(in srgb,var(--tier-color) 65%,white)}
 @container loyalty (max-width:670px){.lp-tier-requirement{min-height:104px}.lp-tier-progress{min-height:48px}}
+
+/* Operational benefits, in the existing store and admin shells. */
+.lp-app .lp-benefits{display:grid;gap:14px}
+.lp-app .lp-benefit-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:4px}
+.lp-app .lp-benefit-tabs .lp-btn{justify-content:center;flex:0 1 auto}
+.lp-app .lp-benefit-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.lp-app .lp-benefit-item,.lp-app .lp-benefit-editor{min-width:0;border:1px solid var(--lp-border,#dce2e9);border-radius:12px;padding:16px;display:grid;gap:10px;overflow-wrap:anywhere}
+.lp-app .lp-benefit-editor{margin:4px 0}
+.lp-app .lp-benefit-item h3,.lp-app .lp-benefit-item p,.lp-app .lp-benefit-editor h3,.lp-app .lp-benefit-item h4{margin:0}
+.lp-app .lp-benefit-item .lp-section-title{margin:0;align-items:flex-start}
+.lp-app .lp-benefit-item .lp-section-title>div{min-width:0}
+.lp-app .lp-benefit-item .lp-chip,.lp-app .lp-benefit-item .lp-status{white-space:normal;flex-shrink:0}
+.lp-app .lp-benefit-item small{display:block;color:var(--lp-muted,#64748b)}
+.lp-app .lp-benefit-editor textarea,.lp-app .lp-benefit-item textarea{width:100%;border:1px solid var(--lp-border,#dce2e9);border-radius:9px;padding:10px;background:transparent;color:inherit;font:inherit;resize:vertical}
+.lp-app .lp-message{white-space:pre-wrap;overflow-wrap:anywhere}
+.lp-app .lp-reservation-queue{display:grid;gap:10px;padding-left:22px;margin:6px 0}
+.lp-app .lp-reservation-queue li>div{display:inline-block;margin:0 10px 4px 0;vertical-align:middle}
+@media(max-width:850px){.lp-app .lp-benefit-list{grid-template-columns:1fr}}
+@media(max-width:480px){.lp-app .lp-benefit-tabs .lp-btn{flex:1 1 100%}}
