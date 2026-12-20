@@ -17,7 +17,10 @@ const adminBuildMetadata = (): Plugin => ({
   },
 });
 
-export default defineConfig({
+export default defineConfig(({ command }) => {
+  const loyaltyPreview = process.env.VERCEL_ENV === 'preview' || (process.env.VERCEL_ENV !== 'production' && (command === 'serve' || process.env.ALLSHOP_LOYALTY_PREVIEW === '1'));
+  return {
+    define: { 'import.meta.env.VITE_LOYALTY_PREVIEW': JSON.stringify(String(loyaltyPreview)) },
     plugins: [
       tailwindcss(),
       react(),
@@ -32,7 +35,7 @@ export default defineConfig({
         workbox: {
           cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/admin(?:\/|$)/, /^\/api\//],
+          navigateFallbackDenylist: [/^\/admin(?:\/|$)/, /^\/api\//, /^\/fidelizacao-teste(?:\.html)?$/],
           globIgnores: ['admin.html', 'admin-sw.js', 'admin-build.json', 'assets/admin-*.js', 'assets/admin-*.css'],
           runtimeCaching: [
             {
@@ -57,8 +60,10 @@ export default defineConfig({
       rollupOptions: {
         input: {
           loja: 'index.html',
-          admin: 'admin.html'
+          admin: 'admin.html',
+          ...(loyaltyPreview ? { loyalty: 'fidelizacao-teste.html' } : {})
         }
       }
     }
+  };
 });

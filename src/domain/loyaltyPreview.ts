@@ -1,0 +1,223 @@
+/** Pure loyalty prototype. Amounts are integer cents/hundredths of AllCoins.
+ * This module has no persistence, auth, payment, stock or Firebase dependencies.
+ * Do not use client-provided profit/eligibility inputs in production. */
+export const LEVELS = ['Bronze', 'Prata', 'Ouro', 'Platina', 'Diamante', 'Mestre'] as const;
+export type LoyaltyLevel = typeof LEVELS[number];
+export type LoyaltySettings = {
+  silver: number; gold: number; platinum: number; diamond: number; master: number;
+  personalRate: number; referralRate: number; minMarginRate: number; holdDays: number;
+  inviterPoints: number; welcomePoints: number; ambassadorEnabled: boolean;
+};
+export const DEFAULT_LOYALTY_SETTINGS: LoyaltySettings = {
+  silver: 25000, gold: 60000, platinum: 30000, diamond: 60000, master: 100000,
+  personalRate: 100, referralRate: 100, minMarginRate: 500, holdDays: 14,
+  inviterPoints: 50, welcomePoints: 25, ambassadorEnabled: true,
+};
+export const LEVEL_BENEFITS: Record<LoyaltyLevel, string[]> = {
+  Bronze: ['1× AllPoints', 'Recompensas e vouchers'],
+  Prata: ['1,25× AllPoints', 'Ofertas exclusivas'],
+  Ouro: ['1,5× AllPoints', 'Acesso antecipado a promoções', 'Atendimento prioritário'],
+  Platina: ['1,5× AllPoints', 'Campanhas e recompensas exclusivas'],
+  Diamante: ['1,5× AllPoints', 'Prioridade nas pré-reservas', 'Ofertas selecionadas'],
+  Mestre: ['1,5× AllPoints', 'AllCoins nas compras elegíveis', 'Programa de embaixadores opcional'],
+};
+export const REWARDS = [
+  { id: 'five', title: 'Voucher 5%', cost: 200, percent: 5, max: 500 },
+  { id: 'seven', title: 'Voucher 7%', cost: 500, percent: 7, max: 1500 },
+  { id: 'ten', title: 'Voucher 10%', cost: 1000, percent: 10, max: 3000 },
+  { id: 'shipping', title: 'Desconto de portes', cost: 400, percent: 0, max: 499 },
+] as const;
+export type RewardId = typeof REWARDS[number]['id'];
+export type DemoCustomer = {
+  id: string; name: string; code: string; oldTier: 'Bronze' | 'Prata' | 'Ouro';
+  initialSpend: number; initialProfit: number; initialPoints: number; initialCoins: number;
+  ambassador: boolean; invitedBy?: string;
+};
+export type DemoVoucher = { id: string; customerId: string; rewardId: RewardId; usedBy?: string };
+export type DemoOrder = {
+  id: string; customerId: string; referrerId?: string; title: string;
+  subtotal: number; productCost: number; shippingPaid: number; shippingCost: number;
+  voucherId?: string; voucherDiscount: number; shippingDiscount: number; coinsUsed: number;
+  paidMerchandise: number; paidTotal: number; contribution: number;
+  earnPersonal: number; earnReferral: number; earnPoints: number;
+  inviterPoints: number; welcomePoints: number;
+  eligible: boolean; ineligibleReason?: string; holdDays: number;
+  status: 'pending' | 'delivered' | 'confirmed' | 'cancelled' | 'returned';
+  createdDay: number; deliveredDay?: number; refunded: number;
+  // Refunded is the cumulative gross merchandise fraction, 0..10000 basis points.
+};
+export type LoyaltyDemo = {
+  version: 1; day: number; settings: LoyaltySettings; customers: DemoCustomer[];
+  orders: DemoOrder[]; vouchers: DemoVoucher[]; nextId: number;
+};
+export type BasketInput = {
+  customerId: string; title: string; subtotal: number; productCost: number;
+  shippingPaid: number; shippingCost: number; coinsUsed: number; voucherId?: string;
+  referrerCode?: string; excluded: boolean;
+};
+export const initialLoyaltyDemo = (): LoyaltyDemo => ({
+  version: 1, day: 0, settings: { ...DEFAULT_LOYALTY_SETTINGS }, nextId: 1, orders: [], vouchers: [],
+  customers: [
+    { id: 'bruno', name: 'Bruno Silva', code: 'BRUNO01', oldTier: 'Bronze', initialSpend: 8500, initialProfit: 1600, initialPoints: 85, initialCoins: 0, ambassador: false },
+    { id: 'ines', name: 'Inês Rocha', code: 'INES01', oldTier: 'Prata', initialSpend: 38000, initialProfit: 7400, initialPoints: 360, initialCoins: 0, ambassador: false },
+    { id: 'miguel', name: 'Miguel Santos', code: 'MIGUEL01', oldTier: 'Ouro', initialSpend: 128000, initialProfit: 28000, initialPoints: 980, initialCoins: 0, ambassador: false },
+    { id: 'sofia', name: 'Sofia Costa', code: 'SOFIA01', oldTier: 'Ouro', initialSpend: 245000, initialProfit: 48000, initialPoints: 1450, initialCoins: 0, ambassador: false },
+    { id: 'diogo', name: 'Diogo Martins', code: 'DIOGO01', oldTier: 'Ouro', initialSpend: 426000, initialProfit: 97000, initialPoints: 1880, initialCoins: 0, ambassador: false },
+    { id: 'ana', name: 'Ana Ferreira', code: 'ANA01', oldTier: 'Ouro', initialSpend: 520000, initialProfit: 115000, initialPoints: 1250, initialCoins: 1250, ambassador: true },
+    { id: 'novo', name: 'Cliente novo', code: 'NOVO01', oldTier: 'Bronze', initialSpend: 0, initialProfit: 0, initialPoints: 0, initialCoins: 0, ambassador: false },
+  ],
+});
+const safeInteger = (v: number, max = 100000000) => Number.isSafeInteger(v) && v >= 0 && v <= max;
+const roundedPart = (v: number, part: number) => Math.round(v * part / 10000);
+const retained = (v: number, refund: number) => v - roundedPart(v, refund);
+const fail = (why: string): never => { throw new Error(why); };
+export function validateLoyaltySettings(s: LoyaltySettings): void {
+  if (![s.silver,s.gold,s.platinum,s.diamond,s.master].every(v => safeInteger(v) && v > 0) || s.silver >= s.gold || s.platinum >= s.diamond || s.diamond >= s.master) fail('Os limites de cada grupo têm de ser positivos e crescentes.');
+  if (![s.personalRate,s.referralRate,s.minMarginRate].every(v => safeInteger(v, 10000)) || s.personalRate + s.referralRate > 10000) fail('As percentagens devem estar entre 0 e 100%.');
+  if (!safeInteger(s.holdDays, 90) || s.holdDays < 1 || !safeInteger(s.inviterPoints, 10000) || !safeInteger(s.welcomePoints, 10000)) fail('Indique um prazo entre 1 e 90 dias e bónus de pontos válidos.');
+}
+export function levelFor(spend: number, profit: number, oldTier: DemoCustomer['oldTier'], settings: LoyaltySettings): LoyaltyLevel {
+  if (spend >= settings.gold || oldTier === 'Ouro') {
+    if (profit >= settings.master) return 'Mestre';
+    if (profit >= settings.diamond) return 'Diamante';
+    if (profit >= settings.platinum) return 'Platina';
+    return 'Ouro';
+  }
+  if (spend >= settings.silver || oldTier === 'Prata') return 'Prata';
+  return 'Bronze';
+}
+export const multiplierFor = (level: LoyaltyLevel) => level === 'Bronze' ? 1 : level === 'Prata' ? 1.25 : 1.5;
+export function orderEconomics(order: DemoOrder) {
+  if (order.status === 'cancelled') return { paid: 0, profit: 0, cost: 0, personal: 0, referral: 0, points: 0, used: 0 };
+  const refund = order.refunded;
+  const paid = retained(order.paidMerchandise, refund) + (refund === 10000 ? 0 : order.shippingPaid - order.shippingDiscount);
+  const cost = retained(order.productCost, refund) + order.shippingCost;
+  const profit = paid - cost;
+  const personal = Math.min(retained(order.earnPersonal, refund), Math.max(0,profit));
+  const referral = Math.min(retained(order.earnReferral, refund), Math.max(0,profit-personal));
+  return {
+    paid, profit, cost,
+    personal, referral,
+    points: Math.floor(order.earnPoints * (10000-refund)/10000), used: retained(order.coinsUsed, refund),
+  };
+}
+const confirmed = (o: DemoOrder) => o.status === 'confirmed' || o.status === 'returned';
+export function accountFor(demo: LoyaltyDemo, id: string) {
+  const c = demo.customers.find(c => c.id === id) ?? fail('Cliente não encontrado.');
+  let spend = c.initialSpend, profit = c.initialProfit, points = c.initialPoints, coins = c.initialCoins,
+    pendingCoins = 0, earnedPersonal = 0, earnedReferral = 0, spentCoins = 0, cost = c.initialSpend-c.initialProfit;
+  const referredClients = new Set<string>(); let referralSales = 0;
+  for (const o of demo.orders) {
+    const e = orderEconomics(o);
+    if (o.customerId === id) {
+      coins -= e.used; spentCoins += e.used;
+      if (confirmed(o)) {
+        spend += e.paid; profit += e.profit; cost += e.cost;
+        coins += e.personal; earnedPersonal += e.personal; points += e.points;
+        if (o.refunded < 10000) points += o.welcomePoints;
+      } else if (o.status !== 'cancelled') pendingCoins += e.personal;
+    }
+    if (o.referrerId === id && o.status !== 'cancelled') {
+      if (confirmed(o)) {
+        coins += e.referral; earnedReferral += e.referral;
+        if (o.refunded < 10000) {
+          referredClients.add(o.customerId); referralSales += retained(o.paidMerchandise,o.refunded); points += o.inviterPoints;
+        }
+      } else pendingCoins += e.referral;
+    }
+  }
+  for (const v of demo.vouchers) if (v.customerId === id) points -= REWARDS.find(r => r.id === v.rewardId)!.cost;
+  const level = levelFor(spend, profit, c.oldTier, demo.settings);
+  const nextLevel = LEVELS[LEVELS.indexOf(level)+1];
+  const progress = (() => {
+    if (!nextLevel) return 100;
+    const s = demo.settings;
+    const [value, lower, upper] = nextLevel === 'Prata' ? [spend,0,s.silver] : nextLevel === 'Ouro' ? [spend,s.silver,s.gold] : nextLevel === 'Platina' ? [profit,0,s.platinum] : nextLevel === 'Diamante' ? [profit,s.platinum,s.diamond] : [profit,s.diamond,s.master];
+    // Coarse progress avoids displaying the underlying product costs or exact profit.
+    return Math.max(0, Math.min(95, Math.floor(100*(value-lower)/(upper-lower)/5)*5));
+  })();
+  return { customer:c, spend, profit, cost, points, coins, availableCoins: Math.max(0,coins), pendingCoins, level, nextLevel, progress, earnedPersonal, earnedReferral, spentCoins, referralSales, referredCount:referredClients.size, netAfterRewards: profit-earnedPersonal-earnedReferral };
+}
+export function quoteBasket(demo: LoyaltyDemo, input: BasketInput): Omit<DemoOrder,'id'|'status'|'createdDay'|'refunded'> {
+  const { customerId, subtotal, productCost, shippingPaid, shippingCost, coinsUsed } = input;
+  if (![subtotal, productCost, shippingPaid, shippingCost, coinsUsed].every(v => safeInteger(v)) || subtotal <= 0) fail('Indique valores válidos e um subtotal superior a zero.');
+  if (!input.title.trim()) fail('Indique o produto ou encomenda.');
+  const a = accountFor(demo, customerId);
+  if (coinsUsed > a.availableCoins || coinsUsed > subtotal) fail('AllCoins insuficientes ou superiores ao valor dos produtos.');
+  let voucherDiscount = 0, shippingDiscount = 0;
+  if (input.voucherId) {
+    if (coinsUsed > 0) fail('Nesta proposta, um voucher AllPoints não acumula com AllCoins.');
+    const voucher = demo.vouchers.find(v => v.id === input.voucherId && v.customerId === customerId && !v.usedBy) ?? fail('Voucher indisponível.');
+    const reward = REWARDS.find(r => r.id === voucher.rewardId)!;
+    if (reward.percent) voucherDiscount = Math.min(reward.max, Math.round(subtotal * reward.percent/100));
+    else shippingDiscount = Math.min(shippingPaid,reward.max);
+  }
+  const paidMerchandise = subtotal - voucherDiscount - coinsUsed;
+  const paidTotal = paidMerchandise + shippingPaid - shippingDiscount;
+  const contribution = paidTotal - productCost - shippingCost;
+  const margin = paidMerchandise > 0 ? contribution * 10000 / paidMerchandise : -1;
+  let referrer: DemoCustomer | undefined;
+  const code = input.referrerCode?.trim().toUpperCase();
+  if (code) {
+    referrer = demo.customers.find(c => c.code === code) ?? fail('Código de recomendação inexistente.');
+    if (referrer.id === customerId) fail('Não pode usar o seu próprio código.');
+  }
+  const s = demo.settings;
+  const eligible = !input.excluded && paidMerchandise > 0 && contribution > 0 && margin >= s.minMarginRate;
+  let earnPersonal = eligible && a.level === 'Mestre' ? roundedPart(paidMerchandise,s.personalRate) : 0;
+  let earnReferral = eligible && s.ambassadorEnabled && referrer?.ambassador && accountFor(demo,referrer.id).level === 'Mestre' ? roundedPart(paidMerchandise,s.referralRate) : 0;
+  // Don't create an order that gives away more in rewards than its profit.
+  const rewardLimit = Math.max(0, contribution);
+  earnPersonal = Math.min(earnPersonal,rewardLimit);
+  earnReferral = Math.min(earnReferral,rewardLimit-earnPersonal);
+  // Original invite program applies only to first verified purchase; reserve the
+  // bonus on the first non-cancelled order and never pay for sign-ups or chains.
+  const firstPurchase = Boolean(referrer && a.customer.initialSpend === 0 && !demo.orders.some(o => o.customerId === customerId && o.status !== 'cancelled'));
+  return { customerId, title:input.title.trim().slice(0,100), referrerId:referrer?.id,
+    subtotal, productCost, shippingPaid, shippingCost, voucherId:input.voucherId || undefined,
+    voucherDiscount, shippingDiscount, coinsUsed, paidMerchandise, paidTotal, contribution,
+    earnPersonal, earnReferral, earnPoints:Math.floor(paidMerchandise * multiplierFor(a.level)/100),
+    inviterPoints:firstPurchase ? s.inviterPoints : 0, welcomePoints:firstPurchase ? s.welcomePoints : 0,
+    eligible, ineligibleReason: eligible ? undefined : input.excluded ? 'Produto excluído da campanha' : 'Margem elegível insuficiente', holdDays:s.holdDays,
+  };
+}
+export function createDemoOrder(demo: LoyaltyDemo, input: BasketInput): LoyaltyDemo {
+  const quote = quoteBasket(demo,input);
+  const id = `T-${String(demo.nextId).padStart(4,'0')}`;
+  return { ...demo, nextId:demo.nextId+1,
+    orders:[{...quote,id,status:'pending',createdDay:demo.day,refunded:0},...demo.orders],
+    vouchers:demo.vouchers.map(v=>v.id===quote.voucherId?{...v,usedBy:id}:v) };
+}
+export function deliverDemoOrder(demo: LoyaltyDemo, id: string): LoyaltyDemo {
+  const order = demo.orders.find(o=>o.id===id);
+  if (!order || order.status!=='pending') fail('Só pode entregar uma encomenda pendente.');
+  return {...demo, orders:demo.orders.map(o=>o.id===id?{...o,status:'delivered',deliveredDay:demo.day}:o)};
+}
+export function advanceDemoDays(demo: LoyaltyDemo, days: number): LoyaltyDemo {
+  if (!safeInteger(days,365) || days < 1) fail('Prazo de simulação inválido.');
+  const day = demo.day+days;
+  return {...demo,day,orders:demo.orders.map(o=>o.status==='delivered' && day-(o.deliveredDay??day)>=o.holdDays ? {...o,status:'confirmed'} : o)};
+}
+export function cancelDemoOrder(demo: LoyaltyDemo, id: string): LoyaltyDemo {
+  const order = demo.orders.find(o=>o.id===id);
+  if (!order || order.status!=='pending') fail('Só é possível cancelar uma encomenda ainda não entregue.');
+  return {...demo,orders:demo.orders.map(o=>o.id===id?{...o,status:'cancelled'}:o),vouchers:demo.vouchers.map(v=>v.usedBy===id?{...v,usedBy:undefined}:v)};
+}
+export function returnDemoOrder(demo: LoyaltyDemo, id: string, fraction: number): LoyaltyDemo {
+  const order = demo.orders.find(o=>o.id===id) ?? fail('Encomenda inexistente.');
+  if (!['delivered','confirmed','returned'].includes(order.status) || !safeInteger(fraction,10000) || fraction <= order.refunded) fail('Indique uma percentagem cumulativa de devolução superior à atual.');
+  const full = fraction === 10000;
+  // A full return before settlement is recorded as a return, with zero earnings
+  // and a real simulated outbound shipping cost. A partial return remains on hold.
+  const status = full || confirmed(order) ? 'returned' : order.status;
+  return {...demo,orders:demo.orders.map(o=>o.id===id?{...o,refunded:fraction,status}:o),vouchers:full?demo.vouchers.map(v=>v.usedBy===id?{...v,usedBy:undefined}:v):demo.vouchers};
+}
+export function redeemDemoPoints(demo: LoyaltyDemo, customerId: string, rewardId: RewardId): LoyaltyDemo {
+  const reward = REWARDS.find(r=>r.id===rewardId) ?? fail('Recompensa inexistente.');
+  if (accountFor(demo,customerId).points < reward.cost) fail('AllPoints insuficientes.');
+  return {...demo,nextId:demo.nextId+1,vouchers:[{id:`V-${String(demo.nextId).padStart(4,'0')}`,customerId,rewardId},...demo.vouchers]};
+}
+export function setAmbassador(demo: LoyaltyDemo, id: string, enabled: boolean): LoyaltyDemo {
+  if (enabled && (!demo.settings.ambassadorEnabled || accountFor(demo,id).level !== 'Mestre')) fail('Programa de embaixadores reservado a membros Mestre.');
+  return {...demo,customers:demo.customers.map(c=>c.id===id?{...c,ambassador:enabled}:c)};
+}
