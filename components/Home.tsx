@@ -7,6 +7,7 @@ import {  db , modularDb } from '../services/firebaseConfig';
 import { collection, addDoc } from 'firebase/firestore';
 import { useStoreCategories } from '../hooks/useStoreCategories';
 import StoreReviews from './StoreReviews';
+import NewYearTeaser from './NewYearTeaser';
 
 interface HomeProps {
   products: Product[];
@@ -133,6 +134,8 @@ const Home: React.FC<HomeProps> = ({
 
   return (
     <>
+      {import.meta.env.VITE_LOYALTY_PREVIEW === 'true' && !searchTerm.trim() && selectedCategory === 'Todas' && <NewYearTeaser />}
+
       <section className="relative w-full h-[220px] md:h-[350px] overflow-hidden bg-gray-900 group shadow-lg">
         {slides.map((slide, index) => (
           <div key={slide.id} className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${index === currentSlide ? 'opacity-100 z-10' : 'opacity-0 z-0'}`}>
