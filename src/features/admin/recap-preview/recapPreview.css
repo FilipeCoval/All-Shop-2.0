@@ -54,3 +54,33 @@
 @media(max-width:800px){.recap-story-shell{grid-template-columns:1fr}.recap-selector{grid-template-columns:1fr;gap:8px}.recap-selector>button{padding:10px 12px}.recap-profile-icon{width:35px;height:35px}.recap-selector small{margin-top:2px}.recap-story{min-height:540px}.recap-index{padding:12px}}
 @media(max-width:400px){.recap-story{padding:15px;min-height:515px;gap:10px;border-radius:16px}.recap-metric{padding:11px}.recap-story-body{gap:12px}.recap-chart{gap:2px}.recap-chart small{font-size:9px}.recap-top-products>div{grid-template-columns:25px minmax(0,1fr) auto;gap:6px}}
 @media(prefers-reduced-motion:reduce){.recap-story-content{animation:none}}
+.recap-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.recap-mode-switch{display:flex;align-items:center;gap:4px;padding:4px;background:var(--surface,#fff);border:1px solid var(--line,#e3e8ef);border-radius:12px;max-width:100%}
+.recap-mode-switch button{font:inherit;font-size:13px;font-weight:650;color:var(--muted,#64748b);background:transparent;border:0;border-radius:8px;padding:9px 12px;cursor:pointer}
+.recap-mode-switch button[aria-pressed=true]{color:#ea580c;background:#f9731615}
+.recap-play-button{display:flex;align-items:center;justify-content:center;gap:9px;margin-left:auto;border:0;background:#ea580c;color:white;border-radius:11px;padding:12px 16px;font-size:13px;font-weight:750;cursor:pointer}
+.recap-actions button:focus-visible{outline:2px solid #f97316;outline-offset:3px}
+.recap-story-overlay{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#050914;color:#fff;height:100vh;height:100dvh;box-sizing:border-box;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overscroll-behavior:contain}
+.recap-story-overlay .recap-fullscreen-card{width:min(100%,660px);height:100%;max-height:900px;min-height:0;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;padding:clamp(16px,3vw,34px);gap:14px;box-shadow:none}
+.recap-fullscreen-card .recap-story-head{flex-wrap:wrap;gap:6px;flex-shrink:0}
+.recap-fullscreen-card .recap-brand{margin-right:auto}
+.recap-story-controls{display:flex;align-items:center;gap:5px;margin-left:4px}
+.recap-story-controls button{display:grid;place-items:center;width:39px;height:39px;color:#fff;background:#ffffff16;border:1px solid #ffffff35;border-radius:50%;cursor:pointer;padding:0}
+.recap-fullscreen-card .recap-progress{flex-shrink:0;gap:5px}
+.recap-fullscreen-card .recap-progress button{height:6px;position:relative;overflow:hidden;padding:0}
+.recap-fullscreen-card .recap-progress button i{height:100%;display:block;background:var(--recap-color);border-radius:5px;transition:width 80ms linear}
+.recap-fullscreen-card .recap-story-content{touch-action:pan-y;flex:1 0 auto}
+.recap-fullscreen-card .recap-story-footer{flex-shrink:0}
+.recap-fullscreen-card .recap-story-content h3{font-size:clamp(25px,4.2vw,43px)}
+.recap-fullscreen-card .recap-big strong{font-size:clamp(41px,8vw,83px)}
+@media(max-width:600px){
+  .recap-story-overlay{padding:0}
+  .recap-story-overlay .recap-fullscreen-card{width:100%;max-height:none;min-height:0;border:0;border-radius:0;padding:calc(16px + env(safe-area-inset-top)) calc(17px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(17px + env(safe-area-inset-left));gap:10px}
+  .recap-fullscreen-card .recap-story-head{font-size:10px;letter-spacing:1px}
+  .recap-fullscreen-card .recap-brand{font-size:22px}
+  .recap-story-controls{gap:4px;margin-left:0}
+  .recap-story-controls button{height:34px;width:34px}
+  .recap-play-button{width:100%}
+}
+@media(max-height:650px){.recap-fullscreen-card .recap-story-body{gap:10px;padding:8px 0}.recap-fullscreen-card .recap-metric{padding:10px}.recap-fullscreen-card .recap-symbol{width:38px;height:38px}.recap-fullscreen-card .recap-symbol svg{width:25px;height:25px}}
+@media(prefers-reduced-motion:reduce){.recap-fullscreen-card .recap-progress button i{transition:none}}

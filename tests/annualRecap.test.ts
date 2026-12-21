@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {buildAnnualRecap} from '../src/features/admin/recap-preview/recapModel';
+import {makeRecapLoop} from '../src/features/admin/recap-preview/recapAudio';
 import type {AdminSnapshot} from '../src/features/admin/adminTypes';
 const makeOrder=(id:string,fields:Record<string,unknown>={})=>({id,date:'2026-03-08T10:00:00Z',status:'Entregue',total:100,items:[{productId:1,name:'Filamento PLA',quantity:2}],shippingInfo:{email:'test@example.invalid'},...fields});
 const data={
@@ -41,4 +42,30 @@ const conflict={...data,audit:[...data.audit,{id:'contradiction',action:'create_
 assert.equal(buildAnnualRecap(conflict,2026,now).unassigned,2);
 const empty=buildAnnualRecap({...data,orders:[],users:[],storeReviews:[],afterSales:[]},2026,now);
 assert.equal(empty.store.bestMonth,null);assert.equal(empty.rating,null);assert.equal(empty.assigned,0);
+const customerData={...data,
+  users:[{id:'uid-a',email:'filipe_coval_90@hotmail.com',tier:'Prata',totalSpent:257,loyaltyPoints:47},
+    {id:'uid-b',email:'mcpoleca@gmail.com',name:'Rodrigo',tier:'Ouro',totalSpent:1234.56,loyaltyPoints:1990,pointsHistory:[{date:'2026-03-01',amount:150},{date:'2026-04-01',amount:-25},{date:'2025-04-01',amount:200}]}],
+  orders:[
+    makeOrder('customer-uid',{userId:'uid-b',fulfilledBy:'Admin1',total:100}),
+    makeOrder('customer-email',{shippingInfo:{email:' MCPoleca@gmail.com '},fulfilledBy:'Admin1',total:50}),
+    makeOrder('admin-only',{fulfilledBy:'Admin2',total:90}),
+    makeOrder('contradictory',{userId:'uid-b',shippingInfo:{email:'filipe_coval_90@hotmail.com'},total:80}),
+    makeOrder('last-year',{date:'2025-04-01',userId:'uid-b',total:120}),
+    makeOrder('canceled',{userId:'uid-b',status:'Cancelado'}),
+  ]} as unknown as AdminSnapshot;
+const accountResult=buildAnnualRecap(customerData,2026,now);
+assert.equal(accountResult.labels.colega,'Rodrigo');
+assert.equal(accountResult.accounts.colega.metrics.orders,2);
+assert.equal(accountResult.accounts.colega.metrics.valueCents,15000);
+assert.equal(accountResult.accounts.colega.lifetimeSpentCents,123456);
+assert.equal(accountResult.accounts.colega.balance,1990);
+assert.deepEqual(accountResult.accounts.colega.tiers,['Ouro']);
+assert.equal(accountResult.accounts.colega.credited,150);
+assert.equal(accountResult.accounts.colega.debited,25);
+assert.equal(accountResult.accounts.filipe.metrics.orders,0);
+assert.equal(accountResult.admins.colega.orders,1);
+assert.equal(empty.accounts.colega.lifetimeSpentCents,null);
+const loop=makeRecapLoop(22050);
+assert.equal(loop.length,16*22050);assert.equal(loop[0],0);assert.equal(loop.at(-1),0);
+assert.ok(loop.some(v=>Math.abs(v)>.05));assert.ok(loop.every(v=>Number.isFinite(v)&&Math.abs(v)<1));
 console.log('Annual recap: delivery/date filters, legacy admin aliases, exclusive attribution, preparation versus creation, conflicts, duplicates, unknowns, returns, monthly totals and real-data-only empty state: OK');

@@ -1,7 +1,9 @@
-import {useMemo,useState,type ReactNode} from 'react';
-import {ArrowLeft,ArrowRight,CalendarDays,Coins,Download,Gift,Package,ShoppingBag,Sparkles,Star,UsersRound} from 'lucide-react';
+import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {createPortal} from 'react-dom';
+import {ArrowLeft,ArrowRight,CalendarDays,Coins,Download,Gift,Maximize,Package,Pause,Play,ShoppingBag,Sparkles,Star,UsersRound,Volume2,VolumeX,X} from 'lucide-react';
 import type {AdminSnapshot} from '../adminTypes';
 import {adminFromAlias,buildAnnualRecap,MONTHS,type AnnualRecap as RecapData,type RecapMetrics,type RecapProfile} from './recapModel';
+import {createRecapAudio,type RecapAudio} from './recapAudio';
 import './recapPreview.css';
 
 const number=(n:number)=>new Intl.NumberFormat('pt-PT',{maximumFractionDigits:0}).format(n);
@@ -22,7 +24,29 @@ function MonthChart({metrics}:{metrics:RecapMetrics}){
 function TopProducts({metrics}:{metrics:RecapMetrics}){
   return <div className="recap-top-products">{metrics.products.length?metrics.products.slice(0,3).map((p,i)=><div key={p.name}><span className="recap-top-rank">{i+1}</span><div><strong>{p.name}</strong><small>{p.category||'Produto'}</small></div><b>{number(p.quantity)} <small>un.</small></b></div>):<p className="recap-empty">Ainda não há artigos identificados nas encomendas elegíveis.</p>}</div>;
 }
-function makeSlides(data:RecapData,profile:RecapProfile):Slide[]{
+type PersonalMode='client'|'admin';
+const displayNumber=(v:number|null)=>v===null?'—':number(v);
+const displayMoney=(v:number|null)=>v===null?'—':money(v);
+function makeSlides(data:RecapData,profile:RecapProfile,mode:PersonalMode):Slide[]{
+  if(profile!=='loja'&&mode==='client'){
+    const a=data.accounts[profile],m=a.metrics,firstName=data.labels[profile].split(' ')[0],year=data.year;
+    const tier=a.tiers.join(' / ')||'—';
+    const annualValue=m.knownValues?money(m.valueCents):'—';
+    return [
+      {title:firstName+', este foi o teu '+year,subtitle:'O teu percurso na All-Shop, através das encomendas ligadas à tua conta.',accent:'orange',
+        body:<><div className="recap-symbol"><Sparkles size={35}/></div><BigNumber value={number(m.orders)} label={'Encomendas entregues em '+year} small={m.orders?'Cada encomenda faz parte da tua história.':'Sem entregas identificadas no período.'}/><div className="recap-pair"><Metric label="Compras acumuladas da conta" value={displayMoney(a.lifetimeSpentCents)} detail="Histórico total registado"/><Metric label="Escalão atual" value={tier}/></div></>},
+      {title:'O teu ano em compras',subtitle:'Valor das encomendas entregues associadas à tua conta, incluindo portes e ajustes confirmados.',accent:'blue',
+        body:<><div className="recap-symbol"><ShoppingBag size={34}/></div><BigNumber value={annualValue} label={'Valor registado em '+year} small={m.knownValues<m.orders?'Só inclui valores conhecidos.':undefined}/><div className="recap-pair"><Metric label="Artigos identificados" value={number(m.units)}/><Metric label="Valor médio por encomenda" value={m.knownValues?money(Math.round(m.valueCents/m.knownValues)):'—'}/></div></>},
+      {title:'Os teus favoritos',subtitle:'Os produtos que mais aparecem nas encomendas da tua conta.',accent:'violet',
+        body:<><TopProducts metrics={m}/><div className="recap-pair"><Metric label="Categoria favorita" value={m.categories[0]?.name||'—'}/><Metric label="Filamentos identificados" value={number(m.filaments)}/></div></>},
+      {title:'A tua fidelidade conta',subtitle:'O teu saldo e escalão atuais, e os movimentos do histórico de '+year+'.',accent:'gold',
+        body:<><div className="recap-symbol"><Gift size={34}/></div><BigNumber value={displayNumber(a.balance)} label="AllPoints no saldo atual"/><div className="recap-pair"><Metric label="AllPoints creditados no ano" value={number(a.credited)}/><Metric label="AllPoints debitados no ano" value={number(a.debited)}/></div><Metric label="Escalão atual" value={tier} detail={a.accounts>1?'Informação agregada das contas identificadas, sem transferência de pontos.':undefined}/></>},
+      {title:'O teu mês em destaque',subtitle:'Encomendas entregues da conta, pela data da encomenda.',accent:'blue',
+        body:<><BigNumber value={m.bestMonth===null?'—':MONTHS[m.bestMonth]} label={m.bestMonth===null?'Sem entregas identificadas':number(m.months[m.bestMonth])+' encomendas entregues'}/><MonthChart metrics={m}/></>},
+      {title:'O próximo nível está a chegar!',subtitle:'Obrigado por fazeres parte da All-Shop. Que venha 2027!',accent:'orange',
+        body:<><div className="recap-symbol"><Sparkles size={35}/></div><div className="recap-summary-grid"><Metric label={'Entregas em '+year} value={number(m.orders)}/><Metric label={'Valor em '+year} value={annualValue}/><Metric label="Saldo atual de AllPoints" value={displayNumber(a.balance)}/><Metric label="Escalão atual" value={tier}/></div></>},
+    ];
+  }
   const store=profile==='loja',m=store?data.store:data.admins[profile],label=data.labels[profile];
   const year=String(data.year),share=rate(m.orders,data.assigned);
   const title=store?'O nosso ano em números':label.split(' ')[0]+', este foi o teu '+year;
@@ -63,31 +87,105 @@ function saveStoreImage(data:RecapData){
   line('Dados até '+date(data.asOf)+' · All-Shop.net',70,1270,23,'#dbeafe','400');
   const link=document.createElement('a');link.download='All-Shop-Recap-'+data.year+'.png';link.href=canvas.toDataURL('image/png');link.click();
 }
+const STORY_DURATION=8500;
 export default function AnnualRecap({data,email}:{data:AdminSnapshot;email:string}){
   const recap=useMemo(()=>buildAnnualRecap(data),[data]);
   const [profile,setProfile]=useState<RecapProfile>(()=>adminFromAlias(email)??'filipe');
+  const [mode,setMode]=useState<PersonalMode>('client');
   const [step,setStep]=useState(0);
   const [downloadError,setDownloadError]=useState('');
-  const slides=makeSlides(recap,profile),slide=slides[step],store=profile==='loja';
-  const select=(next:RecapProfile)=>{setProfile(next);setStep(0);setDownloadError('');};
-  const choose=(n:number)=>setStep(Math.max(0,Math.min(slides.length-1,n)));
+  const [open,setOpen]=useState(false),[paused,setPaused]=useState(false),[muted,setMuted]=useState(false);
+  const [audioAvailable,setAudioAvailable]=useState(true),[elapsed,setElapsed]=useState(0),[finished,setFinished]=useState(false);
+  const audio=useRef<RecapAudio|null>(null),nativeFullscreen=useRef(false),wantsFullscreen=useRef(false),wasOpen=useRef(false),launch=useRef<HTMLButtonElement>(null),closeButton=useRef<HTMLButtonElement>(null);
+  const touch=useRef<{x:number;y:number}|null>(null);
+  const slides=useMemo(()=>makeSlides(recap,profile,mode),[recap,profile,mode]),slide=slides[step],store=profile==='loja';
+  const select=(next:RecapProfile)=>{setProfile(next);setStep(0);setElapsed(0);setDownloadError('');};
+  const choose=useCallback((n:number)=>{setStep(Math.max(0,Math.min(slides.length-1,n)));setElapsed(0);setFinished(false);},[slides.length]);
+  const stopAudio=useCallback(()=>{audio.current?.stop();audio.current=null;},[]);
+  const close=useCallback(()=>{
+    wantsFullscreen.current=false;setOpen(false);stopAudio();
+    if(nativeFullscreen.current&&document.fullscreenElement===document.documentElement){nativeFullscreen.current=false;void document.exitFullscreen?.().catch(()=>{});}
+    nativeFullscreen.current=false;
+  },[stopAudio]);
+  const playSound=()=>{
+    if(!audio.current){audio.current=createRecapAudio();setAudioAvailable(Boolean(audio.current));}
+    if(audio.current){const current=audio.current;current.mute(muted);void current.play().catch(()=>{if(audio.current===current)setAudioAvailable(false);});}
+  };
+  const start=()=>{
+    wantsFullscreen.current=true;setStep(0);setElapsed(0);setFinished(false);setMuted(false);setAudioAvailable(true);setOpen(true);
+    const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+    setPaused(reduceMotion);
+    stopAudio();
+    if(!reduceMotion){audio.current=createRecapAudio();setAudioAvailable(Boolean(audio.current));const current=audio.current;if(current)void current.play().catch(()=>{if(audio.current===current)setAudioAvailable(false);});}
+    if(!document.fullscreenElement&&document.documentElement.requestFullscreen){
+      try{void document.documentElement.requestFullscreen().then(()=>{nativeFullscreen.current=document.fullscreenElement===document.documentElement;if(nativeFullscreen.current&&!wantsFullscreen.current){nativeFullscreen.current=false;void document.exitFullscreen?.().catch(()=>{});}}).catch(()=>{});}catch{/* viewport overlay fallback */}
+    }
+  };
+  const togglePlay=()=>{
+    if(finished){choose(0);setPaused(false);playSound();return;}
+    if(paused){setPaused(false);playSound();}else{setPaused(true);audio.current?.pause();}
+  };
+  const toggleMute=()=>{
+    if(!audioAvailable){stopAudio();setAudioAvailable(true);setMuted(false);if(!paused){audio.current=createRecapAudio();setAudioAvailable(Boolean(audio.current));const current=audio.current;if(current)void current.play().catch(()=>{if(audio.current===current)setAudioAvailable(false);});}return;}
+    const next=!muted;setMuted(next);audio.current?.mute(next);
+  };
+  useEffect(()=>{
+    if(!open)return;
+    const before=document.body.style.overflow;
+    document.body.style.overflow='hidden';
+    const fullscreen=()=>{if(nativeFullscreen.current&&!document.fullscreenElement){nativeFullscreen.current=false;close();}};
+    const visibility=()=>{if(document.hidden){setPaused(true);audio.current?.pause();}};
+    const keys=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'){event.preventDefault();close();}
+      else if(event.key==='ArrowRight'){event.preventDefault();choose(step+1);}
+      else if(event.key==='ArrowLeft'){event.preventDefault();choose(step-1);}
+      else if(event.key==='Tab'){
+        const focusable=Array.from(document.querySelectorAll<HTMLButtonElement>('.recap-story-overlay button:not(:disabled)'));
+        if(!focusable.length)return;
+        if(event.shiftKey&&document.activeElement===focusable[0]){event.preventDefault();focusable.at(-1)?.focus();}
+        else if(!event.shiftKey&&document.activeElement===focusable.at(-1)){event.preventDefault();focusable[0].focus();}
+      }
+    };
+    document.addEventListener('fullscreenchange',fullscreen);document.addEventListener('visibilitychange',visibility);document.addEventListener('keydown',keys);
+    return ()=>{document.body.style.overflow=before;document.removeEventListener('fullscreenchange',fullscreen);document.removeEventListener('visibilitychange',visibility);document.removeEventListener('keydown',keys);};
+  },[open,close,choose,step]);
+  useEffect(()=>{if(open){closeButton.current?.focus();wasOpen.current=true;}else if(wasOpen.current){launch.current?.focus();wasOpen.current=false;}},[open]);
+  useEffect(()=>()=>{wantsFullscreen.current=false;stopAudio();if(nativeFullscreen.current&&document.fullscreenElement===document.documentElement)void document.exitFullscreen?.().catch(()=>{});},[stopAudio]);
+  useEffect(()=>{
+    if(!open||paused||finished)return;
+    let last=performance.now();
+    const timer=window.setInterval(()=>{const now=performance.now(),delta=now-last;last=now;setElapsed(e=>Math.min(STORY_DURATION,e+delta));},80);
+    return ()=>window.clearInterval(timer);
+  },[open,paused,finished,step]);
+  useEffect(()=>{
+    if(!open||paused||finished||elapsed<STORY_DURATION)return;
+    if(step<slides.length-1)choose(step+1);
+    else{setFinished(true);setPaused(true);audio.current?.pause();}
+  },[open,paused,finished,elapsed,step,slides.length,choose]);
   const cutoff=date(recap.asOf);
+  const renderStory=(full:boolean)=><div className={'recap-story'+(full?' recap-fullscreen-card':'')} data-accent={slide.accent} aria-label={'Recap '+recap.labels[profile]} onKeyDown={full?undefined:e=>{if(e.key==='ArrowRight'){e.preventDefault();choose(step+1);}else if(e.key==='ArrowLeft'){e.preventDefault();choose(step-1);}}}>
+    <div className="recap-orbit" aria-hidden="true"/>
+    <div className="recap-story-head"><span className="recap-brand">All<span>-Shop</span></span><span>{recap.year} RECAP</span>
+      {full&&<div className="recap-story-controls"><button type="button" onClick={togglePlay} aria-label={paused?'Reproduzir':'Pausar'} title={paused?'Reproduzir':'Pausar'}>{paused?<Play size={19}/>:<Pause size={19}/>}</button><button type="button" onClick={toggleMute} aria-label={!audioAvailable?'Tentar ativar música':muted?'Ativar música':'Silenciar música'} title={!audioAvailable?'Tentar ativar música':muted?'Ativar música':'Silenciar música'}>{muted||!audioAvailable?<VolumeX size={19}/>:<Volume2 size={19}/>}</button><button type="button" ref={closeButton} onClick={close} aria-label="Fechar ecrã completo" title="Fechar ecrã completo"><X size={21}/></button></div>}
+    </div>
+    <div className="recap-progress" role="group" aria-label="Páginas do recap">{slides.map((item,i)=><button type="button" key={i} className={!full&&i<=step?'filled':''} aria-current={i===step?'step':undefined} aria-label={'Página '+(i+1)+': '+item.title} onClick={()=>choose(i)}>{full&&<i style={{width:(i<step?100:i===step?elapsed/STORY_DURATION*100:0)+'%'}}/>}</button>)}</div>
+    <div className="recap-story-content" key={profile+'-'+mode+'-'+step} aria-live={full?'off':'polite'} onTouchStart={full?e=>{touch.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}:undefined} onTouchEnd={full?e=>{const start=touch.current;touch.current=null;if(!start)return;const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.5)choose(step+(dx<0?1:-1));}:undefined}>
+      <h3>{slide.title}</h3><p className="recap-subtitle">{slide.subtitle}</p>
+      <div className="recap-story-body">{slide.body}</div>
+    </div>
+    <div className="recap-story-footer"><button type="button" disabled={step===0} onClick={()=>choose(step-1)} aria-label="Anterior"><ArrowLeft size={18}/></button><span>{finished&&full?'Recap concluído · ':''}{step+1} de {slides.length}</span>{step<slides.length-1?<button type="button" onClick={()=>choose(step+1)} aria-label="Seguinte"><ArrowRight size={18}/></button>:<button type="button" onClick={()=>{choose(0);if(full){setPaused(false);playSound();}}} aria-label="Rever recap"><ArrowRight size={18}/></button>}</div>
+  </div>;
   return <div className="recap-preview" data-testid="annual-recap">
     <div className="recap-toolbar"><div><h2>O ano em retrospectiva</h2><p>Dados reais, em leitura · 01/01/{recap.year} a {cutoff}</p></div><span className="recap-test-tag">Pré-visualização privada</span></div>
     <div className="recap-selector" role="group" aria-label="Escolher recap">
       {(['filipe','colega','loja'] as const).map(id=><button type="button" className={id===profile?'active':''} aria-pressed={id===profile} key={id} onClick={()=>select(id)}><span className="recap-profile-icon">{id==='loja'?<ShoppingBag size={21}/>:<UsersRound size={21}/>}</span><span><strong>{recap.labels[id]}</strong><small>{id==='loja'?'Resumo da loja · partilhável':'Resumo individual · privado'}</small></span>{id===profile&&<span className="recap-selected">Selecionado</span>}</button>)}
     </div>
+    <div className="recap-actions">
+      {!store&&<div className="recap-mode-switch" role="group" aria-label="Tipo de retrospectiva individual"><button type="button" aria-pressed={mode==='client'} onClick={()=>{setMode('client');choose(0);}}>Compras da conta</button><button type="button" aria-pressed={mode==='admin'} onClick={()=>{setMode('admin');choose(0);}}>Atividade administrativa</button></div>}
+      <button type="button" className="recap-play-button" ref={launch} onClick={start}><Maximize size={18}/> Ver em ecrã completo</button>
+    </div>
     <div className="recap-story-shell">
-      <div className="recap-story" data-accent={slide.accent} aria-label={'Recap '+recap.labels[profile]} onKeyDown={e=>{if(e.key==='ArrowRight'){e.preventDefault();choose(step+1);}else if(e.key==='ArrowLeft'){e.preventDefault();choose(step-1);}}}>
-        <div className="recap-orbit" aria-hidden="true"/>
-        <div className="recap-story-head"><span className="recap-brand">All<span>-Shop</span></span><span>{recap.year} RECAP</span></div>
-        <div className="recap-progress" role="group" aria-label="Páginas do recap">{slides.map((item,i)=><button type="button" key={i} className={i<=step?'filled':''} aria-current={i===step?'step':undefined} aria-label={'Página '+(i+1)+': '+item.title} onClick={()=>choose(i)}/>)}</div>
-        <div className="recap-story-content" key={profile+'-'+step} aria-live="polite">
-          <h3>{slide.title}</h3><p className="recap-subtitle">{slide.subtitle}</p>
-          <div className="recap-story-body">{slide.body}</div>
-        </div>
-        <div className="recap-story-footer"><button type="button" disabled={step===0} onClick={()=>choose(step-1)} aria-label="Anterior"><ArrowLeft size={18}/></button><span>{step+1} de {slides.length}</span>{step<slides.length-1?<button type="button" onClick={()=>choose(step+1)} aria-label="Seguinte"><ArrowRight size={18}/></button>:<button type="button" onClick={()=>choose(0)} aria-label="Rever recap"><ArrowRight size={18}/></button>}</div>
-      </div>
+      {renderStory(false)}
       <aside className="recap-index" aria-label="Resumo das páginas">
         <h3>{recap.labels[profile]} · {recap.year}</h3>
         {slides.map((item,i)=><button type="button" key={i} aria-current={i===step?'step':undefined} onClick={()=>choose(i)}><span>{i+1}</span>{item.title}<ArrowRight size={15}/></button>)}
@@ -95,6 +193,7 @@ export default function AnnualRecap({data,email}:{data:AdminSnapshot;email:strin
         {downloadError&&<p role="alert">{downloadError}</p>}
       </aside>
     </div>
-    <div className="recap-method"><CalendarDays size={20}/><div><strong>Como são calculados os números?</strong><p>Conta encomendas com data de {recap.year} e estado Entregue; exclui canceladas, devolvidas e pré-reservas não concluídas. Artigos e clientes são os identificados no histórico. O ano ainda pode estar em curso.</p>{!store&&<p>Uma entrega é associada ao autor administrativo da criação manual, se identificado; caso contrário, à preparação registada (Admin1, Admin2, e-mails ou histórico de auditoria). Preparações e criações são mostradas separadamente. Isto mede acompanhamento registado, não a origem comercial de todas as vendas. {number(recap.unassigned)} de {number(recap.store.orders)} entregas sem autoria atribuível.</p>}{recap.undatedDelivered>0&&<p>{number(recap.undatedDelivered)} entregas sem data válida ficaram fora do período.</p>}{store&&<p>O resumo partilhável não inclui nomes, contactos, valores de compra, custos ou margens. Nenhum dado é alterado nem publicado automaticamente.</p>}</div></div>
+    <div className="recap-method"><CalendarDays size={20}/><div><strong>Como são calculados os números?</strong><p>Conta encomendas com data de {recap.year} e estado Entregue; exclui canceladas, devolvidas e pré-reservas não concluídas. Artigos e clientes são os identificados no histórico. O ano ainda pode estar em curso.</p>{!store&&mode==='client'&&<p>Corresponde às encomendas ligadas à conta pelo identificador ou e-mail. Compras acumuladas, saldo e escalão são os valores atuais registados na ficha de cliente, não apenas os do ano. Não demonstram quem efetuou comercialmente cada venda.</p>}{!store&&mode==='admin'&&<p>Uma entrega é associada ao autor administrativo da criação manual, se identificado; caso contrário, à preparação registada (Admin1, Admin2, e-mails ou histórico de auditoria). Preparações e criações são mostradas separadamente. Isto mede acompanhamento registado, não a origem comercial de todas as vendas. {number(recap.unassigned)} de {number(recap.store.orders)} entregas sem autoria atribuível.</p>}{recap.undatedDelivered>0&&<p>{number(recap.undatedDelivered)} entregas sem data válida ficaram fora do período.</p>}{store&&<p>O resumo partilhável não inclui nomes, contactos, valores de compra, custos ou margens. Nenhum dado é alterado nem publicado automaticamente.</p>}</div></div>
+    {open&&createPortal(<div className="recap-story-overlay" role="dialog" aria-modal="true" aria-label={'Recap em ecrã completo — '+recap.labels[profile]}>{renderStory(true)}</div>,document.body)}
   </div>;
 }

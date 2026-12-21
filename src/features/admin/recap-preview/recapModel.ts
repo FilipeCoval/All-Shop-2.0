@@ -7,7 +7,7 @@ export type RecapAdmin = 'filipe' | 'colega';
 export type RecapProfile = RecapAdmin | 'loja';
 export const ADMIN_IDENTITIES: Record<RecapAdmin,{ aliases:string[]; label:string }> = {
   filipe: { aliases: ['admin1','filipecoval90@gmail.com','filipe_coval_90@hotmail.com'], label:'Filipe' },
-  colega: { aliases: ['admin2','mcpoleca@gmail.com'], label:'Admin2' },
+  colega: { aliases: ['admin2','mcpoleca@gmail.com'], label:'Rodrigo' },
 };
 const normalized = (v:unknown) => typeof v==='string' ? v.trim().toLowerCase() : '';
 const orderKey = (v:unknown) => normalized(v).replace(/^#/,'');
@@ -36,6 +36,10 @@ export type RecapMetrics={
   orders:number;units:number;customers:number;valueCents:number;knownValues:number;filaments:number;
   products:ProductCount[];categories:ProductCount[];months:number[];bestMonth:number|null;
   prepared:number;manual:number;missingItems:number;
+};
+export type AccountRecap={
+  metrics:RecapMetrics; accounts:number; lifetimeSpentCents:number|null; balance:number|null;
+  tiers:string[]; credited:number; debited:number;
 };
 const cents=(v:number)=>Math.round(v*100);
 const single=(set:Set<RecapAdmin>|undefined):RecapAdmin|null=>set?.size===1?[...set][0]:null;
@@ -135,10 +139,37 @@ export function buildAnnualRecap(data:RecapInput,year=RECAP_YEAR,now=new Date())
     recap.prepared=allRows.filter(r=>r.prepared===id).length;recap.manual=allRows.filter(r=>r.manual===id).length;
     return [id,recap];
   })) as Record<RecapAdmin,RecapMetrics>;
+  // Account history is independent of the admin who created/prepared the order.
+  const realAccountId=(email:unknown)=>normalized(email).includes('@')?adminFromAlias(email):null;
+  const accountUsers=(data.users??[]).filter(u=>!u.isMerged&&realAccountId(u.email));
+  const accountUidEvidence=new Map<string,Set<RecapAdmin>>();
+  for(const u of accountUsers)recordEvidence(accountUidEvidence,normalized(u.id),realAccountId(u.email));
+  const accountOwner=(order:AdminOrder):RecapAdmin|null=>{
+    const fromUid=single(accountUidEvidence.get(normalized(order.userId)));
+    const fromEmail=realAccountId(order.shippingInfo?.email);
+    if(fromUid&&fromEmail&&fromUid!==fromEmail)return null;
+    return fromUid??fromEmail;
+  };
+  const accounts=Object.fromEntries((Object.keys(ADMIN_IDENTITIES) as RecapAdmin[]).map(id=>{
+    const users=[...new Map(accountUsers.filter(u=>realAccountId(u.email)===id).map(u=>[u.id,u])).values()];
+    const spent=users.map(u=>validNumber(u.totalSpent)).filter((v):v is number=>v!==null);
+    const balances=users.map(u=>validNumber(u.loyaltyPoints)).filter((v):v is number=>v!==null);
+    const history=users.flatMap(u=>u.pointsHistory??[]).filter(r=>isInPeriod(r.date));
+    const account:AccountRecap={
+      metrics:metrics(allRows.filter(r=>accountOwner(r.order)===id)),
+      accounts:users.length,
+      lifetimeSpentCents:spent.length?spent.reduce((sum,v)=>sum+cents(v),0):null,
+      balance:balances.length?balances.reduce((sum,v)=>sum+v,0):null,
+      tiers:[...new Set(users.map(u=>u.tier?.trim()||'Bronze'))],
+      credited:history.reduce((sum,r)=>sum+Math.max(0,validNumber(r.amount)??0),0),
+      debited:history.reduce((sum,r)=>sum+Math.max(0,-(validNumber(r.amount)??0)),0),
+    };
+    return [id,account];
+  })) as Record<RecapAdmin,AccountRecap>;
   const assigned=admins.filipe.orders+admins.colega.orders;
   const ratings=(data.storeReviews??[]).filter(r=>isInPeriod(r.date)&&Number.isFinite(r.overall)&&r.overall>=1&&r.overall<=5).map(r=>r.overall);
   const points=(data.users??[]).flatMap(u=>u.pointsHistory??[]).filter(r=>isInPeriod(r.date)&&typeof r.amount==='number'&&Number.isFinite(r.amount)&&r.amount>0).reduce((s,r)=>s+(r.amount??0),0);
   const colleagueName=data.users?.find(u=>adminFromAlias(u.email)==='colega'&&u.name?.trim())?.name?.trim();
-  return {year,asOf,store,admins,assigned,unassigned:store.orders-assigned,undatedDelivered,ratings:ratings.length,rating:ratings.length?ratings.reduce((a,b)=>a+b,0)/ratings.length:null,points,labels:{filipe:'Filipe',colega:colleagueName||'Admin2',loja:'All-Shop'}};
+  return {year,asOf,store,admins,accounts,assigned,unassigned:store.orders-assigned,undatedDelivered,ratings:ratings.length,rating:ratings.length?ratings.reduce((a,b)=>a+b,0)/ratings.length:null,points,labels:{filipe:'Filipe',colega:colleagueName||'Rodrigo',loja:'All-Shop'}};
 }
 export type AnnualRecap=ReturnType<typeof buildAnnualRecap>;
