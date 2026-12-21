@@ -110,3 +110,26 @@ html.dark .lp-tier-progress strong{color:color-mix(in srgb,var(--tier-color) 65%
 .lp-app .lp-reservation-queue li>div{display:inline-block;margin:0 10px 4px 0;vertical-align:middle}
 @media(max-width:850px){.lp-app .lp-benefit-list{grid-template-columns:1fr}}
 @media(max-width:480px){.lp-app .lp-benefit-tabs .lp-btn{flex:1 1 100%}}
+
+.lp-app .lp-margin-numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.lp-app .lp-margin-numbers>div{border:1px solid var(--lp-border,#dce2e9);border-radius:10px;padding:12px;display:grid;gap:6px;min-width:0}
+.lp-app .lp-margin-numbers small{color:var(--lp-muted,#64748b);font-size:11px}
+.lp-app .lp-margin-numbers strong{font-size:18px;overflow-wrap:anywhere}
+.lp-app .lp-margin-result{display:grid;gap:8px}
+.lp-app .lp-margin-alert{display:flex;align-items:flex-start;gap:9px;padding:12px;border-radius:10px;font-size:13px;font-weight:650}
+.lp-app .lp-margin-alert svg{flex-shrink:0}
+.lp-app .lp-margin-alert.safe{background:#ecfdf5;color:#166534}
+.lp-app .lp-margin-alert.warning{background:#fff7ed;color:#9a3412}
+html.dark .lp-app .lp-margin-alert.safe{background:#14362a;color:#86efac}
+html.dark .lp-app .lp-margin-alert.warning{background:#402715;color:#fdba74}
+.lp-app .lp-margin-simulator summary{display:flex;align-items:center;gap:8px;font-weight:750;cursor:pointer}
+.lp-app .lp-margin-simulator[open]>*:not(summary){margin-top:12px}
+.lp-app .lp-notifications h2{display:flex;align-items:center;gap:8px}
+.lp-app .lp-notification-count{padding:3px 8px;border-radius:99px;background:#2563eb;color:#fff;font-size:11px}
+.lp-app .lp-notification-list{display:grid;gap:8px}
+.lp-app .lp-notification{display:flex;align-items:flex-start;gap:12px;border:1px solid var(--lp-border,#dce2e9);padding:12px;border-radius:10px;overflow-wrap:anywhere}
+.lp-app .lp-notification.unread{border-left:3px solid #2563eb}
+.lp-app .lp-notification .lp-round-icon{flex-shrink:0}
+.lp-app .lp-notification p{margin:4px 0;font-size:13px}
+.lp-app .lp-notification small{color:var(--lp-muted,#64748b);font-size:11px}
+.lp-app .lp-notifications>.lp-btn{margin-top:10px}

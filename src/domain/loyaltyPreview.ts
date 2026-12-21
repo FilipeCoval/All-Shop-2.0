@@ -38,7 +38,7 @@ export const DEMO_CATEGORIES = ['Filamentos', 'TV Box', 'Acessórios', 'Outros']
 export type DemoCategory = typeof DEMO_CATEGORIES[number];
 export type Campaign = {
   id: string; title: string; minLevel: LoyaltyLevel; exactLevel: boolean;
-  category: DemoCategory | 'Todos'; percent: number; cap: number; minimum: number;
+  category: DemoCategory | 'Todos'; excludeFilaments?: boolean; percent: number; cap: number; minimum: number;
   startDay: number; endDay: number; earlyDays: number; pointsCost: number;
   maxUses: number; enabled: boolean;
 };
@@ -67,10 +67,14 @@ export type DemoOrder = {
   createdDay: number; deliveredDay?: number; confirmedDay?: number; refunded: number;
   // Refunded is the cumulative gross merchandise fraction, 0..10000 basis points.
 };
+export type DemoNotification = {
+  id:string; customerId:string; day:number; kind:'level'|'campaign'|'coins'|'referral'|'preorder'|'support';
+  title:string; message:string; read:boolean;
+};
 export type LoyaltyDemo = {
   version: 2; day: number; settings: LoyaltySettings; customers: DemoCustomer[];
   orders: DemoOrder[]; vouchers: DemoVoucher[]; nextId: number;
-  campaigns?: Campaign[]; supportRequests?: SupportRequest[]; preorderOffers?: PreorderOffer[]; preorderRequests?: PreorderRequest[];
+  notifications?: DemoNotification[]; campaigns?: Campaign[]; supportRequests?: SupportRequest[]; preorderOffers?: PreorderOffer[]; preorderRequests?: PreorderRequest[];
 };
 export type BasketInput = {
   customerId: string; title: string; subtotal: number; productCost: number;
@@ -78,7 +82,7 @@ export type BasketInput = {
   referrerCode?: string; excluded: boolean; category?: DemoCategory; campaignId?: string;
 };
 export const initialLoyaltyDemo = (): LoyaltyDemo => ({
-  version: 2, day: 0, settings: { ...DEFAULT_LOYALTY_SETTINGS }, nextId: 1, orders: [], vouchers: [],
+  version: 2, day: 0, settings: { ...DEFAULT_LOYALTY_SETTINGS }, nextId: 1, orders: [], vouchers: [], notifications: [],
   campaigns: [
     {id:'C-PRATA',title:'5% nos filamentos',minLevel:'Prata',exactLevel:false,category:'Filamentos',percent:5,cap:500,minimum:2500,startDay:0,endDay:30,earlyDays:0,pointsCost:0,maxUses:1,enabled:true},
     {id:'C-ANTECIPADO',title:'Campanha de acessórios',minLevel:'Bronze',exactLevel:false,category:'Acessórios',percent:8,cap:400,minimum:1500,startDay:3,endDay:12,earlyDays:3,pointsCost:0,maxUses:1,enabled:true},
@@ -315,6 +319,7 @@ export function campaignBlockReason(demo:LoyaltyDemo,customerId:string,c:Campaig
   if (campaignUses(demo,customerId,c.id)>=c.maxUses) return 'Limite de utilizações desta campanha atingido.';
   if (a.points<c.pointsCost) return 'AllPoints insuficientes para esta recompensa.';
   if (subtotal!==undefined && subtotal<c.minimum) return 'Subtotal inferior ao mínimo da campanha.';
+  if (subtotal!==undefined && c.category==='Todos' && c.excludeFilaments && (!category || category==='Filamentos')) return 'Esta campanha exclui filamentos.';
   if (subtotal!==undefined && c.category!=='Todos' && c.category!==category) return 'Esta campanha não se aplica à categoria selecionada.';
 }
 export function saveCampaign(demo:LoyaltyDemo,draft:Omit<Campaign,'id'>,id?:string):LoyaltyDemo {
