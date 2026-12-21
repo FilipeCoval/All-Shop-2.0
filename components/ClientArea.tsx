@@ -1142,6 +1142,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                   <div className="bg-white dark:bg-[#0f172a] rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800 overflow-hidden">
                       <div className="p-6 border-b border-gray-100 dark:border-slate-800">
                           <h2 className="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2"><Bell size={20} className="text-yellow-500"/> Notificações</h2>
+                          {import.meta.env.VITE_LOYALTY_PREVIEW === 'true' && <a href="#allpoints?demo=1" className="inline-flex items-center gap-2 text-sm text-primary font-bold mt-3">Experimentar preferências por tipo de notificação</a>}
                       </div>
                       <div className="p-6 flex items-center justify-between">
                           <div>

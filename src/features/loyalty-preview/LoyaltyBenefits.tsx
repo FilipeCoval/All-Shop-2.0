@@ -1,10 +1,12 @@
 import {useState, type FormEvent, type ReactNode} from 'react';
-import {CouponMarginSimulator,MarginFields,MarginResult,calculateCampaignMargin,exampleBasket} from './LoyaltyInsights';
+import {CouponMarginSimulator,MarginResult} from './LoyaltyInsights';
+import {useCatalogMargin,CatalogMarginFields} from './CatalogMarginPlanner';
+import type {MarginCatalog} from '../../domain/catalogMargin';
 import {Gift, Headphones, PackageCheck, Plus, Tag, Check, Clock} from 'lucide-react';
 import {LEVELS,DEMO_CATEGORIES,accountFor,campaignAudienceMatches,campaignOpens,campaignBlockReason,campaignUses,saveCampaign,addSupportRequest,supportQueue,resolveSupportRequest,savePreorderOffer,preorderQueue,preorderRemaining,requestPreorder,allocateNextPreorder,cancelPreorder,type Campaign,type LoyaltyDemo,type LoyaltyLevel,type PreorderOffer,type SupportRequest} from '../../domain/loyaltyPreview';
 
 type Commit=(update:(d:LoyaltyDemo)=>LoyaltyDemo,message:string)=>void;
-type Props={demo:LoyaltyDemo;commit:Commit};
+type Props={demo:LoyaltyDemo;commit:Commit;marginCatalog?:MarginCatalog};
 const money=(n:number)=>new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(n/100);
 const tabs=['Campanhas e recompensas','Atendimento','Pré-reservas'] as const;
 const icons=[Tag,Headphones,PackageCheck];
@@ -14,14 +16,15 @@ function Name({demo,id}:{demo:LoyaltyDemo;id:string}){return <>{demo.customers.f
 const priorityLabel=(priority:boolean)=>priority?'Prioritário':'Normal';
 const campaignAudience=(c:Campaign)=>c.exactLevel?'Só '+c.minLevel:c.minLevel==='Bronze'?'Todos os níveis':c.minLevel+' e superiores';
 function CampaignDetails({c}:{c:Campaign}){return <><p><strong>{c.percent}% de desconto</strong> · até {money(c.cap)} · {c.category==='Todos'?(c.excludeFilaments?'Todos exceto filamentos':'Todos os produtos'):c.category}</p><small>Mínimo {money(c.minimum)} · {c.maxUses} utilização(ões) por cliente{c.pointsCost>0?' · '+c.pointsCost+' AllPoints':''}</small></>}
-function CampaignEditor({demo,commit,editing,onClose}:{demo:LoyaltyDemo;commit:Commit;editing?:Campaign;onClose:()=>void}){
+function CampaignEditor({demo,commit,editing,onClose,marginCatalog}:{demo:LoyaltyDemo;commit:Commit;editing?:Campaign;onClose:()=>void;marginCatalog?:MarginCatalog}){
  const [draft,setDraft]=useState<Omit<Campaign,'id'>>(editing??{title:'',minLevel:'Prata',exactLevel:false,category:'Acessórios',excludeFilaments:true,percent:5,cap:500,minimum:2500,startDay:demo.day,endDay:demo.day+14,earlyDays:0,pointsCost:0,maxUses:1,enabled:true});
- const [basket,setBasket]=useState(exampleBasket);
- const [ack,setAck]=useState(false);
- const assessment=calculateCampaignMargin({basket,campaign:draft,settings:demo.settings});
- const change=<K extends keyof Omit<Campaign,'id'>>(key:K,value:Omit<Campaign,'id'>[K])=>{setDraft(d=>({...d,[key]:value}));setAck(false);};
+ const model=useCatalogMargin(marginCatalog,{type:'percent',value:draft.percent,cap:draft.cap},demo.settings);
+ const assessment=model.evaluation?.after??null;
+ const [ack,setAck]=useState('');
+ const acknowledged=ack===model.key;
+ const change=<K extends keyof Omit<Campaign,'id'>>(key:K,value:Omit<Campaign,'id'>[K])=>{setDraft(d=>({...d,[key]:value}));setAck('');};
  const number=(key:'percent'|'cap'|'minimum'|'startDay'|'endDay'|'earlyDays'|'pointsCost'|'maxUses',label:string,cents=false,max?:number)=><label className="lp-field"><span>{label}</span><input required type="number" step={cents?'0.01':'1'} min={key==='percent'||key==='maxUses'||key==='cap'?cents?'0.01':1:0} max={max} value={cents?draft[key]/100:draft[key]} onChange={e=>change(key,cents?Math.round(Number(e.target.value)*100):Number(e.target.value))}/></label>;
- function submit(e:FormEvent){e.preventDefault();try{if(draft.enabled&&(!assessment||assessment.warning&&!ack))throw new Error('Verifica e confirma o aviso de margem antes de ativar.');saveCampaign(demo,draft,editing?.id);commit(d=>saveCampaign(d,draft,editing?.id),'Campanha guardada no teste.');onClose();}catch(e){setError((e as Error).message);}}
+ function submit(e:FormEvent){e.preventDefault();try{if(draft.enabled&&(!assessment||assessment.warning&&!acknowledged))throw new Error('Verifica e confirma o aviso de margem antes de ativar.');saveCampaign(demo,draft,editing?.id);commit(d=>saveCampaign(d,draft,editing?.id),'Campanha guardada no teste.');onClose();}catch(e){setError((e as Error).message);}}
  const [error,setError]=useState('');
  return <form className="lp-benefit-editor" onSubmit={submit}><h3>{editing?'Editar campanha':'Nova campanha ou recompensa'}</h3>
  <label className="lp-field"><span>Nome da campanha</span><input required maxLength={100} value={draft.title} onChange={e=>change('title',e.target.value)}/></label>
@@ -33,15 +36,15 @@ function CampaignEditor({demo,commit,editing,onClose}:{demo:LoyaltyDemo;commit:C
  <div className="lp-field-grid three">{number('startDay','Dia de início')}{number('endDay','Dia de fim')}{number('earlyDays','Dias de acesso antecipado (Ouro+)',false,30)}</div>
  <div className="lp-field-grid">{number('pointsCost','Custo em AllPoints (0 = oferta)')}{number('maxUses','Utilizações por cliente',false,100)}</div>
  <small className="lp-muted">Para recompensas com custo em pontos, seleciona Platina ou superior. Dias relativos ao relógio de teste (hoje: dia {demo.day}).</small>
- <section className="lp-benefit-editor"><h3>Verificar margem antes de ativar</h3><p className="lp-muted">Exemplo fictício. Ajusta preço, custos e portes para o produto que pretendes promover. O desconto acompanha os valores da campanha.</p><MarginFields basket={basket} onChange={b=>{setBasket(b);setAck(false)}}/><MarginResult result={assessment} settings={demo.settings}/>{assessment?.warning&&draft.enabled&&<label className="lp-check"><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/> Li o aviso e aceito a margem prevista nesta campanha de teste.</label>}</section>
+ <section className="lp-benefit-editor"><h3>Verificar margem antes de ativar</h3><p className="lp-muted">Seleciona um produto real para avaliar a percentagem e o teto da campanha. Esta análise não altera o âmbito da oferta; para campanhas amplas, verifica os diferentes produtos e lotes.</p><CatalogMarginFields model={model}/>{assessment&&<MarginResult result={assessment} settings={demo.settings}/>}{assessment?.warning&&draft.enabled&&<label className="lp-check"><input type="checkbox" checked={acknowledged} onChange={e=>setAck(e.target.checked?model.key:'')}/> Li o aviso e aceito a margem prevista nesta campanha de teste.</label>}</section>
  <label className="lp-check"><input type="checkbox" checked={draft.enabled} onChange={e=>change('enabled',e.target.checked)}/> Campanha ativa</label>
  {error&&<p role="alert" className="lp-error">{error}</p>}<div className="lp-order-actions"><button className="lp-btn primary" type="submit"><Check size={16}/> Guardar campanha</button><button type="button" className="lp-btn secondary" onClick={onClose}>Cancelar</button></div></form>
 }
-function AdminCampaigns({demo,commit}:Props){
+function AdminCampaigns({demo,commit,marginCatalog}:Props){
  const [editing,setEditing]=useState<Campaign|'new'|null>(null);
  return <><div className="lp-section-title"><div><h3>Promoções e recompensas por escalão</h3><p>Configura descontos, datas, pontos e limites. A elegibilidade é validada na compra.</p></div><button className="lp-btn primary small" onClick={()=>setEditing('new')}><Plus size={16}/> Nova campanha</button></div>
- {editing&&<CampaignEditor key={editing==='new'?'new':editing.id} demo={demo} commit={commit} editing={editing==='new'?undefined:editing} onClose={()=>setEditing(null)}/>}
- <CouponMarginSimulator settings={demo.settings}/>
+ {editing&&<CampaignEditor key={editing==='new'?'new':editing.id} demo={demo} commit={commit} marginCatalog={marginCatalog} editing={editing==='new'?undefined:editing} onClose={()=>setEditing(null)}/>}
+ <CouponMarginSimulator settings={demo.settings} marginCatalog={marginCatalog}/>
  <div className="lp-benefit-list">{(demo.campaigns??[]).map(c=><article className="lp-benefit-item" key={c.id}><div className="lp-section-title"><div><h3>{c.title}</h3><p>{campaignAudience(c)} · dia {c.startDay}–{c.endDay}{c.earlyDays>0?' · '+c.earlyDays+' dias antecipados Ouro+':''}</p></div><span className="lp-status">{!c.enabled?'Pausada':demo.day>c.endDay?'Terminada':demo.day<c.startDay?'Agendada':'Ativa'}</span></div><CampaignDetails c={c}/><p className="lp-muted">{demo.customers.reduce((sum,a)=>sum+campaignUses(demo,a.id,c.id),0)} utilizações no teste</p><div className="lp-order-actions"><button className="lp-btn secondary small" onClick={()=>setEditing(c)}>Editar</button><button className="lp-btn secondary small" onClick={()=>c.enabled?commit(d=>saveCampaign(d,{...c,enabled:false},c.id),'Campanha pausada.'):setEditing({...c,enabled:true})}>{c.enabled?'Pausar':'Reativar'}</button></div></article>)}</div></>
 }
 function SupportReply({request,demo,commit}:Props&{request:SupportRequest}){

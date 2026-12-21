@@ -1,20 +1,13 @@
 import {useState} from 'react';
-import {Bell,Check,Gift,PackageCheck,Tag,UsersRound,Coins,TrendingUp,Headphones,AlertTriangle,Calculator} from 'lucide-react';
-import {type LoyaltyDemo,type LoyaltySettings,type Campaign,type DemoNotification} from '../../domain/loyaltyPreview';
-import {marginAssessment,ambassadorPerformance,markDemoNotificationsRead,type MarginScenario} from '../../domain/loyaltyInsights';
+import {useCatalogMargin,CatalogMarginFields} from './CatalogMarginPlanner';
+import type {MarginCatalog} from '../../domain/catalogMargin';
+import {Bell,Check,Gift,PackageCheck,Tag,UsersRound,Coins,TrendingUp,Headphones,AlertTriangle,Calculator,Settings,ShoppingBag,Package,Megaphone} from 'lucide-react';
+import {type LoyaltyDemo,type LoyaltySettings,type DemoNotification,type DemoNotificationKind,DEMO_NOTIFICATION_KINDS} from '../../domain/loyaltyPreview';
+import {marginAssessment,ambassadorPerformance,markDemoNotificationsRead,demoNotificationEnabled,setDemoNotificationPreference,setAllDemoNotificationPreferences} from '../../domain/loyaltyInsights';
 type Commit=(update:(d:LoyaltyDemo)=>LoyaltyDemo,message:string)=>void;
 const money=(n:number)=>new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(n/100);
 const coins=(n:number)=>new Intl.NumberFormat('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n/100);
 const rate=(n:number|null)=>n===null?'—':new Intl.NumberFormat('pt-PT',{maximumFractionDigits:2}).format(n/100)+'%';
-type Basket=Pick<MarginScenario,'subtotal'|'productCost'|'shippingPaid'|'shippingCost'>;
-export const exampleBasket=():Basket=>({subtotal:5000,productCost:3500,shippingPaid:499,shippingCost:732});
-export function calculateCampaignMargin({basket,campaign,settings}:{basket:Basket;campaign:Pick<Campaign,'percent'|'cap'>;settings:LoyaltySettings}){
- try{return marginAssessment({...basket,merchandiseDiscount:Math.min(basket.subtotal,campaign.cap,Math.round(basket.subtotal*campaign.percent/100)),shippingDiscount:0},settings)}catch{return null}
-}
-export function MarginFields({basket,onChange}:{basket:Basket;onChange:(b:Basket)=>void}){
- const labels:Record<keyof Basket,string>={subtotal:'Preço antes do desconto (€)',productCost:'Custo dos produtos (€)',shippingPaid:'Portes cobrados (€)',shippingCost:'Custo real dos portes (€)'};
- return <div className="lp-field-grid">{(Object.keys(labels) as (keyof Basket)[]).map(k=><label key={k} className="lp-field"><span>{labels[k]}</span><input type="number" step=".01" min={k==='subtotal'?.01:0} max={1000000} value={basket[k]/100} onChange={e=>onChange({...basket,[k]:Math.round(Number(e.target.value)*100)})}/></label>)}</div>
-}
 export function MarginResult({result,settings,exact=false}:{result:ReturnType<typeof marginAssessment>|null;settings:LoyaltySettings;exact?:boolean}){
  if(!result)return <p className="lp-error">Preenche os valores da simulação de margem.</p>;
  return <div className="lp-margin-result">
@@ -22,26 +15,35 @@ export function MarginResult({result,settings,exact=false}:{result:ReturnType<ty
  <div role={result.warning?'alert':'status'} className={'lp-margin-alert '+(result.warning?'warning':'safe')}>{result.warning?<AlertTriangle size={18}/>:<Check size={18}/>}<span>{result.warning?'Atenção: margem abaixo do objetivo de '+rate(settings.minMarginRate)+' ou sem contribuição positiva. Revê o desconto e os custos.':'Margem dentro do objetivo de '+rate(settings.minMarginRate)+' neste cenário.'}</span></div>
  <small className="lp-muted">Margem = contribuição após novos AllCoins / valor pago pelos produtos. Os pontos futuros, outros custos e impostos não estão estimados. {exact?'Valores da encomenda fictícia.':'Estimativa de AllCoins considerando cashback pessoal e comissão direta se elegíveis.'}</small></div>
 }
-export function CouponMarginSimulator({settings}:{settings:LoyaltySettings}){
- const [basket,setBasket]=useState(exampleBasket);
+export function CouponMarginSimulator({settings,marginCatalog}:{settings:LoyaltySettings;marginCatalog?:MarginCatalog}){
  const [type,setType]=useState<'percent'|'fixed'|'shipping'>('percent');
  const [value,setValue]=useState(5);
  const [cap,setCap]=useState(500);
- let result:ReturnType<typeof marginAssessment>|null=null;
- try{
-   const discount=type==='percent'?Math.min(cap,Math.round(basket.subtotal*value/100)):type==='fixed'?Math.round(value*100):0;
-   if(value<0||cap<0||type==='percent'&&value>100)throw Error();
-   result=marginAssessment({...basket,merchandiseDiscount:Math.min(basket.subtotal,discount),shippingDiscount:type==='shipping'?Math.min(basket.shippingPaid,Math.round(value*100)):0},settings);
- }catch{/* invalid input */}
- return <details className="lp-benefit-editor lp-margin-simulator"><summary><Calculator size={19}/> Simulador de margem — qualquer cupão ou desconto</summary><p className="lp-muted">Experimenta uma encomenda com os teus próprios custos antes de criares um cupão. Não guarda nem ativa cupões reais.</p><MarginFields basket={basket} onChange={setBasket}/><div className="lp-field-grid"><label className="lp-field"><span>Tipo de desconto</span><select value={type} onChange={e=>setType(e.target.value as typeof type)}><option value="percent">Percentagem</option><option value="fixed">Valor fixo em produtos</option><option value="shipping">Desconto nos portes (€)</option></select></label><label className="lp-field"><span>{type==='percent'?'Desconto (%)':'Valor de desconto (€)'}</span><input type="number" min={0} step=".01" max={type==='percent'?100:1000000} value={value} onChange={e=>setValue(Number(e.target.value))}/></label>{type==='percent'&&<label className="lp-field"><span>Limite do desconto (€)</span><input type="number" step=".01" min={0} value={cap/100} onChange={e=>setCap(Math.round(Number(e.target.value)*100))}/></label>}</div><MarginResult result={result} settings={settings}/></details>
+ const model=useCatalogMargin(marginCatalog,{type,value,cap},settings);
+ return <details className="lp-benefit-editor lp-margin-simulator" open><summary><Calculator size={19}/> Simulador de margem — qualquer cupão ou desconto</summary><p className="lp-muted">Seleciona o produto e a variante. Compara a venda sem desconto com a campanha usando os custos registados. Não guarda nem ativa cupões reais.</p><div className="lp-field-grid"><label className="lp-field"><span>Tipo de desconto</span><select value={type} onChange={e=>setType(e.target.value as typeof type)}><option value="percent">Percentagem</option><option value="fixed">Valor fixo em produtos</option><option value="shipping">Desconto nos portes (€)</option></select></label><label className="lp-field"><span>{type==='percent'?'Desconto (%)':'Valor de desconto (€)'}</span><input type="number" min={0} step=".01" max={type==='percent'?100:1000000} value={value} onChange={e=>setValue(Number(e.target.value))}/></label>{type==='percent'&&<label className="lp-field"><span>Limite do desconto (€)</span><input type="number" step=".01" min={0} value={cap/100} onChange={e=>setCap(Math.round(Number(e.target.value)*100))}/></label>}</div><CatalogMarginFields model={model}/>{model.evaluation?<MarginResult result={model.evaluation.after} settings={settings}/>:<p className="lp-muted">Seleciona um produto com custo conhecido e confirma os portes para calcular a margem.</p>}</details>
 }
-const notificationIcons:Record<DemoNotification['kind'],typeof Bell>={level:TrendingUp,campaign:Tag,coins:Coins,referral:UsersRound,preorder:PackageCheck,support:Headphones};
+const notificationIcons:Record<DemoNotification['kind'],typeof Bell>={order:ShoppingBag,stock:Package,news:Megaphone,level:TrendingUp,campaign:Tag,coins:Coins,referral:UsersRound,preorder:PackageCheck,support:Headphones};
+const notificationLabels:Record<DemoNotificationKind,[string,string]>={
+ order:['Encomendas','Confirmações, entregas e devoluções de teste.'],
+ stock:['Alertas de stock','Produtos favoritos e avisos de reposição (futura integração).'],
+ campaign:['Promoções e campanhas','Ofertas exclusivas e acesso antecipado.'],
+ news:['Novidades e marketing','Novidades da loja (futura integração).'],
+ level:['Escalões de fidelização','Quando desbloqueias um novo nível.'],
+ coins:['AllCoins e recompensas','Créditos confirmados após compras.'],
+ referral:['Embaixadores e recomendações','Qualificação de um convite direto.'],
+ preorder:['Pré-reservas','Atribuição de unidades reservadas.'],
+ support:['Suporte','Respostas aos teus pedidos de assistência.']
+};
+export function DemoNotificationPreferences({demo,customerId,commit}:{demo:LoyaltyDemo;customerId:string;commit:Commit}){
+ const enabled=DEMO_NOTIFICATION_KINDS.filter(k=>demoNotificationEnabled(demo,customerId,k)).length;
+ return <details className="lp-benefit-editor lp-notification-preferences"><summary><Settings size={17}/> Preferências de notificações <span className="lp-chip">{enabled}/{DEMO_NOTIFICATION_KINDS.length} ativas</span></summary><p className="lp-muted">Escolhe quais os novos avisos que queres receber neste teste. Desativar avisos não remove o histórico nem impede consultas ou alterações nas encomendas.</p><div className="lp-order-actions"><button type="button" className="lp-btn secondary small" onClick={()=>commit(d=>setAllDemoNotificationPreferences(d,customerId,true),'Preferências de teste guardadas.')}>Ativar todas</button><button type="button" className="lp-btn secondary small" onClick={()=>commit(d=>setAllDemoNotificationPreferences(d,customerId,false),'Preferências de teste guardadas.')}>Desativar todas</button></div><div className="lp-notification-pref-list">{DEMO_NOTIFICATION_KINDS.map(kind=>{const [title,detail]=notificationLabels[kind];const Icon=notificationIcons[kind];return <label key={kind} className="lp-notification-pref"><Icon size={19}/><span><strong>{title}</strong><small>{detail}</small></span><input aria-label={title} type="checkbox" role="switch" checked={demoNotificationEnabled(demo,customerId,kind)} onChange={e=>{const on=e.target.checked;commit(d=>setDemoNotificationPreference(d,customerId,kind,on),'Preferência de teste guardada.')}}/></label>})}</div><small className="lp-muted">Estas preferências são dos perfis fictícios. Não modificam o envio de push ou e-mail da tua conta real.</small></details>
+}
 export function ClientNotifications({demo,customerId,commit}:{demo:LoyaltyDemo;customerId:string;commit:Commit}){
  const items=(demo.notifications??[]).filter(n=>n.customerId===customerId);
  const unread=items.filter(n=>!n.read).length;
  const [expanded,setExpanded]=useState(false);
  const visible=expanded?items:items.slice(0,3);
- return <section className="lp-card lp-notifications"><div className="lp-section-title"><div><h2><Bell size={19}/> Notificações {unread>0&&<span className="lp-notification-count">{unread}</span>}</h2><p>Novidades da tua conta e benefícios de teste.</p></div>{unread>0&&<button className="lp-btn secondary small" onClick={()=>commit(d=>markDemoNotificationsRead(d,customerId),'Notificações marcadas como lidas.')}>Marcar todas como lidas</button>}</div>{!items.length?<p className="lp-muted">Ainda não tens notificações. As novas vantagens, recompensas e respostas aparecerão aqui.</p>:<div className="lp-notification-list">{visible.map(n=>{const Icon=notificationIcons[n.kind];return <article key={n.id} className={'lp-notification '+(!n.read?'unread':'')}><div className="lp-round-icon blue"><Icon size={18}/></div><div><strong>{n.title}</strong><p>{n.message}</p><small>Dia {n.day} · {n.read?'Lida':'Nova'}</small></div></article>})}</div>}{items.length>3&&<button className="lp-btn secondary small" onClick={()=>setExpanded(x=>!x)}>{expanded?'Mostrar menos':'Ver todas ('+items.length+')'}</button>}</section>
+ return <section className="lp-card lp-notifications"><div className="lp-section-title"><div><h2><Bell size={19}/> Notificações {unread>0&&<span className="lp-notification-count">{unread}</span>}</h2><p>Novidades da tua conta e benefícios de teste.</p></div>{unread>0&&<button className="lp-btn secondary small" onClick={()=>commit(d=>markDemoNotificationsRead(d,customerId),'Notificações marcadas como lidas.')}>Marcar todas como lidas</button>}</div><DemoNotificationPreferences demo={demo} customerId={customerId} commit={commit}/>{!items.length?<p className="lp-muted">Ainda não tens notificações. As novas vantagens, recompensas e respostas aparecerão aqui.</p>:<div className="lp-notification-list">{visible.map(n=>{const Icon=notificationIcons[n.kind];return <article key={n.id} className={'lp-notification '+(!n.read?'unread':'')}><div className="lp-round-icon blue"><Icon size={18}/></div><div><strong>{n.title}</strong><p>{n.message}</p><small>Dia {n.day} · {n.read?'Lida':'Nova'}</small></div></article>})}</div>}{items.length>3&&<button className="lp-btn secondary small" onClick={()=>setExpanded(x=>!x)}>{expanded?'Mostrar menos':'Ver todas ('+items.length+')'}</button>}</section>
 }
 export function AmbassadorReport({demo}:{demo:LoyaltyDemo}){
  const rows=ambassadorPerformance(demo);

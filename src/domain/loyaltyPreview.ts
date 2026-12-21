@@ -67,14 +67,16 @@ export type DemoOrder = {
   createdDay: number; deliveredDay?: number; confirmedDay?: number; refunded: number;
   // Refunded is the cumulative gross merchandise fraction, 0..10000 basis points.
 };
+export const DEMO_NOTIFICATION_KINDS=['order','stock','campaign','news','level','coins','referral','preorder','support'] as const;
+export type DemoNotificationKind=typeof DEMO_NOTIFICATION_KINDS[number];
 export type DemoNotification = {
-  id:string; customerId:string; day:number; kind:'level'|'campaign'|'coins'|'referral'|'preorder'|'support';
+  id:string; customerId:string; day:number; kind:DemoNotificationKind;
   title:string; message:string; read:boolean;
 };
 export type LoyaltyDemo = {
   version: 2; day: number; settings: LoyaltySettings; customers: DemoCustomer[];
   orders: DemoOrder[]; vouchers: DemoVoucher[]; nextId: number;
-  notifications?: DemoNotification[]; campaigns?: Campaign[]; supportRequests?: SupportRequest[]; preorderOffers?: PreorderOffer[]; preorderRequests?: PreorderRequest[];
+  notifications?: DemoNotification[]; notificationPreferences?:Record<string,Partial<Record<DemoNotificationKind,boolean>>>; campaigns?: Campaign[]; supportRequests?: SupportRequest[]; preorderOffers?: PreorderOffer[]; preorderRequests?: PreorderRequest[];
 };
 export type BasketInput = {
   customerId: string; title: string; subtotal: number; productCost: number;

@@ -246,3 +246,39 @@ let reservationNotice=transition(base,s=>requestPreorder(s,'ana','P-DEMO'));rese
 assert.ok(reservationNotice.notifications?.some(x=>x.customerId==='ana'&&x.kind==='preorder'));
 assert.ok(!reservationNotice.notifications?.some(x=>x.customerId==='bruno'&&x.kind==='preorder'));
 console.log('loyalty insights: net margin, coupon and exclusions, direct attribution, return adjustment, event notices/read state/deduplication OK');
+
+// Real catalogue read model: exact variants, stock weights, confirmed supplier cashback,
+// explicit unknown costs, past shipping and the same free-shipping rule as checkout.
+import {catalogChoices,catalogCost,recentShippingCost,evaluateCatalogMargin} from '../src/domain/catalogMargin';
+import type {Product} from '../src/types/domain';
+import type {InventoryLot,AdminOrder} from '../src/features/admin/adminTypes';
+const fixtureProduct:Product={id:42,name:'TV Box',category:'TV Box',price:39.99,image:'',description:'',stock:10,variants:[{name:'32 GB',price:39.99,stock:6},{name:'64 GB',price:49.99,stock:4}]};
+const choices=catalogChoices([fixtureProduct]);const choice=choices.find(c=>c.variant==='32 GB')!;
+const fixtureLots:InventoryLot[]=[
+ {id:'a',publicProductId:42,name:'TV Box',variant:'32 GB',quantityBought:4,quantitySold:2,purchasePrice:30,cashbackStatus:'RECEIVED',cashbackValue:8},
+ {id:'b',publicProductId:42,name:'TV Box',variant:'32 GB',quantityBought:4,quantitySold:0,purchasePrice:32,cashbackStatus:'PENDING',cashbackValue:8},
+ {id:'c',publicProductId:42,name:'TV Box',variant:'64 GB',quantityBought:4,quantitySold:0,purchasePrice:40},
+ {id:'d',publicProductId:42,name:'TV Box',variant:'32 GB',quantityBought:3,quantitySold:0,receiptStatus:'IN_TRANSIT',purchasePrice:25}];
+const average=catalogCost(choice,fixtureLots,3);
+assert.equal(average.error,undefined);
+assert.equal(average.available,6);assert.equal(average.subtotal,11997);assert.equal(average.grossCost,9400);assert.equal(average.cashback,200);assert.equal(average.productCost,9200);
+assert.equal(catalogCost(choice,fixtureLots,2,'a').productCost,5600);
+assert.equal(catalogCost(choice,fixtureLots,2,'d').productCost,5000);
+assert.match(catalogCost(choice,fixtureLots,7).error!,/superior/);
+assert.match(catalogCost(choice,[...fixtureLots,{...fixtureLots[0],id:'unknown',purchasePrice:undefined}],1).error!,/sem custo/);
+assert.equal(catalogChoices([{...fixtureProduct,variants:[],price:20,originalPrice:40,promoEndsAt:'2020-01-01'}],Date.now())[0].unitPrice,4000);
+const previousOrder={id:'previous',status:'Entregue',date:'2026-12-01',items:[{productId:42,selectedVariant:'32 GB',quantity:1}],storeShippingCost:7.32} as AdminOrder;
+assert.equal(recentShippingCost(choice,1,[previousOrder])?.cost,732);
+assert.equal(recentShippingCost(choice,2,[previousOrder]),null);
+const estimate=evaluateCatalogMargin({subtotal:7000,productCost:4500},{type:'percent',value:10,cap:1000},'Shipping',732,base.settings);
+assert.equal(estimate.beforeShipping,0);assert.equal(estimate.shippingPaid,499);assert.equal(estimate.after.discount,700);
+assert.equal(evaluateCatalogMargin({subtotal:7000,productCost:4500},{type:'fixed',value:5,cap:500},'Pickup',NaN,base.settings).shippingPaid,0);
+import {setDemoNotificationPreference,setAllDemoNotificationPreferences,demoNotificationEnabled} from '../src/domain/loyaltyInsights';
+let pref=setDemoNotificationPreference(base,'ana','coins',false);
+pref=transition(pref,s=>createDemoOrder(s,input));pref=transition(pref,s=>deliverDemoOrder(s,s.orders[0].id));pref=transition(pref,s=>advanceDemoDays(s,14));
+assert.ok(!pref.notifications?.some(n=>n.customerId==='ana'&&n.kind==='coins'));assert.ok(pref.notifications?.some(n=>n.customerId==='ana'&&n.kind==='order'));
+assert.equal(accountFor(pref,'ana').earnedPersonal,100,'preferences do not alter rewards');
+const allOff=setAllDemoNotificationPreferences(pref,'ana',false);assert.equal(demoNotificationEnabled(allOff,'ana','campaign'),false);
+assert.equal(demoNotificationEnabled(allOff,'ines','campaign'),true);
+const reenabled=transition(allOff,s=>setDemoNotificationPreference(s,'ana','coins',true));assert.ok(!reenabled.notifications?.some(n=>n.customerId==='ana'&&n.kind==='coins'),'no retroactive notice');
+console.log('catalog margin: recorded variant price, received cashback, lot costs, shipping rules; notifications: per-profile preferences respected');

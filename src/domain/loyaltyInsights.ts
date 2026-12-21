@@ -1,4 +1,4 @@
-import {accountFor,campaignBlockReason,campaignOpens,LEVELS,orderEconomics,referralState,type LoyaltyDemo,type DemoNotification,type LoyaltySettings,type Campaign,type DemoOrder} from './loyaltyPreview';
+import {accountFor,campaignBlockReason,campaignOpens,LEVELS,orderEconomics,referralState,type LoyaltyDemo,type DemoNotification,type DemoNotificationKind,DEMO_NOTIFICATION_KINDS,type LoyaltySettings,type Campaign,type DemoOrder} from './loyaltyPreview';
 
 const nonNegative=(x:number)=>Number.isSafeInteger(x)&&x>=0&&x<=100000000;
 const formatCoins=(c:number)=>new Intl.NumberFormat('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2}).format(c/100);
@@ -35,6 +35,15 @@ export function ambassadorPerformance(demo:LoyaltyDemo){
   }).sort((a,b)=>b.net-a.net);
 }
 
+export const demoNotificationEnabled=(demo:LoyaltyDemo,customerId:string,kind:DemoNotificationKind)=>
+ demo.notificationPreferences?.[customerId]?.[kind]??(kind!=='news'&&kind!=='stock');
+export function setDemoNotificationPreference(demo:LoyaltyDemo,customerId:string,kind:DemoNotificationKind,enabled:boolean):LoyaltyDemo {
+ if(!demo.customers.some(c=>c.id===customerId)||!DEMO_NOTIFICATION_KINDS.includes(kind))throw Error('Preferência inválida.');
+ return {...demo,notificationPreferences:{...demo.notificationPreferences,[customerId]:{...demo.notificationPreferences?.[customerId],[kind]:enabled}}};
+}
+export function setAllDemoNotificationPreferences(demo:LoyaltyDemo,customerId:string,enabled:boolean):LoyaltyDemo{
+ return DEMO_NOTIFICATION_KINDS.reduce((d,kind)=>setDemoNotificationPreference(d,customerId,kind,enabled),demo);
+}
 /** Record only transitions, with deterministic per-customer event IDs. No network delivery.
  * Read status and previous notices are preserved when navigating the preview. */
 export function recordDemoNotifications(before:LoyaltyDemo,next:LoyaltyDemo):LoyaltyDemo {
@@ -42,7 +51,7 @@ export function recordDemoNotifications(before:LoyaltyDemo,next:LoyaltyDemo):Loy
  const seen=new Set(notifications.map(n=>n.id));
  const add=(customerId:string,key:string,kind:DemoNotification['kind'],title:string,message:string)=>{
    const id=customerId+':'+key;
-   if(seen.has(id))return;
+   if(seen.has(id)||!demoNotificationEnabled(next,customerId,kind))return;
    seen.add(id);notifications.unshift({id,customerId,day:next.day,kind,title,message,read:false});
  };
  for(const customer of next.customers){
@@ -64,6 +73,10 @@ export function recordDemoNotifications(before:LoyaltyDemo,next:LoyaltyDemo):Loy
  }
  for(const o of next.orders){
    const previous=before.orders.find(x=>x.id===o.id);
+   if(o.status!==previous?.status){
+     const titles={pending:'Encomenda de teste registada',delivered:'Encomenda de teste entregue',confirmed:'Encomenda de teste confirmada',cancelled:'Encomenda de teste cancelada',returned:'Devolução registada'};
+     add(o.customerId,'order:'+o.id+':'+o.status,'order',titles[o.status],'Consulta a encomenda '+o.id+' na simulação.');
+   }
    if(o.status==='confirmed'&&previous?.status!=='confirmed'&&previous?.status!=='returned'){
      const e=orderEconomics(o);
      if(e.personal>0)add(o.customerId,'personal:'+o.id,'coins','Recebeste AllCoins',formatCoins(e.personal)+' AllCoins da compra '+o.id+' foram confirmados.');

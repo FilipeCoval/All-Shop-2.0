@@ -295,7 +295,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
           <button type="button" className={!showOperationPreview ? 'active' : ''} aria-pressed={!showOperationPreview} onClick={() => setOperationPreview(false)}>{operationLabels[1]}</button>
           <button type="button" className={showOperationPreview ? 'active' : ''} aria-pressed={showOperationPreview} onClick={() => setOperationPreview(true)}>{operationLabels[2]}</button>
         </div>}
-        {showOperationPreview && operationSection && LoyaltyPreview && <Suspense fallback={<div className="admin-loading"><RefreshCw className="spin" /> A carregar benefícios…</div>}><LoyaltyPreview key={operationTab} mode="admin" adminSection={operationSection}/></Suspense>}
+        {showOperationPreview && operationSection && LoyaltyPreview && <Suspense fallback={<div className="admin-loading"><RefreshCw className="spin" /> A carregar benefícios…</div>}><LoyaltyPreview key={operationTab} mode="admin" adminSection={operationSection} marginCatalog={operationSection==='campaigns'&&data?{products:data.products,lots:data.lots,orders:data.orders}:undefined}/></Suspense>}
 
         {tab !== 'loyalty-preview' && !showOperationPreview && error && <div className="admin-error">{error}</div>}
         {tab !== 'loyalty-preview' && !showOperationPreview && loading && !data && <div className="admin-loading"><RefreshCw className="spin" /> A carregar dados protegidos…</div>}
