@@ -135,9 +135,10 @@ html.dark .lp-app .lp-margin-alert.warning{background:#402715;color:#fdba74}
 .lp-app .lp-notifications>.lp-btn{margin-top:10px}
 .lp-app .lp-catalog-margin{display:grid;gap:12px}
 .lp-app .lp-catalog-margin .lp-note{margin:0}
-.lp-app .lp-notification-preferences{margin-bottom:14px}
-.lp-app .lp-notification-preferences summary{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:750}
-.lp-app .lp-notification-preferences[open]>*:not(summary){margin-top:12px}
+.lp-app .lp-notification-preferences{display:grid;gap:12px}
+.lp-app .lp-notification-pref-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.lp-app .lp-notification-pref-heading h3{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:750;margin:0}
+.lp-app .lp-profile-preference-link{display:inline-flex;align-items:center;gap:7px;margin:0 0 14px;font-size:13px;font-weight:650}
 .lp-app .lp-notification-pref-list{display:grid;gap:8px}
 .lp-app .lp-notification-pref{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px;border:1px solid var(--lp-border,#dce2e9);border-radius:10px;cursor:pointer}
 .lp-app .lp-notification-pref strong,.lp-app .lp-notification-pref small{display:block;overflow-wrap:anywhere}

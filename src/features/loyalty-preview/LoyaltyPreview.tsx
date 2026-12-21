@@ -7,9 +7,8 @@ import {ClientNotifications,AmbassadorReport,MarginResult} from './LoyaltyInsigh
 import {recordDemoNotifications,orderMarginAssessment} from '../../domain/loyaltyInsights';
 import type {MarginCatalog} from '../../domain/catalogMargin';
 import './loyaltyPreview.css';
+import {loadDemo,persistDemo,subscribeDemo,rememberDemoCustomer,rememberedDemoCustomer} from './loyaltyDemoStorage';
 
-// v2 uses lifetime invitation records; prior fictitious per-code orders are deliberately not imported.
-const STORE_KEY = 'allshop-loyalty-preview-v2';
 const money = (n: number) => new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(n/100);
 const coins = (n: number) => new Intl.NumberFormat('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n/100);
 const integer = (n: number) => new Intl.NumberFormat('pt-PT',{maximumFractionDigits:0}).format(n);
@@ -20,17 +19,6 @@ const tierColors = {Bronze:'#ad6a39',Prata:'#6b7b91',Ouro:'#b48618',Platina:'#52
 const statusLabels = {pending:'Por entregar',delivered:'A confirmar recompensa',confirmed:'Confirmada',cancelled:'Cancelada',returned:'Devolvida'};
 type Account = ReturnType<typeof accountFor>;
 type Commit = (update:(state:LoyaltyDemo)=>LoyaltyDemo, message:string)=>void;
-function loadDemo(): LoyaltyDemo {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORE_KEY)||'null') as LoyaltyDemo|null;
-    if (saved?.version===2 && Array.isArray(saved.customers) && saved.customers.length===8 && Array.isArray(saved.orders) && Array.isArray(saved.vouchers) && Number.isSafeInteger(saved.day) && Number.isSafeInteger(saved.nextId)) {
-      validateLoyaltySettings(saved.settings); saved.customers.forEach(c=>accountFor(saved,c.id));
-      const defaults=initialLoyaltyDemo();
-      return {...saved,notifications:saved.notifications??[],campaigns:saved.campaigns??defaults.campaigns?.map(c=>({...c,startDay:c.startDay+saved.day,endDay:c.endDay+saved.day})),supportRequests:saved.supportRequests??[],preorderOffers:saved.preorderOffers??defaults.preorderOffers,preorderRequests:saved.preorderRequests??[]};
-    }
-  } catch { /* Corrupt or inaccessible test storage: begin cleanly. */ }
-  return initialLoyaltyDemo();
-}
 function TierBadge({level}:{level:LoyaltyLevel}) { const Icon=tierIcons[level]; return <span className="lp-tier" style={{'--tier-color':tierColors[level]} as React.CSSProperties}><Icon size={16}/> {level}</span>; }
 function Card({children,className=''}:{children:ReactNode;className?:string}) { return <section className={`lp-card ${className}`}>{children}</section>; }
 function Field({label,value,onChange,step='0.01',min='0',max,help}:{label:string;value:string;onChange:(v:string)=>void;step?:string;min?:string;max?:string;help?:string}) {return <label className="lp-field"><span>{label}</span><input type="number" inputMode="decimal" min={min} max={max} step={step} value={value} onChange={e=>onChange(e.target.value)}/>{help&&<small>{help}</small>}</label>}
@@ -148,16 +136,14 @@ export function LoyaltyPreview({mode, compact=false, onExit, adminSection, margi
  const params=new URLSearchParams(query);
  const referral=params.get('demoRef')?.toUpperCase()||'';
  const requested=params.get('demoCustomer');
- const [customerId,setCustomerId]=useState(()=>demo.customers.some(c=>c.id===requested)?requested!:referral?'novo':'ana');
+ const [customerId,setCustomerId]=useState(()=>demo.customers.some(c=>c.id===requested)?requested!:referral?'novo':admin?'ana':rememberedDemoCustomer(demo));
  const [selectedCampaign,setSelectedCampaign]=useState('');
  const [view,setView]=useState<'main'|'checkout'>(params.get('demoView')==='checkout'||referral?'checkout':'main');
  const [notice,setNotice]=useState<{message:string;error?:boolean}|null>(null);
  const [storageFailed,setStorageFailed]=useState(false);
- useEffect(()=>{
-   const sync=(event:StorageEvent)=>{if(event.key===STORE_KEY)setDemo(loadDemo());};
-   window.addEventListener('storage',sync);return()=>window.removeEventListener('storage',sync);
- },[]);
- const persist=(next:LoyaltyDemo)=>{try{localStorage.setItem(STORE_KEY,JSON.stringify(next));}catch{setStorageFailed(true);}setDemo(next);};
+ useEffect(()=>subscribeDemo(setDemo),[]);
+ useEffect(()=>{if(!admin)rememberDemoCustomer(customerId);},[customerId,admin]);
+ const persist=(next:LoyaltyDemo)=>{try{persistDemo(next);}catch{setStorageFailed(true);}setDemo(next);};
  const account=accountFor(demo,customerId);
  const commit:Commit=(update,message)=>{try {const next=recordDemoNotifications(demo,update(demo));persist(next);setNotice({message});}catch(e){setNotice({message:e instanceof Error?e.message:'Não foi possível aplicar a alteração.',error:true});}};
  const changeView=(v:typeof view)=>{setView(v);window.scrollTo({top:0,behavior:'auto'});};
