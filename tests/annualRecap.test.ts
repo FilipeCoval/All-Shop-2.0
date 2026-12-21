@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import {buildAnnualRecap} from '../src/features/admin/recap-preview/recapModel';
+import type {AdminSnapshot} from '../src/features/admin/adminTypes';
+const makeOrder=(id:string,fields:Record<string,unknown>={})=>({id,date:'2026-03-08T10:00:00Z',status:'Entregue',total:100,items:[{productId:1,name:'Filamento PLA',quantity:2}],shippingInfo:{email:'test@example.invalid'},...fields});
+const data={
+  orders:[
+    makeOrder('A',{fulfilledBy:'Admin1',createdManually:true,manualOrderCreatedBy:'uid-b'}),
+    makeOrder('B',{date:'2026-09-10',fulfilledBy:'mcpoleca@gmail.com',shippingInfo:{email:'other@example.invalid'}}),
+    makeOrder('C',{fulfilledBy:'Admin1',createdManually:true,manualOrderCreatedBy:'uid-a',total:40,items:[{productId:2,name:'Cabo',quantity:1}]}),
+    makeOrder('D',{fulfilledBy:'Admin1',items:['Registo antigo']}),
+    makeOrder('E',{fulfilledBy:'Gestor desconhecido'}),
+    makeOrder('F',{status:'Cancelado',fulfilledBy:'Admin2'}),
+    makeOrder('G',{status:'Devolvido',fulfilledBy:'Admin2'}),
+    makeOrder('H',{status:'Pago',fulfilledBy:'Admin2'}),
+    makeOrder('I',{date:'2027-01-02',fulfilledBy:'Admin2'}),
+    makeOrder('J',{date:'2026-12-29',fulfilledBy:'Admin2'}),
+    makeOrder('K',{date:'bad',fulfilledBy:'Admin2'}),
+    makeOrder('L',{preorder:{kind:'PREORDER',status:'DEPOSIT_RECEIVED'}}),
+    makeOrder('#B',{fulfilledBy:'Admin2'}),
+  ],
+  users:[{id:'uid-a',email:'filipe_coval_90@hotmail.com',pointsHistory:[{date:'2026-10-10',amount:20},{date:'2026-10-12',amount:-10}]},{id:'uid-b',email:'mcpoleca@gmail.com',name:'Colega'}],
+  audit:[
+    {id:'createA',action:'create_manual_order',targetType:'Encomenda',targetId:'A',adminEmail:'mcpoleca@gmail.com',adminId:'uid-b',createdAt:'2026-03-08T10:00:00Z'},
+    {id:'client',action:'create_manual_order',targetType:'Encomenda',targetId:'E',adminEmail:'mcpoleca@gmail.com',actorType:'CLIENT',createdAt:'2026-03-08T10:00:00Z'},
+  ],
+  products:[{id:1,name:'Filamento PLA',category:'Impressão 3D',specs:{Material:'PLA'},description:'',price:12,stock:1,image:''},{id:2,name:'Cabo',category:'Acessórios',description:'',price:5,stock:1,image:''}],
+  afterSales:[{id:'caseB',orderId:'B',money:[{id:'r',kind:'CUSTOMER_REFUND',amount:25,status:'CONFIRMED',date:'2026-09-16'},{id:'pending',kind:'CUSTOMER_REFUND',amount:50,status:'PENDING',date:'2026-09-17'}]}],
+  storeReviews:[{id:'1',date:'2026-01-05',overall:5},{id:'2',date:'2026-10-05',overall:4},{id:'3',date:'2025-01-05',overall:1}],
+} as unknown as AdminSnapshot;
+const now=new Date('2026-12-21T18:00:00Z');
+const r=buildAnnualRecap(data,2026,now);
+assert.equal(r.store.orders,5);assert.equal(r.assigned,4);assert.equal(r.unassigned,1);assert.equal(r.undatedDelivered,1);
+assert.equal(r.admins.filipe.orders,2);assert.equal(r.admins.colega.orders,2);
+assert.equal(r.admins.filipe.prepared,3);assert.equal(r.admins.colega.manual,1);
+assert.equal(r.admins.colega.valueCents,17500);assert.equal(r.admins.filipe.valueCents,14000);
+assert.equal(r.store.valueCents,41500);assert.equal(r.store.units,7);assert.equal(r.store.filaments,6);
+assert.equal(r.store.missingItems,1);assert.equal(r.store.customers,2);assert.equal(r.store.bestMonth,2);
+assert.equal(r.rating,4.5);assert.equal(r.points,20);assert.equal(r.labels.colega,'Colega');
+assert.equal(buildAnnualRecap(data,2026,new Date('2027-01-01T10:00:00Z')).asOf.toISOString(),'2026-12-31T23:59:59.999Z');
+const conflict={...data,audit:[...data.audit,{id:'contradiction',action:'create_manual_order',targetType:'Encomenda',targetId:'A',adminEmail:'filipecoval90@gmail.com',createdAt:'2026-03-08T10:00:00Z'}]};
+assert.equal(buildAnnualRecap(conflict,2026,now).unassigned,2);
+const empty=buildAnnualRecap({...data,orders:[],users:[],storeReviews:[],afterSales:[]},2026,now);
+assert.equal(empty.store.bestMonth,null);assert.equal(empty.rating,null);assert.equal(empty.assigned,0);
+console.log('Annual recap: delivery/date filters, legacy admin aliases, exclusive attribution, preparation versus creation, conflicts, duplicates, unknowns, returns, monthly totals and real-data-only empty state: OK');
