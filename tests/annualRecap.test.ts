@@ -34,14 +34,14 @@ assert.equal(r.store.orders,5);assert.equal(r.assigned,4);assert.equal(r.unassig
 assert.equal(r.admins.filipe.orders,2);assert.equal(r.admins.colega.orders,2);
 assert.equal(r.admins.filipe.prepared,3);assert.equal(r.admins.colega.manual,1);
 assert.equal(r.admins.colega.valueCents,17500);assert.equal(r.admins.filipe.valueCents,14000);
-assert.equal(r.store.valueCents,41500);assert.equal(r.store.units,7);assert.equal(r.store.filaments,6);
+assert.equal(r.store.valueCents,41500);assert.equal(r.store.units,7);assert.equal(r.store.products.length,2);assert.equal(r.store.returningCustomers,1);
 assert.equal(r.store.missingItems,1);assert.equal(r.store.customers,2);assert.equal(r.store.bestMonth,2);
 assert.equal(r.rating,4.5);assert.equal(r.points,20);assert.equal(r.labels.colega,'Colega');
 assert.equal(buildAnnualRecap(data,2026,new Date('2027-01-01T10:00:00Z')).asOf.toISOString(),'2026-12-31T23:59:59.999Z');
 const conflict={...data,audit:[...data.audit,{id:'contradiction',action:'create_manual_order',targetType:'Encomenda',targetId:'A',adminEmail:'filipecoval90@gmail.com',createdAt:'2026-03-08T10:00:00Z'}]};
 assert.equal(buildAnnualRecap(conflict,2026,now).unassigned,2);
 const empty=buildAnnualRecap({...data,orders:[],users:[],storeReviews:[],afterSales:[]},2026,now);
-assert.equal(empty.store.bestMonth,null);assert.equal(empty.rating,null);assert.equal(empty.assigned,0);
+assert.equal(empty.store.returningCustomers,0);assert.equal(empty.store.products.length,0);assert.equal(empty.store.bestMonth,null);assert.equal(empty.rating,null);assert.equal(empty.assigned,0);
 const customerData={...data,
   users:[{id:'uid-a',email:'filipe_coval_90@hotmail.com',tier:'Prata',totalSpent:257,loyaltyPoints:47},
     {id:'uid-b',email:'mcpoleca@gmail.com',name:'Rodrigo',tier:'Ouro',totalSpent:1234.56,loyaltyPoints:1990,pointsHistory:[{date:'2026-03-01',amount:150},{date:'2026-04-01',amount:-25},{date:'2025-04-01',amount:200}]}],
@@ -64,6 +64,10 @@ assert.equal(accountResult.accounts.colega.credited,150);
 assert.equal(accountResult.accounts.colega.debited,25);
 assert.equal(accountResult.accounts.filipe.metrics.orders,0);
 assert.equal(accountResult.admins.colega.orders,1);
+assert.equal(accountResult.accounts.colega.metrics.returningCustomers,1);
+assert.equal(accountResult.accounts.colega.metrics.products.length,1);
+const unknownCustomer=buildAnnualRecap({...data,orders:[makeOrder('unknown-1',{shippingInfo:{}}),makeOrder('unknown-2',{shippingInfo:{}})]} as unknown as AdminSnapshot,2026,now);
+assert.equal(unknownCustomer.store.orders,2);assert.equal(unknownCustomer.store.customers,0);assert.equal(unknownCustomer.store.returningCustomers,0);
 assert.equal(empty.accounts.colega.lifetimeSpentCents,null);
 const loop=makeRecapLoop(22050);
 assert.equal(loop.length,16*22050);assert.equal(loop[0],0);assert.equal(loop.at(-1),0);

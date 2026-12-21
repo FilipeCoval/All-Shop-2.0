@@ -1,5 +1,4 @@
 import type { AdminAuditEntry, AdminOrder, AdminOrderItem, AdminSnapshot } from '../adminTypes';
-import { filamentFacets } from '../../../domain/catalogSearch';
 
 export const RECAP_YEAR = 2026;
 export const MONTHS = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -31,9 +30,9 @@ type EvidenceOrder=AdminOrder & {createdManually?:boolean;manualOrderCreatedBy?:
 type EvidenceAudit=AdminAuditEntry & {adminId?:string};
 type RecapInput=Pick<AdminSnapshot,'orders'|'audit'|'products'|'users'|'afterSales'|'storeReviews'>;
 type ProductCount={name:string;quantity:number;category?:string};
-type OrderRow={order:AdminOrder;month:number;owner:RecapAdmin|null;manual:RecapAdmin|null;prepared:RecapAdmin|null;valueCents:number|null;items:ProductCount[];filaments:number;customer:string|null};
+type OrderRow={order:AdminOrder;month:number;owner:RecapAdmin|null;manual:RecapAdmin|null;prepared:RecapAdmin|null;valueCents:number|null;items:ProductCount[];customer:string|null};
 export type RecapMetrics={
-  orders:number;units:number;customers:number;valueCents:number;knownValues:number;filaments:number;
+  orders:number;units:number;customers:number;valueCents:number;knownValues:number;returningCustomers:number;
   products:ProductCount[];categories:ProductCount[];months:number[];bestMonth:number|null;
   prepared:number;manual:number;missingItems:number;
 };
@@ -49,13 +48,12 @@ const recordEvidence=(map:Map<string,Set<RecapAdmin>>,key:string,actor:RecapAdmi
 };
 const sortedCounts=(map:Map<string,ProductCount>)=>[...map.values()].sort((a,b)=>b.quantity-a.quantity||a.name.localeCompare(b.name,'pt'));
 function metrics(rows:OrderRow[],id?:RecapAdmin):RecapMetrics{
-  const result:RecapMetrics={orders:rows.length,units:0,customers:0,valueCents:0,knownValues:0,filaments:0,products:[],categories:[],months:Array(12).fill(0),bestMonth:null,prepared:0,manual:0,missingItems:0};
-  const products=new Map<string,ProductCount>(),categories=new Map<string,ProductCount>(),customers=new Set<string>();
+  const result:RecapMetrics={orders:rows.length,units:0,customers:0,valueCents:0,knownValues:0,returningCustomers:0,products:[],categories:[],months:Array(12).fill(0),bestMonth:null,prepared:0,manual:0,missingItems:0};
+  const products=new Map<string,ProductCount>(),categories=new Map<string,ProductCount>(),customers=new Map<string,number>();
   rows.forEach(r=>{
     result.months[r.month]++;
-    if(r.customer)customers.add(r.customer);
+    if(r.customer)customers.set(r.customer,(customers.get(r.customer)??0)+1);
     if(r.valueCents!==null){result.valueCents+=r.valueCents;result.knownValues++;}
-    result.filaments+=r.filaments;
     if(!r.items.length)result.missingItems++;
     r.items.forEach(item=>{
       result.units+=item.quantity;
@@ -65,7 +63,7 @@ function metrics(rows:OrderRow[],id?:RecapAdmin):RecapMetrics{
     if(id&&r.prepared===id)result.prepared++;
     if(id&&r.manual===id)result.manual++;
   });
-  result.customers=customers.size;result.products=sortedCounts(products);result.categories=sortedCounts(categories);
+  result.customers=customers.size;result.returningCustomers=[...customers.values()].filter(count=>count>=2).length;result.products=sortedCounts(products);result.categories=sortedCounts(categories);
   const max=Math.max(...result.months);result.bestMonth=max>0?result.months.indexOf(max):null;
   return result;
 }
@@ -116,7 +114,7 @@ export function buildAnnualRecap(data:RecapInput,year=RECAP_YEAR,now=new Date())
     // One owner per delivered order. Manual entry is stronger evidence than preparation.
     // Contradictory manual creation evidence is not silently overridden.
     const owner=manualVotes.size>1?null:manual??prepared;
-    const items:ProductCount[]=[];let filaments=0;
+    const items:ProductCount[]=[];
     for(const raw of Array.isArray(order.items)?order.items:[]){
       if(!raw||typeof raw!=='object')continue;
       const item=raw as AdminOrderItem,q=validNumber(item.quantity??1);
@@ -126,11 +124,10 @@ export function buildAnnualRecap(data:RecapInput,year=RECAP_YEAR,now=new Date())
       if(!name)continue;
       const category=product?.category?.trim();
       items.push({name,quantity:q,category});
-      if(product?Boolean(filamentFacets(product)):/^filamentos?\b/i.test(name)&&!/^filamento\s+para\b/i.test(name))filaments+=q;
     }
     const value=validNumber(order.total);
     const uid=normalized(order.userId),email=customerByUid.get(uid)||normalized(order.shippingInfo?.email);
-    allRows.push({order,month:period(ms).month,owner,manual,prepared,valueCents:value===null?null:Math.max(0,cents(value)+(refundAdjustments.get(key)??0)),items,filaments,customer:email?'email:'+email:uid?'uid:'+uid:null});
+    allRows.push({order,month:period(ms).month,owner,manual,prepared,valueCents:value===null?null:Math.max(0,cents(value)+(refundAdjustments.get(key)??0)),items,customer:email?'email:'+email:uid?'uid:'+uid:null});
   }
   const store=metrics(allRows);
   const admins=Object.fromEntries((Object.keys(ADMIN_IDENTITIES) as RecapAdmin[]).map(id=>{
