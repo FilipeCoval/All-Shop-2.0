@@ -28,11 +28,11 @@ Testes: `npm run test:loyalty-preview`, `npm run lint`, `VERCEL_ENV=preview npm 
 ## Benefícios operacionais na simulação
 
 As ferramentas administrativas estão nos menus habituais, sem duplicação na Fidelização:
-- **Admin → Fidelização → Gestão de campanhas e recompensas**: configuração de ofertas e recompensas.
+- **Admin → Cupões e campanhas → Campanhas e recompensas (teste)**: configuração de ofertas e recompensas.
 - **Admin → Suporte → Atendimento prioritário (teste)**: fila de assistência por escalão.
 - **Admin → Pré-reservas → Fila prioritária (teste)**: gestão e atribuição de unidades por prioridade.
 
-Os menus Suporte e Pré-reservas abrem por defeito as operações reais existentes; as novas subáreas de teste têm uma indicação explícita de dados fictícios, não efetuam mutações reais e partilham a simulação guardada no navegador. Links e notificações de operações reais continuam a abrir a vista normal. O cliente encontra as mesmas operações em **AllPoints → Os teus benefícios**. O relógio de teste na Fidelização serve para avançar a abertura e expiração das campanhas.
+Os menus Cupões e campanhas, Suporte e Pré-reservas abrem por defeito as operações reais existentes; as novas subáreas de teste têm uma indicação explícita de dados fictícios, não efetuam mutações reais e partilham a simulação guardada no navegador. Links e notificações de operações reais continuam a abrir a vista normal. O cliente encontra as mesmas operações em **AllPoints → Os teus benefícios**. O relógio de teste na Fidelização serve para avançar a abertura e expiração das campanhas.
 
 - Campanhas: nome, escalão mínimo (ou exclusivamente um escalão), categoria fictícia, percentagem/teto, compra mínima, datas, antecipação Ouro+ até 30 dias, limite de utilizações por cliente e opção de pausar/reativar. A compra valida estes requisitos novamente; não basta selecionar um benefício na interface. As recompensas exclusivas Platina+ podem exigir AllPoints na compra. Não acumulam com vouchers ou AllCoins usados; o desconto reduz o valor sobre o qual se calculam novos pontos/cashback e a contribuição comercial. Cancelamento ou devolução total devolve os pontos usados e a utilização (se a campanha ainda estiver válida); devolução parcial mantém a utilização.
 - Apoio: todos os escalões podem abrir pedidos. Ouro ou superior recebe prioridade normal de serviço sobre os outros escalões, FIFO dentro de cada grupo; a equipa pode tratar urgências fora dessa ordem. A resposta e o estado são consultáveis pelo cliente fictício.

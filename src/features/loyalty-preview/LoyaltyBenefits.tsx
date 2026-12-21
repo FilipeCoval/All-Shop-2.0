@@ -59,7 +59,7 @@ function AdminPreorders({demo,commit}:Props){
 export type AdminBenefitSection = 'campaigns' | 'support' | 'preorders';
 export function AdminBenefits({section='campaigns',...props}:Props&{section?:AdminBenefitSection}){
  const headings={
-  campaigns:['Gestão de campanhas e recompensas','Cria ofertas por escalão. O atendimento prioritário e as filas de pré-reserva estão nos menus Suporte e Pré-reservas.'],
+  campaigns:['Gestão de campanhas e recompensas','Cria e gere promoções por escalão e recompensas exclusivas.'],
   support:['Atendimento por escalão','Experimenta a prioridade e as respostas a pedidos fictícios.'],
   preorders:['Pré-reservas por escalão','Experimenta a distribuição de unidades numa fila fictícia.'],
  };
