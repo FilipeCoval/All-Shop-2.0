@@ -1,5 +1,5 @@
 import { Activity, AlertTriangle, BellRing, Boxes, CircleDollarSign, ClipboardList, Database, FileBarChart, Headphones, History, Import, Layers, LayoutDashboard, LogOut, Megaphone, Moon, PackageCheck, PackagePlus, Plus, RefreshCw, Search, Star, Sun, TicketPercent, UsersRound, Wrench } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadAdminSnapshot, subscribeSupportTickets } from './adminApi';
 import type { AdminOrder, AdminSnapshot, InventoryLot, StockGroup } from './adminTypes';
 import { buildStockGroups } from './stockMetrics';
@@ -31,8 +31,10 @@ interface AdminDashboardProps {
   onToggleDarkMode: () => void;
 }
 
-type AdminTab = 'overview' | 'products' | 'orders' | 'preorders' | 'clients' | 'coupons' | 'support' | 'marketing' | 'waitlist' | 'imports' | 'cashback' | 'categories' | 'reports' | 'traffic' | 'reviews' | 'audit' | 'backups' | 'advanced';
-const adminTabs = new Set<AdminTab>(['overview', 'products', 'orders', 'preorders', 'clients', 'coupons', 'support', 'marketing', 'waitlist', 'imports', 'cashback', 'categories', 'reports', 'traffic', 'reviews', 'audit', 'backups', 'advanced']);
+const AnnualRecap = lazy(() => import('./recap-preview/AnnualRecap'));
+
+type AdminTab = 'recap-preview' | 'overview' | 'products' | 'orders' | 'preorders' | 'clients' | 'coupons' | 'support' | 'marketing' | 'waitlist' | 'imports' | 'cashback' | 'categories' | 'reports' | 'traffic' | 'reviews' | 'audit' | 'backups' | 'advanced';
+const adminTabs = new Set<AdminTab>(['recap-preview', 'overview', 'products', 'orders', 'preorders', 'clients', 'coupons', 'support', 'marketing', 'waitlist', 'imports', 'cashback', 'categories', 'reports', 'traffic', 'reviews', 'audit', 'backups', 'advanced']);
 const tabFromLocation = (): AdminTab => {
   const requested = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('tab');
   return requested && adminTabs.has(requested as AdminTab) ? requested as AdminTab : 'overview';
@@ -44,10 +46,12 @@ const orderDateValue = (date?: AdminOrder['date']) => {
   return Number.isFinite(value) ? value : 0;
 };
 const tabTitles: Record<AdminTab, string> = {
+  'recap-preview': 'Recap 2026',
   overview: 'Hoje na loja', products: 'Produtos e stock', orders: 'Encomendas', preorders: 'Pré-reservas', clients: 'Clientes', advanced: 'Ferramentas avançadas',
   coupons: 'Cupões', support: 'Suporte', marketing: 'Marketing', waitlist: 'Lista de espera', imports: 'Importações', cashback: 'Cashback', categories: 'Categorias', reports: 'Relatórios', traffic: 'Visitantes', reviews: 'Avaliações da loja', audit: 'Histórico', backups: 'Backups',
 };
 const tabDescriptions: Record<AdminTab, string> = {
+  'recap-preview': 'O ano da All-Shop e dos seus administradores, em retrospectiva.',
   overview: 'O que precisa da sua atenção, sem ruído.',
   products: 'Um único local para catálogo, preços, variantes e lotes.',
   orders: 'Acompanhe o pedido desde a entrada até à entrega.',
@@ -221,6 +225,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
           <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}><UsersRound /> Clientes</button>
           <button className={tab === 'support' ? 'active' : ''} onClick={() => setTab('support')}><Headphones /> Suporte{unreadSupportCount > 0 && <span className="admin-nav-count">{unreadSupportCount}</span>}</button>
           <button className={tab === 'reports' ? 'active' : ''} onClick={() => setTab('reports')}><FileBarChart /> Relatórios</button>
+          <button className={tab === 'recap-preview' ? 'active' : ''} onClick={() => { setTab('recap-preview'); setSearch(''); }}><Star /> Recap 2026</button>
           <button className={tab === 'traffic' ? 'active' : ''} onClick={() => setTab('traffic')}><Activity /> Visitantes</button>
           <button className={tab === 'reviews' ? 'active' : ''} onClick={() => setTab('reviews')}><Star /> Avaliações da loja</button>
           <p className="admin-nav-label">Crescimento</p>
@@ -245,7 +250,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
         <header className="admin-topbar">
           <div className="admin-page-heading"><p className="eyebrow">Centro de controlo</p><h1>{tabTitles[tab]}</h1><p className="admin-page-description">{tabDescriptions[tab]}</p></div>
           <div className="admin-actions">
-            {!['overview', 'marketing', 'cashback', 'reports', 'traffic', 'backups', 'advanced'].includes(tab) && <div className="admin-page-tools">
+            {!['overview', 'marketing', 'cashback', 'reports', 'traffic', 'backups', 'advanced', 'recap-preview'].includes(tab) && <div className="admin-page-tools">
               <label className="admin-search"><Search /><input aria-label={`Pesquisar em ${tabTitles[tab].toLocaleLowerCase('pt')}`} placeholder={`Pesquisar em ${tabTitles[tab].toLocaleLowerCase('pt')}…`} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
               {tab === 'orders' && <div className="order-create-actions"><button className="manual-order-button" type="button" onClick={() => setManualOrderOpen(true)}><Plus /> Nova encomenda</button></div>}
             </div>}
@@ -324,6 +329,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
         {data && tab === 'cashback' && <AdminCashbackSection lots={data.lots} onChanged={refresh} />}
         {data && tab === 'categories' && <CategoriesSection categories={data.categories} search={search} onCreate={() => setActionTarget({ kind: 'category', value: null })} onEdit={(category) => setActionTarget({ kind: 'category', value: category })} onChanged={refresh} />}
 {data && tab === 'reports' && <ReportsSection afterSales={data.afterSales} orders={data.orders} groups={stockGroups} users={data.users} categories={data.categories} />}
+        {data && tab === 'recap-preview' && <Suspense fallback={<div className="admin-loading"><RefreshCw className="spin" /> A preparar o recap…</div>}><AnnualRecap data={data} email={email}/></Suspense>}
         {data && tab === 'audit' && <AuditSection entries={data.audit} search={search} />}
         {data && tab === 'backups' && <BackupsSection data={data} />}
         {data && tab === 'advanced' && <AdminAdvancedTools groups={stockGroups} orders={data.orders} users={data.users} reviewingCatalog={catalogReviewBusy} onRecoverTelegram={() => setTelegramRecoveryOpen(true)} onReviewCatalog={() => void reviewCatalog()} onStock={(group) => { setSelectedStock(group); setSelectedOrder(null); }} onOrder={(order) => { setSelectedOrder(order); setSelectedStock(null); }} onClient={(client) => setActionTarget({ kind: 'client', value: client, advancedTools: true })} />}

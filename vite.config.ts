@@ -33,7 +33,7 @@ export default defineConfig({
           cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/admin(?:\/|$)/, /^\/api\//],
-          globIgnores: ['admin.html', 'admin-sw.js', 'admin-build.json', 'assets/admin-*.js', 'assets/admin-*.css'],
+          globIgnores: ['admin.html', 'admin-sw.js', 'admin-build.json', 'assets/admin-*.js', 'assets/admin-*.css', 'assets/AnnualRecap-*.js', 'assets/AnnualRecap-*.css'],
           runtimeCaching: [
             {
               urlPattern: ({ request }) => request.destination === 'image',
