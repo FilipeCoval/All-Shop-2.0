@@ -56,9 +56,15 @@ function AdminPreorders({demo,commit}:Props){
  {queue.length>0&&<ol className="lp-reservation-queue">{queue.map(r=><li key={r.id}><div><strong><Name demo={demo} id={r.customerId}/></strong><small>{r.level} · {priorityLabel(r.priority)} · dia {r.day}</small></div><button className="lp-btn secondary small" onClick={()=>commit(d=>cancelPreorder(d,r.id),'Pedido cancelado.')}>Cancelar</button></li>)}</ol>}
  {allocated.length>0&&<><h4>Unidades atribuídas</h4>{allocated.map(r=><div key={r.id} className="lp-movement"><span><Check size={16}/></span><div><strong><Name demo={demo} id={r.customerId}/></strong><small>{r.level}</small></div><button className="lp-btn secondary small" onClick={()=>commit(d=>cancelPreorder(d,r.id),'Unidade libertada.')}>Libertar unidade</button></div>)}</>}</article>})}</div></>
 }
-export function AdminBenefits(props:Props){
- const [tab,setTab]=useState(0);
- return <Card><div className="lp-section-title"><div><h2>Gestão de benefícios</h2><p>Controla as vantagens reais da simulação sem alterar os clientes, encomendas ou stock da loja.</p></div><span className="lp-chip">Dia {props.demo.day}</span></div><Tabs tab={tab} setTab={setTab}/>{tab===0?<AdminCampaigns {...props}/>:tab===1?<AdminSupport {...props}/>:<AdminPreorders {...props}/>}</Card>
+export type AdminBenefitSection = 'campaigns' | 'support' | 'preorders';
+export function AdminBenefits({section='campaigns',...props}:Props&{section?:AdminBenefitSection}){
+ const headings={
+  campaigns:['Gestão de campanhas e recompensas','Cria ofertas por escalão. O atendimento prioritário e as filas de pré-reserva estão nos menus Suporte e Pré-reservas.'],
+  support:['Atendimento por escalão','Experimenta a prioridade e as respostas a pedidos fictícios.'],
+  preorders:['Pré-reservas por escalão','Experimenta a distribuição de unidades numa fila fictícia.'],
+ };
+ const [title,detail]=headings[section];
+ return <Card><div className="lp-section-title"><div><h2>{title}</h2><p>{detail}</p></div><span className="lp-chip">Dia {props.demo.day}</span></div>{section==='campaigns'?<AdminCampaigns {...props}/>:section==='support'?<AdminSupport {...props}/>:<AdminPreorders {...props}/>}</Card>
 }
 function ClientCampaigns({demo,customerId,onCampaign}:{demo:LoyaltyDemo;customerId:string;onCampaign:(id:string)=>void}){
  const a=accountFor(demo,customerId);

@@ -74,7 +74,16 @@ const tabDescriptions: Record<AdminTab, string> = {
 };
 
 export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }: AdminDashboardProps) {
-  const [tab, setTab] = useState<AdminTab>(() => tabFromLocation());
+  const [tab, setTabState] = useState<AdminTab>(() => tabFromLocation());
+  const [operationPreview, setOperationPreview] = useState(() => loyaltyPreviewEnabled && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('benefits') === '1');
+  // Normal navigation (including real order/ticket notifications) always opens
+  // the existing operational screen, never a fictional queue.
+  const setTab = useCallback((next: AdminTab) => {
+    setOperationPreview(false);
+    setTabState(next);
+  }, []);
+  const operationTab = tab === 'support' || tab === 'preorders' ? tab : null;
+  const showOperationPreview = loyaltyPreviewEnabled && operationTab !== null && operationPreview;
   const [data, setData] = useState<AdminSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -183,7 +192,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
       setTab(isPreorderWorkflowOrder(order) ? 'preorders' : 'orders');
       setSelectedOrder(order);
     }
-  }, [data]);
+  }, [data, setTab]);
 
   const stockGroups = useMemo(
     () => data ? buildStockGroups(data.lots, data.products, data.reservations) : [],
@@ -251,7 +260,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
         <header className="admin-topbar">
           <div className="admin-page-heading"><p className="eyebrow">Centro de controlo</p><h1>{tabTitles[tab]}</h1><p className="admin-page-description">{tabDescriptions[tab]}</p></div>
           <div className="admin-actions">
-            {!['overview', 'marketing', 'cashback', 'reports', 'traffic', 'backups', 'advanced', 'loyalty-preview'].includes(tab) && <div className="admin-page-tools">
+            {!showOperationPreview && !['overview', 'marketing', 'cashback', 'reports', 'traffic', 'backups', 'advanced', 'loyalty-preview'].includes(tab) && <div className="admin-page-tools">
               <label className="admin-search"><Search /><input aria-label={`Pesquisar em ${tabTitles[tab].toLocaleLowerCase('pt')}`} placeholder={`Pesquisar em ${tabTitles[tab].toLocaleLowerCase('pt')}…`} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
               {tab === 'orders' && <div className="order-create-actions"><button className="manual-order-button" type="button" onClick={() => setManualOrderOpen(true)}><Plus /> Nova encomenda</button></div>}
             </div>}
@@ -276,8 +285,14 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
           </div>
         </header>
 
-        {tab !== 'loyalty-preview' && error && <div className="admin-error">{error}</div>}
-        {tab !== 'loyalty-preview' && loading && !data && <div className="admin-loading"><RefreshCw className="spin" /> A carregar dados protegidos…</div>}
+        {loyaltyPreviewEnabled && operationTab && <div className="lot-filters" role="group" aria-label={operationTab === 'support' ? 'Área de suporte' : 'Área de pré-reservas'}>
+          <button type="button" className={!showOperationPreview ? 'active' : ''} aria-pressed={!showOperationPreview} onClick={() => setOperationPreview(false)}>{operationTab === 'support' ? 'Pedidos da loja' : 'Pré-reservas da loja'}</button>
+          <button type="button" className={showOperationPreview ? 'active' : ''} aria-pressed={showOperationPreview} onClick={() => setOperationPreview(true)}>{operationTab === 'support' ? 'Atendimento prioritário (teste)' : 'Fila prioritária (teste)'}</button>
+        </div>}
+        {showOperationPreview && operationTab && LoyaltyPreview && <Suspense fallback={<div className="admin-loading"><RefreshCw className="spin" /> A carregar benefícios…</div>}><LoyaltyPreview key={operationTab} mode="admin" adminSection={operationTab}/></Suspense>}
+
+        {tab !== 'loyalty-preview' && !showOperationPreview && error && <div className="admin-error">{error}</div>}
+        {tab !== 'loyalty-preview' && !showOperationPreview && loading && !data && <div className="admin-loading"><RefreshCw className="spin" /> A carregar dados protegidos…</div>}
 
         {tab === 'loyalty-preview' && LoyaltyPreview && <Suspense fallback={<div className="admin-loading"><RefreshCw className="spin" /> A carregar fidelização…</div>}><LoyaltyPreview mode="admin" /></Suspense>}
 
@@ -321,10 +336,10 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
         {data && tab === 'products' && <ProductsSection products={data.products} groups={stockGroups} search={search} onCreateProduct={() => { setEditingProduct(null); setCatalogEditorOpen(true); }} onEditProduct={(product) => { setEditingProduct(product); setCatalogEditorOpen(true); }} onCreateLot={(productId) => { setEditingLot(null); setInitialLotProductId(productId); setLotEditorOpen(true); }} onOpenStock={(group) => { setSelectedStock(group); setSelectedOrder(null); }} />}
         {data && tab === 'traffic' && <TrafficSection />}
         {data && tab === 'orders' && <OrdersSection orders={data.orders.filter((order) => !isPreorderWorkflowOrder(order))} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} />}
-        {data && tab === 'preorders' && <PreordersSection orders={data.orders} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} />}
+        {data && tab === 'preorders' && !showOperationPreview && <PreordersSection orders={data.orders} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} />}
         {data && tab === 'clients' && <ClientsSection users={data.users} search={search} onOpen={(user) => setActionTarget({ kind: 'client', value: user })} />}
         {data && tab === 'coupons' && <CouponsSection coupons={data.coupons} products={data.products} search={search} onCreate={() => setActionTarget({ kind: 'coupon', value: null })} onEdit={(coupon) => setActionTarget({ kind: 'coupon', value: coupon })} />}
-        {data && tab === 'support' && <SupportSection tickets={data.tickets} requests={data.requests} search={search} onTicket={(ticket) => setActionTarget({ kind: 'ticket', value: ticket })} onRequest={(request) => setActionTarget({ kind: 'request', value: request })} />}
+        {data && tab === 'support' && !showOperationPreview && <SupportSection tickets={data.tickets} requests={data.requests} search={search} onTicket={(ticket) => setActionTarget({ kind: 'ticket', value: ticket })} onRequest={(request) => setActionTarget({ kind: 'request', value: request })} />}
         {data && tab === 'reviews' && <StoreReviewsSection reviews={data.storeReviews} onChanged={refresh} />}
         {data && tab === 'marketing' && <MarketingSection users={data.users} onSent={refresh} />}
         {data && tab === 'waitlist' && <StockWaitlistSection alerts={data.stockAlerts} groups={stockGroups} onChanged={refresh} />}

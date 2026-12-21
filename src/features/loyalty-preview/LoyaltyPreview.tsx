@@ -1,7 +1,7 @@
 import { useState, useEffect, type FormEvent, type ReactNode } from 'react';
 import { ArrowDownLeft, ArrowLeft, ArrowRight, Award, BadgeCheck, Check, ChevronDown, CircleHelp, Coins, Copy, Crown, Gem, Gift, History, LayoutDashboard, Medal, Minus, PackageCheck, Plus, RotateCcw, Settings, ShieldCheck, ShoppingBag, Sparkles, Ticket, Trophy, UsersRound, Wallet } from 'lucide-react';
 import { LEVELS, LEVEL_BENEFITS, REWARDS, initialLoyaltyDemo, accountFor, multiplierFor, quoteBasket, createDemoOrder, deliverDemoOrder, advanceDemoDays, cancelDemoOrder, returnDemoOrder, redeemDemoPoints, setAmbassador, validateLoyaltySettings, orderEconomics, type LoyaltyDemo, type LoyaltySettings, type LoyaltyLevel, type BasketInput, type DemoOrder } from '../../domain/loyaltyPreview';
-import { AdminBenefits, ClientBenefits } from './LoyaltyBenefits';
+import { AdminBenefits, ClientBenefits, type AdminBenefitSection } from './LoyaltyBenefits';
 import { DEMO_CATEGORIES, campaignBlockReason, campaignAudienceMatches, type DemoCategory } from '../../domain/loyaltyPreview';
 import './loyaltyPreview.css';
 
@@ -136,9 +136,10 @@ function AdminView({demo,commit,onSelect,onCheckout}:{demo:LoyaltyDemo;commit:Co
  <SettingsForm key={JSON.stringify(demo.settings)} demo={demo} commit={commit}/>
  </>;
 }
-export function LoyaltyPreview({mode, compact=false, onExit}:{mode:'customer'|'admin';compact?:boolean;onExit?:()=>void}) {
+export function LoyaltyPreview({mode, compact=false, onExit, adminSection}:{mode:'customer'|'admin';compact?:boolean;onExit?:()=>void;adminSection?:Exclude<AdminBenefitSection,'campaigns'>}) {
  const [demo,setDemo]=useState(loadDemo);
  const admin=mode==='admin';
+ const operation=admin?adminSection:undefined;
  const query=admin?location.search:location.hash.split('?')[1]||'';
  const params=new URLSearchParams(query);
  const referral=params.get('demoRef')?.toUpperCase()||'';
@@ -158,11 +159,11 @@ export function LoyaltyPreview({mode, compact=false, onExit}:{mode:'customer'|'a
  const changeView=(v:typeof view)=>{setView(v);window.scrollTo({top:0,behavior:'auto'});};
  const openCustomer=(id:string)=>window.open(`/#allpoints?demo=1&demoCustomer=${encodeURIComponent(id)}`,'_blank','noopener,noreferrer');
  return <div className={`lp-app ${admin?'lp-admin':'lp-store'} ${compact?'lp-compact':''}`}>
-  <div className="lp-testbar"><div className="lp-testbar-inner"><div className="lp-test-label"><span className="lp-test-dot"/><div><strong>Modo de demonstração</strong><small>Dados fictícios · não altera a loja real</small></div></div><div className="lp-test-controls"><label className="lp-profile"><span>Cliente de teste</span><select aria-label="Cliente de teste" value={customerId} onChange={e=>{setCustomerId(e.target.value);setSelectedCampaign('');setNotice(null);}}>{demo.customers.map(c=><option key={c.id} value={c.id}>{c.name} · {accountFor(demo,c.id).level}</option>)}</select></label><button className="lp-btn secondary small" onClick={()=>{if(window.confirm('Repor a simulação? Todas as compras e regras fictícias desta sessão serão eliminadas.')){persist(initialLoyaltyDemo());setNotice({message:'Simulação reposta.'});}}}><RotateCcw size={15}/> Repor</button></div></div></div>
+  <div className="lp-testbar"><div className="lp-testbar-inner"><div className="lp-test-label"><span className="lp-test-dot"/><div><strong>Modo de demonstração</strong><small>Dados fictícios · não altera a loja real</small></div></div>{!operation&&<div className="lp-test-controls"><label className="lp-profile"><span>Cliente de teste</span><select aria-label="Cliente de teste" value={customerId} onChange={e=>{setCustomerId(e.target.value);setSelectedCampaign('');setNotice(null);}}>{demo.customers.map(c=><option key={c.id} value={c.id}>{c.name} · {accountFor(demo,c.id).level}</option>)}</select></label><button className="lp-btn secondary small" onClick={()=>{if(window.confirm('Repor a simulação? Todas as compras e regras fictícias desta sessão serão eliminadas.')){persist(initialLoyaltyDemo());setNotice({message:'Simulação reposta.'});}}}><RotateCcw size={15}/> Repor</button></div>}</div></div>
   <div className="lp-main">
-   <div className="lp-demo-actions">{admin?<a href={`/#allpoints?demo=1&demoCustomer=${encodeURIComponent(customerId)}`} target="_blank" rel="noreferrer" className="lp-back"><Wallet size={16}/> Ver área do cliente de teste <ArrowRight size={14}/></a>:<>{onExit?<button className="lp-back" onClick={onExit}><ArrowLeft size={16}/> Voltar aos AllPoints atuais</button>:<a className="lp-back" href="#allpoints"><ArrowLeft size={16}/> Voltar aos AllPoints atuais</a>}<a className="lp-back" href={`${import.meta.env.DEV?'/admin.html':'/admin'}?tab=loyalty-preview`}><LayoutDashboard size={16}/> Administração de teste</a></>}</div>
+   <div className="lp-demo-actions">{operation?<a href="/#allpoints?demo=1" target="_blank" rel="noreferrer" className="lp-back"><Wallet size={16}/> Ver área do cliente de teste <ArrowRight size={14}/></a>:admin?<a href={`/#allpoints?demo=1&demoCustomer=${encodeURIComponent(customerId)}`} target="_blank" rel="noreferrer" className="lp-back"><Wallet size={16}/> Ver área do cliente de teste <ArrowRight size={14}/></a>:<>{onExit?<button className="lp-back" onClick={onExit}><ArrowLeft size={16}/> Voltar aos AllPoints atuais</button>:<a className="lp-back" href="#allpoints"><ArrowLeft size={16}/> Voltar aos AllPoints atuais</a>}<a className="lp-back" href={`${import.meta.env.DEV?'/admin.html':'/admin'}?tab=loyalty-preview`}><LayoutDashboard size={16}/> Administração de teste</a></>}</div>
    {notice&&<div className={`lp-notice ${notice.error?'error':''}`} role={notice.error?'alert':'status'}><span>{notice.message}</span><button aria-label="Fechar aviso" onClick={()=>setNotice(null)}>×</button></div>}{storageFailed&&<p className="lp-error">O navegador não permite guardar esta simulação. As alterações mantêm-se apenas até fechar a página.</p>}
-   {view==='checkout'?<CheckoutDemo key={customerId} account={account} demo={demo} commit={commit} onBack={()=>changeView('main')} referral={referral} admin={admin} initialCampaign={selectedCampaign}/>:admin?<AdminView demo={demo} commit={commit} onSelect={openCustomer} onCheckout={()=>{setSelectedCampaign('');changeView('checkout')}}/>:<ClientView account={account} demo={demo} commit={commit} onCheckout={()=>{setSelectedCampaign('');changeView('checkout')}} onCampaign={id=>{setSelectedCampaign(id);changeView('checkout')}}/>}
+   {operation?<AdminBenefits section={operation} demo={demo} commit={commit}/>:view==='checkout'?<CheckoutDemo key={customerId} account={account} demo={demo} commit={commit} onBack={()=>changeView('main')} referral={referral} admin={admin} initialCampaign={selectedCampaign}/>:admin?<AdminView demo={demo} commit={commit} onSelect={openCustomer} onCheckout={()=>{setSelectedCampaign('');changeView('checkout')}}/>:<ClientView account={account} demo={demo} commit={commit} onCheckout={()=>{setSelectedCampaign('');changeView('checkout')}} onCampaign={id=>{setSelectedCampaign(id);changeView('checkout')}}/>}
   </div>
  </div>;
 }
