@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {buildAnnualRecap,recapPhoto} from '../src/features/admin/recap-preview/recapModel';
-import {makeRecapLoop} from '../src/features/admin/recap-preview/recapAudio';
+import {buildAnnualRecap,recapPhoto,recapPhotoCandidates} from '../src/features/admin/recap-preview/recapModel';
+import {makeRecapLoop,RECAP_LOOP_SECONDS} from '../src/features/admin/recap-preview/recapAudio';
 import type {AdminSnapshot} from '../src/features/admin/adminTypes';
 const makeOrder=(id:string,fields:Record<string,unknown>={})=>({id,date:'2026-03-08T10:00:00Z',status:'Entregue',total:100,items:[{productId:1,name:'Filamento PLA',quantity:2}],shippingInfo:{email:'test@example.invalid'},...fields});
 const data={
@@ -77,11 +77,13 @@ const photoData={...data,orders:[
  ],products:[{...data.products[0],image:'',variants:[{name:'Preto',price:12,image:'https://example.invalid/variant.jpg'}]},{...data.products[1],image:'https://example.invalid/catalog.jpg'}]};
 const photos=buildAnnualRecap(photoData as unknown as AdminSnapshot,2026,now).store.products;
 assert.equal(photos.find(p=>p.name==='Filamento PLA')?.image,'https://example.invalid/variant.jpg');
-assert.equal(photos.find(p=>p.name==='Cabo')?.image,'https://example.invalid/order-image.jpg');
+assert.equal(photos.find(p=>p.name==='Cabo')?.image,'https://example.invalid/catalog.jpg');
+assert.deepEqual(photos.find(p=>p.name==='Cabo')?.photos,['https://example.invalid/catalog.jpg','https://example.invalid/order-image.jpg']);
 assert.equal(photos.find(p=>p.name==='Produto sem foto')?.image,undefined);
 assert.equal(recapPhoto('https://via.placeholder.com/300','/products/real.png'),'/products/real.png');
 assert.equal(recapPhoto('javascript:alert(1)','//example.invalid/image.jpg'),undefined);
 const loop=makeRecapLoop(22050);
-assert.equal(loop.length,16*22050);assert.equal(loop[0],0);assert.equal(loop.at(-1),0);
-assert.ok(loop.some(v=>Math.abs(v)>.05));assert.ok(loop.every(v=>Number.isFinite(v)&&Math.abs(v)<1));
+assert.equal(loop.length,Math.round(RECAP_LOOP_SECONDS*22050));assert.equal(loop[0],0);assert.equal(loop.at(-1),0);
+assert.ok(loop.some(v=>Math.abs(v)>.05));assert.ok(loop.every(v=>Number.isFinite(v)&&Math.abs(v)<.351));
+assert.deepEqual(recapPhotoCandidates('javascript:alert(1)','/product/real.png','/product/real.png','https://example.invalid/catalog.jpg'),['/product/real.png','https://example.invalid/catalog.jpg']);
 console.log('Annual recap: delivery/date filters, legacy admin aliases, exclusive attribution, preparation versus creation, conflicts, duplicates, unknowns, returns, monthly totals and real-data-only empty state: OK');
