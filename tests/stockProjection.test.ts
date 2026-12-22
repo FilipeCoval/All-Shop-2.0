@@ -90,3 +90,21 @@ assert.deepEqual(
 );
 
 console.log('stock projection regressions: OK');
+
+{
+  const { hasReceiptCorrectionHold } = await import('../src/server/stockProjection.js');
+  const now = 100;
+  const whiteHold = { productId: 21, variantName: ' Branco ', quantity: 1, expiresAt: 200 };
+  assert.equal(hasReceiptCorrectionHold([whiteHold], 21, 'branco', now), true);
+  assert.equal(hasReceiptCorrectionHold([whiteHold], 21, 'Azul', now), false);
+  assert.equal(hasReceiptCorrectionHold([whiteHold], 22, 'Branco', now), false);
+  assert.equal(hasReceiptCorrectionHold([{ ...whiteHold, expiresAt: 99 }], 21, 'Branco', now), false);
+  assert.equal(hasReceiptCorrectionHold([{ ...whiteHold, variantName: '' }], 21, 'Branco', now), true);
+  assert.equal(hasReceiptCorrectionHold([{ ...whiteHold, expiresAt: 99, kind: 'ORDER' }], 21, 'Branco', now), true);
+  const variants = [{ name: 'Branco' }, { name: 'Azul' }];
+  const corrected = projectPublicStock(21, { variants }, [
+    { publicProductId: 21, variant: 'Branco', receiptStatus: 'IN_TRANSIT', quantityBought: 2 },
+    { publicProductId: 21, variant: 'Azul', receiptStatus: 'RECEIVED', quantityBought: 1 },
+  ], []);
+  assert.deepEqual(corrected.variants?.map(v => v.stock), [0, 1]);
+}
