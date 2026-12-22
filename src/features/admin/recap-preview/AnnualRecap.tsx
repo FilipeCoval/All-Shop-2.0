@@ -4,6 +4,8 @@ import {ArrowLeft,ArrowRight,CalendarDays,Coins,Download,Gift,Maximize,Package,P
 import type {AdminSnapshot} from '../adminTypes';
 import {adminFromAlias,buildAnnualRecap,MONTHS,type AnnualRecap as RecapData,type RecapMetrics,type RecapProfile} from './recapModel';
 import {createRecapAudio,type RecapAudio} from './recapAudio';
+import { AchievementBadge } from '../../achievements/AchievementBadge';
+import { ACHIEVEMENT_LEVELS, achievementLevel } from '../../../domain/annualAchievements';
 import './recapPreview.css';
 
 const number=(n:number)=>new Intl.NumberFormat('pt-PT',{maximumFractionDigits:0}).format(n);
@@ -21,8 +23,12 @@ function MonthChart({metrics}:{metrics:RecapMetrics}){
   const max=Math.max(1,...metrics.months);
   return <div className="recap-chart" aria-label="Encomendas entregues por mês">{metrics.months.map((count,i)=><div key={i} className={metrics.bestMonth===i?'peak':''}><span>{count?number(count):'–'}</span><div className="recap-bar-track"><i style={{height:count?Math.max(4,count/max*100)+'%':'2px'}}/></div><small>{MONTHS[i].slice(0,3)}</small></div>)}</div>;
 }
+function ProductPhoto({name,image}:{name:string;image?:string}){
+  const [failed,setFailed]=useState(false);
+  return <span className="recap-product-photo">{image&&!failed?<img src={image} alt={name} onError={()=>setFailed(true)} referrerPolicy="no-referrer"/>:<Package size={23} aria-label="Fotografia indisponível"/>}</span>;
+}
 function TopProducts({metrics}:{metrics:RecapMetrics}){
-  return <div className="recap-top-products">{metrics.products.length?metrics.products.slice(0,3).map((p,i)=><div key={p.name}><span className="recap-top-rank">{i+1}</span><div><strong>{p.name}</strong><small>{p.category||'Produto'}</small></div><b>{number(p.quantity)} <small>un.</small></b></div>):<p className="recap-empty">Ainda não há artigos registados nas encomendas deste período.</p>}</div>;
+  return <div className="recap-top-products">{metrics.products.length?metrics.products.slice(0,3).map((p,i)=><div key={p.name}><span className="recap-top-rank">{i+1}</span><ProductPhoto key={p.image??p.name} name={p.name} image={p.image}/><div><strong>{p.name}</strong><small>{p.category||'Produto'}</small></div><b>{number(p.quantity)} <small>un.</small></b></div>):<p className="recap-empty">Ainda não há artigos registados nas encomendas deste período.</p>}</div>;
 }
 type PersonalMode='client'|'admin';
 const displayNumber=(v:number|null)=>v===null?'—':number(v);
@@ -31,6 +37,7 @@ function makeSlides(data:RecapData,profile:RecapProfile,mode:PersonalMode):Slide
   if(profile!=='loja'&&mode==='client'){
     const a=data.accounts[profile],m=a.metrics,firstName=data.labels[profile].split(' ')[0],year=data.year;
     const tier=a.tiers.join(' / ')||'—';
+    const medalLevel=ACHIEVEMENT_LEVELS.slice().reverse().find(level=>a.tiers.some(t=>achievementLevel(t)===level));
     const annualValue=m.knownValues?money(m.valueCents):'—';
     return [
       {title:firstName+', este foi o teu '+year,subtitle:'O teu percurso na All-Shop, através das encomendas ligadas à tua conta.',accent:'orange',
@@ -40,7 +47,7 @@ function makeSlides(data:RecapData,profile:RecapProfile,mode:PersonalMode):Slide
       {title:'Os teus favoritos',subtitle:'Os produtos que mais aparecem nas encomendas da tua conta.',accent:'violet',
         body:<><TopProducts metrics={m}/><div className="recap-pair"><Metric label="Categoria favorita" value={m.categories[0]?.name||'—'}/><Metric label="Produtos diferentes" value={number(m.products.length)}/></div></>},
       {title:'A tua fidelidade conta',subtitle:'O teu saldo e escalão atuais, e os movimentos do histórico de '+year+'.',accent:'gold',
-        body:<><div className="recap-symbol"><Gift size={34}/></div><BigNumber value={displayNumber(a.balance)} label="AllPoints no saldo atual"/><div className="recap-pair"><Metric label="AllPoints creditados no ano" value={number(a.credited)}/><Metric label="AllPoints debitados no ano" value={number(a.debited)}/></div><Metric label="Escalão atual" value={tier} detail={a.accounts>1?'Valores agregados das contas do perfil, sem transferência de pontos.':undefined}/></>},
+        body:<><div className="recap-symbol"><Gift size={34}/></div><BigNumber value={displayNumber(a.balance)} label="AllPoints no saldo atual"/>{medalLevel&&<div className="recap-medal-preview"><AchievementBadge medal={{year,level:medalLevel}} large provisional/><div><strong>A tua medalha anual</strong><small>Projeção com base no escalão atual. A medalha definitiva só é atribuída após o fecho do ano.</small></div></div>}<div className="recap-pair"><Metric label="AllPoints creditados no ano" value={number(a.credited)}/><Metric label="AllPoints debitados no ano" value={number(a.debited)}/></div>{!medalLevel&&<Metric label="Escalão atual" value={tier} detail={a.accounts>1?'Valores agregados das contas do perfil, sem transferência de pontos.':undefined}/>}</>},
       {title:'O teu mês em destaque',subtitle:'Encomendas entregues da conta, pela data da encomenda.',accent:'blue',
         body:<><BigNumber value={m.bestMonth===null?'—':MONTHS[m.bestMonth]} label={m.bestMonth===null?'Sem encomendas entregues':number(m.months[m.bestMonth])+' encomendas entregues'}/><MonthChart metrics={m}/></>},
       {title:'O próximo nível está a chegar!',subtitle:'Obrigado por fazeres parte da All-Shop. Que venha 2027!',accent:'orange',

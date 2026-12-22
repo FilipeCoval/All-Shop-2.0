@@ -44,6 +44,9 @@ const PreviewNotificationSettings = import.meta.env.VITE_LOYALTY_PREVIEW === 'tr
   ? React.lazy(() => import('../src/features/loyalty-preview/ProfileNotificationSettings').then(m => ({ default: m.ProfileNotificationSettings })))
   : null;
 
+const PreviewAchievements = import.meta.env.VITE_LOYALTY_PREVIEW === 'true'
+  ? React.lazy(() => import('../src/features/loyalty-preview/AnnualAchievementsPreview').then(m => ({ default: m.ProfileAchievementsPreview })))
+  : null;
 type ActiveTab = 'overview' | 'orders' | 'profile' | 'addresses' | 'wishlist' | 'points' | 'support' | 'requests';
 
 const formatCurrency = (value: number) => 
@@ -1149,6 +1152,8 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                           <button type="submit" className="bg-primary text-white px-8 py-3 rounded-xl font-bold shadow-lg hover:bg-blue-600 transition-colors flex items-center gap-2"><Save size={20}/> Guardar Alterações</button>
                       </form>
                   </div>
+
+                  {PreviewAchievements && <React.Suspense fallback={<p className="text-sm text-gray-500">A carregar conquistas…</p>}><PreviewAchievements /></React.Suspense>}
 
                   {/* Configurações de Notificação */}
                   <div className="bg-white dark:bg-[#0f172a] rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800 overflow-hidden">

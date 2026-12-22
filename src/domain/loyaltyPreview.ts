@@ -74,6 +74,7 @@ export type DemoNotification = {
   title:string; message:string; read:boolean;
 };
 export type LoyaltyDemo = {
+  achievementYear?:number; annualAchievements?:Record<string,import('./annualAchievements').AnnualAchievement[]>; achievementVisibility?:Record<string,boolean>;
   version: 2; day: number; settings: LoyaltySettings; customers: DemoCustomer[];
   orders: DemoOrder[]; vouchers: DemoVoucher[]; nextId: number;
   notifications?: DemoNotification[]; notificationPreferences?:Record<string,Partial<Record<DemoNotificationKind,boolean>>>; campaigns?: Campaign[]; supportRequests?: SupportRequest[]; preorderOffers?: PreorderOffer[]; preorderRequests?: PreorderRequest[];

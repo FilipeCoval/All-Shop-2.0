@@ -6,6 +6,9 @@ import {  storage, db , modularDb } from '../services/firebaseConfig';
 import { doc, updateDoc, increment, arrayUnion } from 'firebase/firestore';
 import { ref, uploadString, getDownloadURL } from 'firebase/storage';
 
+const PreviewAchievements=import.meta.env.VITE_LOYALTY_PREVIEW==='true'
+  ?React.lazy(()=>import('../src/features/loyalty-preview/AnnualAchievementsPreview').then(m=>({default:m.ReviewAchievementsPreview})))
+  :null;
 interface ReviewSectionProps {
   productId: number;
   reviews: Review[];
@@ -341,6 +344,7 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({ productId, reviews = [], 
         </div>
       )}
 
+      {PreviewAchievements&&<div className="mb-6"><React.Suspense fallback={null}><PreviewAchievements/></React.Suspense></div>}
       {/* Lista de Avaliações */}
       <div className="space-y-6">
         {productReviews.map((review) => (

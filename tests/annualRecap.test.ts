@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {buildAnnualRecap} from '../src/features/admin/recap-preview/recapModel';
+import {buildAnnualRecap,recapPhoto} from '../src/features/admin/recap-preview/recapModel';
 import {makeRecapLoop} from '../src/features/admin/recap-preview/recapAudio';
 import type {AdminSnapshot} from '../src/features/admin/adminTypes';
 const makeOrder=(id:string,fields:Record<string,unknown>={})=>({id,date:'2026-03-08T10:00:00Z',status:'Entregue',total:100,items:[{productId:1,name:'Filamento PLA',quantity:2}],shippingInfo:{email:'test@example.invalid'},...fields});
@@ -69,6 +69,18 @@ assert.equal(accountResult.accounts.colega.metrics.products.length,1);
 const unknownCustomer=buildAnnualRecap({...data,orders:[makeOrder('unknown-1',{shippingInfo:{}}),makeOrder('unknown-2',{shippingInfo:{}})]} as unknown as AdminSnapshot,2026,now);
 assert.equal(unknownCustomer.store.orders,2);assert.equal(unknownCustomer.store.customers,0);assert.equal(unknownCustomer.store.returningCustomers,0);
 assert.equal(empty.accounts.colega.lifetimeSpentCents,null);
+const photoData={...data,orders:[
+ makeOrder('photoA',{items:[{productId:1,name:'Filamento PLA',quantity:1,image:'https://via.placeholder.com/300'}]}),
+ makeOrder('photoB',{items:[{productId:1,name:'Filamento PLA',quantity:2,selectedVariant:'Preto',image:'javascript:alert(1)'}]}),
+ makeOrder('photoC',{items:[{productId:2,name:'Cabo',quantity:2,image:'https://example.invalid/order-image.jpg'}]}),
+ makeOrder('photoD',{items:[{productId:3,name:'Produto sem foto',quantity:1}]}),
+ ],products:[{...data.products[0],image:'',variants:[{name:'Preto',price:12,image:'https://example.invalid/variant.jpg'}]},{...data.products[1],image:'https://example.invalid/catalog.jpg'}]};
+const photos=buildAnnualRecap(photoData as unknown as AdminSnapshot,2026,now).store.products;
+assert.equal(photos.find(p=>p.name==='Filamento PLA')?.image,'https://example.invalid/variant.jpg');
+assert.equal(photos.find(p=>p.name==='Cabo')?.image,'https://example.invalid/order-image.jpg');
+assert.equal(photos.find(p=>p.name==='Produto sem foto')?.image,undefined);
+assert.equal(recapPhoto('https://via.placeholder.com/300','/products/real.png'),'/products/real.png');
+assert.equal(recapPhoto('javascript:alert(1)','//example.invalid/image.jpg'),undefined);
 const loop=makeRecapLoop(22050);
 assert.equal(loop.length,16*22050);assert.equal(loop[0],0);assert.equal(loop.at(-1),0);
 assert.ok(loop.some(v=>Math.abs(v)>.05));assert.ok(loop.every(v=>Number.isFinite(v)&&Math.abs(v)<1));
