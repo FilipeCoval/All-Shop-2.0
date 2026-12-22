@@ -1,3 +1,5 @@
+import { isFilament as isFilamentName, storedItemColor, storedItemOption } from '../../src/domain/filamentColor.js';
+export { fixedFilamentColor } from '../../src/domain/filamentColor.js';
 import { LOGO_SHARE_URL } from '../../constants.js';
 
 export const telegramText = (value: unknown, max = 500) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -51,24 +53,14 @@ export async function sendOperationsTelegramMessage(message: string, context: st
 }
 
 // Use only the variant/colour recorded on the order itself, never guess from a photo or stock.
-const optionText = (value: unknown) => typeof value === 'string' ? telegramText(value, 120) : '';
-const storedOption = (item: Record<string, any>) => optionText(item.selectedVariant)
-  || optionText(item.selectedVariant?.name) || optionText(item.variantName)
-  || optionText(item.variant) || optionText(item.variant?.name);
-export function fixedFilamentColor(product: Record<string, any>): string {
-  if (!/\bfilamentos?\b/i.test(optionText(product.name)) || (Array.isArray(product.variants) && product.variants.length > 0)) return '';
-  const spec = Object.entries(product.specs || {}).find(([key]) => /^(cor|color|colour)$/i.test(key.trim()))?.[1];
-  const color = optionText(spec) || optionText(product.color) || optionText(product.colour) || optionText(product.cor);
-  return /^(?:v[aá]rias?|diversas?|sortido|aleat[oó]ri[oa]|[àa] escolha|n[aã]o indicad[oa]|n\/a)(?:\b|$)/i.test(color) ? '' : color;
-}
 export function formatTelegramOrderItem(item: unknown, includePrice = false): string {
   if (typeof item === 'string') return `• ${telegramText(item, 125)}`;
   const line = item && typeof item === 'object' ? item as Record<string, any> : {};
   const name = telegramText(line.name, 150) || 'Artigo';
   const quantity = Math.max(1, Number(line.quantity) || 1);
-  const isFilament = /\bfilamentos?\b/i.test(name);
-  const color = isFilament ? optionText(line.color) || optionText(line.colour) || optionText(line.cor) : '';
-  const option = storedOption(line);
+  const isFilament = isFilamentName(name);
+  const color = storedItemColor(line);
+  const option = storedItemOption(line);
   const detail = isFilament
     ? (option || color ? `\n   🎨 Cor: ${option || color}` : '\n   ⚠️ Cor não indicada — verificar no painel')
     : (option ? `\n   Opção: ${option}` : '');

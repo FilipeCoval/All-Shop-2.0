@@ -14,6 +14,7 @@ import { amendmentBlocksDispatch, settledAmendmentPayment } from '../../domain/o
 import { cancelledOrderDeletionIssue } from '../cancelledOrderDeletion.js';
 import { adminAuditEntry, adminRequestId } from '../adminAudit.js';
 import { notifyTelegramOfFulfilledPreorder } from '../../../services/server/preorder-telegram.js';
+import { confirmedOrderColorUpdate } from '../../domain/filamentColor.js';
 import { fixedFilamentColor, notifyTelegramOfRecordedOrder } from '../../../services/server/order-telegram.js';
 import { mutateAfterSales } from '../afterSales.js';
 import { applyQuantityRelease, orderQuantityHolds, ownsOrderHold, prepareQuantityRelease, QUANTITY_RESERVATION_MODE } from '../orderQuantityReservations.js';
@@ -293,7 +294,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
       const result = await mutateAfterSales(await resolveExistingOrderRef(database, orderId), { ...request.body, orderId }, admin);
       return response.status(200).json({ success: true, ...result });
     }
-    if (!['set_status', 'update_tracking', 'review_request', 'recover_telegram_order', 'create_manual_order', 'fulfill_order', 'correct_fulfillment_serials', 'link_customer_account', 'confirm_preorder_deposit', 'confirm_preorder_balance', 'cancel_preorder', 'delete_cancelled_order'].includes(action)) throw new ApiError(400, 'Ação de encomenda inválida.');
+    if (!['set_status', 'update_tracking', 'review_request', 'recover_telegram_order', 'create_manual_order', 'fulfill_order', 'correct_fulfillment_serials', 'link_customer_account', 'confirm_preorder_deposit', 'confirm_preorder_balance', 'cancel_preorder', 'delete_cancelled_order', 'confirm_fixed_color'].includes(action)) throw new ApiError(400, 'Ação de encomenda inválida.');
     const creatingOrder = action === 'recover_telegram_order' || action === 'create_manual_order';
 
     // Uma compra feita como convidado pode ter um e-mail de entrega diferente
@@ -547,6 +548,28 @@ export default async function handler(request: VercelRequest, response: VercelRe
         || (action === 'set_status' && !['Enviado', 'Entregue'].includes(String(request.body?.status)))
         || (action === 'review_request' && request.body?.requestKind === 'cancellation' && request.body?.decision === 'approve')
       )) throw new ApiError(409, 'Esta encomenda tem pós-venda registado. Use Devoluções e trocas para preservar os S/N, o stock e os movimentos financeiros.');
+
+      if (action === 'confirm_fixed_color') {
+        const productId = Number(request.body?.productId);
+        if (!Number.isSafeInteger(productId) || productId <= 0) throw new ApiError(400, 'Produto inválido.');
+        const productSnapshot = await transaction.get(database.collection('products_public').doc(String(productId)));
+        if (!productSnapshot.exists) throw new ApiError(404, 'Produto não encontrado.');
+        let result;
+        try {
+          result = confirmedOrderColorUpdate(order, { ...productSnapshot.data(), id: productId }, text(request.body?.color, 120));
+        } catch (cause) {
+          throw new ApiError(409, cause instanceof Error ? cause.message : 'Não foi possível confirmar a cor.');
+        }
+        if (!result.changed) return withDocument({ ...order, id: orderId }, false);
+        transaction.update(orderRef, result.update);
+        transaction.set(database.collection('admin_audit_log').doc(), adminAuditEntry({
+          action, actor: { uid: admin.uid, email: admin.email },
+          target: { type: 'Encomenda', id: orderId, label: `#${orderId}` },
+          before: { productId, color: null }, after: { productId, color: result.color },
+          summary: 'Cor fixa do artigo confirmada pelo administrador. Sem alteração de stock ou variante.', requestId,
+        }));
+        return withDocument({ ...order, ...result.update, id: orderId });
+      }
 
       if (action === 'link_customer_account') {
         const account = accountToLink!;
