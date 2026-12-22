@@ -1,0 +1,15 @@
+/* Filtros combináveis dos lotes e correção de receção. */
+.lot-origin-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; margin: 0 0 12px; }
+.lot-origin-filters label { display: grid; gap: 5px; font-size: 11px; font-weight: 700; color: #526176; min-width: 0; }
+.lot-origin-filters select { width: 100%; min-width: 0; min-height: 36px; border: 1px solid #dbe3ed; border-radius: 9px; background: #fff; color: #152238; font: inherit; padding: 6px 9px; }
+.lot-origin-filters > button { grid-column: 1 / -1; justify-self: start; }
+.receipt-correction { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; border: 1px solid #dbe3ed; border-radius: 10px; }
+.receipt-correction > div { flex: 1 1 210px; display: grid; gap: 4px; }
+.receipt-correction strong { font-size: 12px; }
+.receipt-correction small { color: #64748b; font-size: 11px; line-height: 1.5; }
+.receipt-correction button { min-height: 36px; display: inline-flex; align-items: center; gap: 7px; }
+.receipt-correction button svg { width: 15px; height: 15px; }
+html.dark .lot-origin-filters label, html.dark .receipt-correction small { color: #a7b3c5; }
+html.dark .lot-origin-filters select { border-color: #405169; background: #0c1829; color: #d7dfeb; }
+html.dark .receipt-correction { border-color: #405169; }
+@media (max-width: 420px) { .lot-origin-filters { grid-template-columns: 1fr; } }
