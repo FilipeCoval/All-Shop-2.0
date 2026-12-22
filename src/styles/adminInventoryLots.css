@@ -13,3 +13,30 @@ html.dark .lot-origin-filters label, html.dark .receipt-correction small { color
 html.dark .lot-origin-filters select { border-color: #405169; background: #0c1829; color: #d7dfeb; }
 html.dark .receipt-correction { border-color: #405169; }
 @media (max-width: 420px) { .lot-origin-filters { grid-template-columns: 1fr; } }
+
+/* Produtos e stock: stock em trânsito é independente do stock vendável. */
+.products-workspace .products-table .product-col { width: 24%; }
+.products-workspace .products-table .price-col { width: 18%; }
+.products-workspace .products-table .incoming-col { width: 8%; }
+.products-workspace .products-table .state-col { width: 10%; }
+.products-workspace .products-table .actions-col { width: 19%; }
+.products-workspace .products-table .stock-incoming { text-align: center; }
+.products-workspace .products-table th.stock-incoming { white-space: normal; }
+.number-incoming { display: inline-block; padding: 5px 9px; border-radius: 7px; background: #eff6ff; color: #1d4ed8; }
+.number-incoming-empty { color: #94a3b8; font-weight: 500; }
+html.dark .number-incoming { background: rgba(30,64,175,.25); color: #93c5fd; }
+html.dark .number-incoming-empty { color: #9aa8bd; }
+@media (min-width: 601px) and (max-width: 1180px) {
+  .products-workspace .products-table { min-width: 780px; }
+  .products-workspace .products-table .product-col { width: 25%; }
+  .products-workspace .products-table .price-col { width: 20%; }
+  .products-workspace .products-table .incoming-col { width: 9%; }
+  .products-workspace .products-table .state-col { width: 11%; }
+  .products-workspace .products-table .actions-col { width: 14%; }
+}
+@media (max-width: 600px) {
+  .products-workspace .products-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .products-workspace .products-table td.stock-incoming { grid-column: auto; display: grid; justify-items: start; gap: 5px; text-align: left; }
+  .products-workspace .products-table td.stock-incoming::before { content: "A caminho"; color: #94a3b8; font-size: 9px; font-weight: 850; letter-spacing: .04em; text-transform: uppercase; }
+  .products-workspace .products-table td:nth-child(7) { grid-column: 1 / -1; }
+}
