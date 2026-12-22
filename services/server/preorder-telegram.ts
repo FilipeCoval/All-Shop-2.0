@@ -1,5 +1,6 @@
 import {
   sendOperationsTelegramMessage,
+  formatTelegramOrderItem,
   telegramDeliveryAddress as deliveryAddress,
   telegramMoney as money,
   telegramText as text,
@@ -13,7 +14,7 @@ import {
  */
 export async function notifyTelegramOfConfirmedPreorder(order: Record<string, any>) {
   const items = Array.isArray(order.items)
-    ? order.items.map((item: any) => `• ${Math.max(1, Number(item?.quantity ?? 1))}x ${text(item?.name, 180) || 'Artigo'}${text(item?.selectedVariant, 100) ? ` (${text(item.selectedVariant, 100)})` : ''}`).join('\n')
+    ? order.items.map(item => formatTelegramOrderItem(item)).join('\n')
     : '• Artigo não indicado';
   const shipping = order.shippingInfo && typeof order.shippingInfo === 'object' ? order.shippingInfo : {};
   const preorder = order.preorder && typeof order.preorder === 'object' ? order.preorder : {};
@@ -45,7 +46,7 @@ export async function notifyTelegramOfConfirmedPreorder(order: Record<string, an
 
 export async function notifyTelegramOfFulfilledPreorder(order: Record<string, any>) {
   const items = Array.isArray(order.items)
-    ? order.items.map((item: any) => `• ${Math.max(1, Number(item?.quantity ?? 1))}x ${text(item?.name, 180) || 'Artigo'}${text(item?.selectedVariant, 100) ? ` (${text(item.selectedVariant, 100)})` : ''}`).join('\n')
+    ? order.items.map(item => formatTelegramOrderItem(item)).join('\n')
     : '• Artigo não indicado';
   const shipping = order.shippingInfo && typeof order.shippingInfo === 'object' ? order.shippingInfo : {};
   const orderId = text(order.id, 80).replace(/^#/, '');

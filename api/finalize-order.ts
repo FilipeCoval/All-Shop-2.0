@@ -17,7 +17,7 @@ import {
 } from '../services/server/stock-utils.js';
 import { normalizeProductAvailabilityMode } from '../src/domain/productAvailability.js';
 import { notifyAdminsOfNewOrder } from '../services/server/admin-push.js';
-import { notifyTelegramOfRecordedOrder } from '../services/server/order-telegram.js';
+import { fixedFilamentColor, notifyTelegramOfRecordedOrder } from '../services/server/order-telegram.js';
 import { adminAuditEntry } from '../src/server/adminAudit.js';
 import { orderQuantityHolds, QUANTITY_RESERVATION_MODE } from '../src/server/orderQuantityReservations.js';
 import { calculateShippingCost } from '../src/domain/shipping.js';
@@ -195,6 +195,7 @@ return async function handler(req: Request, res: Response) {
 
         if (isFreebie) requestedFreebies += requested.quantity;
         subtotal += unitPrice * requested.quantity;
+        const fixedColor = !requested.selectedVariant ? fixedFilamentColor(publicData) : '';
         canonicalItems.push({
           productId: requested.productId,
           name: String(publicData.name || 'Produto'),
@@ -203,6 +204,7 @@ return async function handler(req: Request, res: Response) {
           description: typeof publicData.description === 'string' ? publicData.description : '',
           quantity: requested.quantity,
           selectedVariant: requested.selectedVariant,
+          ...(fixedColor ? { color: fixedColor } : {}),
           addedAt: new Date().toISOString(),
         });
 

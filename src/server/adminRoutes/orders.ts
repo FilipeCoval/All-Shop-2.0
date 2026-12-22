@@ -14,7 +14,7 @@ import { amendmentBlocksDispatch, settledAmendmentPayment } from '../../domain/o
 import { cancelledOrderDeletionIssue } from '../cancelledOrderDeletion.js';
 import { adminAuditEntry, adminRequestId } from '../adminAudit.js';
 import { notifyTelegramOfFulfilledPreorder } from '../../../services/server/preorder-telegram.js';
-import { notifyTelegramOfRecordedOrder } from '../../../services/server/order-telegram.js';
+import { fixedFilamentColor, notifyTelegramOfRecordedOrder } from '../../../services/server/order-telegram.js';
 import { mutateAfterSales } from '../afterSales.js';
 import { applyQuantityRelease, orderQuantityHolds, ownsOrderHold, prepareQuantityRelease, QUANTITY_RESERVATION_MODE } from '../orderQuantityReservations.js';
 import { allocateReservationSummaries, syncInventoryReservedSummary, toReservationRecord } from '../../../services/server/stock-utils.js';
@@ -433,7 +433,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
           const variant = Array.isArray(product.variants) ? product.variants.find((entry: DocumentData) => normalizeVariant(entry?.name) === normalizeVariant(item.variantName)) : null;
           if (item.variantName && !variant) throw new ApiError(409, `A variante “${item.variantName}” já não existe em ${String(product.name ?? 'produto')}.`);
           const price = Number.isFinite(item.overridePrice) && item.overridePrice >= 0 ? item.overridePrice : Number(variant?.price ?? product.price ?? 0);
-          return { productId, name: String(product.name ?? 'Produto'), quantity: item.quantity, price: Math.round(price * 100) / 100, selectedVariant: item.variantName, image: String(variant?.image ?? product.image ?? ''), unitIds: [], serialNumbers: [] };
+          const fixedColor = !item.variantName ? fixedFilamentColor(product) : '';
+          return { productId, ...(fixedColor ? { color: fixedColor } : {}), name: String(product.name ?? 'Produto'), quantity: item.quantity, price: Math.round(price * 100) / 100, selectedVariant: item.variantName, image: String(variant?.image ?? product.image ?? ''), unitIds: [], serialNumbers: [] };
         });
         const touchedProducts = new Set<number>();
         const stockDeducted = false;
