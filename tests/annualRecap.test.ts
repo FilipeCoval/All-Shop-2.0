@@ -66,6 +66,31 @@ assert.equal(accountResult.accounts.filipe.metrics.orders,0);
 assert.equal(accountResult.admins.colega.orders,1);
 assert.equal(accountResult.accounts.colega.metrics.returningCustomers,1);
 assert.equal(accountResult.accounts.colega.metrics.products.length,1);
+// A customer's recap follows confirmed orders placed; the store and admin
+// summaries still count deliveries. Exclude drafts, returns and preorders.
+const placedData={...customerData,orders:[
+  ...customerData.orders,
+  makeOrder('paid',{date:'2026-05-01',userId:'uid-b',status:'Pago',fulfilledBy:'Admin2'}),
+  makeOrder('shipping',{date:'2026-05-08',userId:'uid-b',status:'Enviado'}),
+  makeOrder('pending',{date:'2026-05-12',userId:'uid-b',status:'Pendente'}),
+  makeOrder('processing',{date:'2026-05-18',userId:'uid-b',status:'Processamento'}),
+  makeOrder('pickup',{date:'2026-06-03',userId:'uid-b',status:'Levantamento em Loja'}),
+  makeOrder('complaint',{date:'2026-06-04',userId:'uid-b',status:'Reclamação'}),
+  makeOrder('draft',{date:'2026-05-13',userId:'uid-b',status:'A confirmar'}),
+  makeOrder('unconfirmed',{date:'2026-05-14',userId:'uid-b',status:'Pendente',awaitingCustomerConfirmation:true}),
+  makeOrder('returned',{date:'2026-05-15',userId:'uid-b',status:'Devolvido'}),
+  makeOrder('preorder',{date:'2026-05-16',userId:'uid-b',status:'Pago',preorder:{kind:'PREORDER',status:'DEPOSIT_RECEIVED'}}),
+  makeOrder('future',{date:'2026-12-30',userId:'uid-b',status:'Pago'}),
+  makeOrder('#paid',{date:'2026-05-01',userId:'uid-b',status:'Pago'}),
+]} as unknown as AdminSnapshot;
+const placedResult=buildAnnualRecap(placedData,2026,now);
+assert.equal(placedResult.accounts.colega.metrics.orders,8);
+assert.equal(placedResult.accounts.colega.metrics.months[4],4);
+assert.equal(placedResult.accounts.colega.metrics.bestMonth,4);
+assert.equal(placedResult.accounts.colega.metrics.valueCents,75000);
+assert.equal(placedResult.accounts.colega.lifetimeSpentCents,123456);
+assert.equal(placedResult.store.orders,accountResult.store.orders);
+assert.equal(placedResult.admins.colega.orders,accountResult.admins.colega.orders);
 const unknownCustomer=buildAnnualRecap({...data,orders:[makeOrder('unknown-1',{shippingInfo:{}}),makeOrder('unknown-2',{shippingInfo:{}})]} as unknown as AdminSnapshot,2026,now);
 assert.equal(unknownCustomer.store.orders,2);assert.equal(unknownCustomer.store.customers,0);assert.equal(unknownCustomer.store.returningCustomers,0);
 assert.equal(empty.accounts.colega.lifetimeSpentCents,null);
@@ -86,4 +111,4 @@ const loop=makeRecapLoop(22050);
 assert.equal(loop.length,Math.round(RECAP_LOOP_SECONDS*22050));assert.equal(loop[0],0);assert.equal(loop.at(-1),0);
 assert.ok(loop.some(v=>Math.abs(v)>.05));assert.ok(loop.every(v=>Number.isFinite(v)&&Math.abs(v)<.351));
 assert.deepEqual(recapPhotoCandidates('javascript:alert(1)','/product/real.png','/product/real.png','https://example.invalid/catalog.jpg'),['/product/real.png','https://example.invalid/catalog.jpg']);
-console.log('Annual recap: delivery/date filters, legacy admin aliases, exclusive attribution, preparation versus creation, conflicts, duplicates, unknowns, returns, monthly totals and real-data-only empty state: OK');
+console.log('Annual recap: customer order placement, delivery/date filters, legacy admin aliases, exclusive attribution, preparation versus creation, conflicts, duplicates, unknowns, returns, monthly totals and real-data-only empty state: OK');

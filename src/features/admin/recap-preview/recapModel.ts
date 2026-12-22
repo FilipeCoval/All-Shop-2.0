@@ -112,15 +112,20 @@ export function buildAnnualRecap(data:RecapInput,year=RECAP_YEAR,now=new Date())
       const key=orderKey(record.orderId);refundAdjustments.set(key,(refundAdjustments.get(key)??0)+delta);
     }
   }
-  const allRows:OrderRow[]=[],seenOrders=new Set<string>();
+  const allRows:OrderRow[]=[],placedRows:OrderRow[]=[],seenOrders=new Set<string>(),seenPlaced=new Set<string>();
   let undatedDelivered=0;
   for(const order of data.orders as EvidenceOrder[]){
-    if(order.status!=='Entregue')continue;
+    const delivered=order.status==='Entregue';
+    // The customer's year follows orders placed, not logistics. Pending payment
+    // is an order, but an unconfirmed draft, cancellation or full return is not.
+    const placed=!order.awaitingCustomerConfirmation&&['Pendente','Processamento','Pago','Enviado','Entregue','Reclamação','Levantamento em Loja'].includes(order.status);
+    if(!delivered&&!placed)continue;
     if(order.preorder?.kind==='PREORDER'&&order.preorder.status&&order.preorder.status!=='FULFILLED')continue;
     const ms=dateValue(order.date),key=orderKey(order.id);
-    if(ms===null){undatedDelivered++;continue;}
-    if(!key||seenOrders.has(key)||!isInPeriod(order.date))continue;
-    seenOrders.add(key);
+    if(ms===null){if(delivered)undatedDelivered++;continue;}
+    if(!key||!isInPeriod(order.date))continue;
+    const addDelivered=delivered&&!seenOrders.has(key),addPlaced=placed&&!seenPlaced.has(key);
+    if(!addDelivered&&!addPlaced)continue;
     const creator=order.createdManually?adminFromAlias(order.manualOrderCreatedBy)??single(uidEvidence.get(normalized(order.manualOrderCreatedBy))):null;
     const manualVotes=new Set(manualEvidence.get(key)??[]);if(creator)manualVotes.add(creator);
     const manual=single(manualVotes);
@@ -146,7 +151,9 @@ export function buildAnnualRecap(data:RecapInput,year=RECAP_YEAR,now=new Date())
     }
     const value=validNumber(order.total);
     const uid=normalized(order.userId),email=customerByUid.get(uid)||normalized(order.shippingInfo?.email);
-    allRows.push({order,month:period(ms).month,owner,manual,prepared,valueCents:value===null?null:Math.max(0,cents(value)+(refundAdjustments.get(key)??0)),items,customer:email?'email:'+email:uid?'uid:'+uid:null});
+    const row:OrderRow={order,month:period(ms).month,owner,manual,prepared,valueCents:value===null?null:Math.max(0,cents(value)+(refundAdjustments.get(key)??0)),items,customer:email?'email:'+email:uid?'uid:'+uid:null};
+    if(addDelivered){seenOrders.add(key);allRows.push(row);}
+    if(addPlaced){seenPlaced.add(key);placedRows.push(row);}
   }
   const store=metrics(allRows);
   const admins=Object.fromEntries((Object.keys(ADMIN_IDENTITIES) as RecapAdmin[]).map(id=>{
@@ -172,7 +179,7 @@ export function buildAnnualRecap(data:RecapInput,year=RECAP_YEAR,now=new Date())
     const balances=users.map(u=>validNumber(u.loyaltyPoints)).filter((v):v is number=>v!==null);
     const history=users.flatMap(u=>u.pointsHistory??[]).filter(r=>isInPeriod(r.date));
     const account:AccountRecap={
-      metrics:metrics(allRows.filter(r=>accountOwner(r.order)===id)),
+      metrics:metrics(placedRows.filter(r=>accountOwner(r.order)===id)),
       accounts:users.length,
       lifetimeSpentCents:spent.length?spent.reduce((sum,v)=>sum+cents(v),0):null,
       balance:balances.length?balances.reduce((sum,v)=>sum+v,0):null,
