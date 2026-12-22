@@ -47,6 +47,7 @@ export const loadAfterSales = () => callAdminApi(adminApiPath('orders'), { actio
 export const loadTrafficSummary = () => callAdminApi(adminApiPath('traffic'), { action: 'summary' }, { retryTransient: true });
 export const saveAfterSales = (orderId: string, payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { ...payload, action: 'after_sales', orderId }, { retryTransient: true });
 
+export const confirmFixedOrderColor = (orderId: string, productId: number, color: string) => callAdminApi(adminApiPath('orders'), { action: 'confirm_fixed_color', orderId, productId, color });
 export const setOrderStatus = (orderId: string, status: OrderStatus, manualConfirmation = false) => callAdminApi(adminApiPath('orders'), { action: 'set_status', orderId, status, ...(manualConfirmation ? { manualConfirmation: true } : {}) }, { retryTransient: true });
 export const recoverTelegramOrder = (payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { action: 'recover_telegram_order', ...payload });
 export const createManualOrder = (payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { action: 'create_manual_order', ...payload });

@@ -1,3 +1,4 @@
+import { fixedFilamentColor } from '../../domain/filamentColor';
 import { ArrowLeft, ArrowRight, Barcode, Calculator, Camera, CheckCircle2, CircleDollarSign, ImagePlus, MessageSquare, Plus, Save, Sparkles, Star, Trash2, Truck, Upload, X } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebase/storage';
@@ -455,7 +456,7 @@ export function LotEditor({ open, lot, initialProductId, products, onClose, onSa
     <section className="editor-section"><header><span>1</span><div><strong>Produto e opção</strong><small>Associe o lote ao artigo exato que será vendido.</small></div></header>
       <Field label="Produto do catálogo"><select value={form.publicProductId} disabled={Boolean(lot)} onChange={(event) => { const selected = products.find((item) => item.id === Number(event.target.value)); setForm({ ...form, publicProductId: event.target.value, name: selected?.name ?? form.name, variant: '' }); }} required>{products.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></Field>
       {lot && <p className="editor-info">O produto deste lote fica protegido para evitar stock duplicado. Se escolheu o produto errado, crie um novo lote.</p>}
-      <Field label="Opção / variante"><select value={form.variant} required={Boolean(product?.variants?.length)} disabled={variantLocked} onChange={(event) => setForm({ ...form, variant: event.target.value })}><option value="">{product?.variants?.length ? 'Escolha uma opção' : 'Sem variante'}</option>{product?.variants?.map((variant: ProductVariant) => <option key={variant.name}>{variant.name}</option>)}</select></Field>
+      <Field label="Opção / variante"><select value={form.variant} required={Boolean(product?.variants?.length)} disabled={variantLocked} onChange={(event) => setForm({ ...form, variant: event.target.value })}><option value="">{product?.variants?.length ? 'Escolha uma opção' : fixedFilamentColor(product) ? 'Cor fixa: ' + fixedFilamentColor(product) : 'Sem variante'}</option>{product?.variants?.map((variant: ProductVariant) => <option key={variant.name}>{variant.name}</option>)}</select></Field>
       {legacyVariantNeedsClassification && <p className="editor-info"><strong>Lote antigo por classificar.</strong><br />Escolha a versão correta uma única vez. Os S/N, vendas, quantidades e histórico não serão alterados.</p>}
       {variantLocked && <p className="editor-info">A opção fica protegida porque este lote já tem vendas ou unidades associadas.</p>}
       {product?.variants?.length ? <p className="editor-info">Selecione a opção com atenção. O stock de cada variante é independente.</p> : null}

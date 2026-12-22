@@ -1,3 +1,4 @@
+import { orderItemOptionLabel } from '../../domain/filamentColor';
 import { Barcode, CheckCircle2, PackageCheck, Trash2, Truck } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AdminOrder, AdminOrderItem, InventoryLot } from './adminTypes';
@@ -168,7 +169,7 @@ if (completed && !correcting) return <section className="fulfillment-complete"><
       const itemComplete = entries.length >= Number(item.quantity ?? 0);
       const packageIndex = packages.length ? packages.findIndex((pkg) => (pkg.items ?? []).includes(item)) : -1;
       return <article key={`${item.productId}:${item.selectedVariant}:${index}`}>
-        <div className="fulfillment-item-heading"><strong>{item.quantity ?? 0}× {item.name ?? `Produto ${item.productId}`}</strong><small>{packageIndex >= 0 ? `Volume ${packageIndex + 1} · ` : ''}{item.selectedVariant || 'Sem variante'} · {entries.length}/{item.quantity ?? 0} validados</small></div>
+        <div className="fulfillment-item-heading"><strong>{item.quantity ?? 0}× {item.name ?? `Produto ${item.productId}`}</strong><small>{packageIndex >= 0 ? `Volume ${packageIndex + 1} · ` : ''}{orderItemOptionLabel(item)} · {entries.length}/{item.quantity ?? 0} validados</small></div>
         <label className="fulfillment-unit-picker">
           <span>Selecionar S/N para expedição</span>
           <select value="" disabled={busy || !adminMutationsAvailable || itemComplete || !selectableUnits.length} onChange={(event) => addSerial(event.target.value, index)}>
