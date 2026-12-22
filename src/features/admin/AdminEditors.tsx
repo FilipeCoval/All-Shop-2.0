@@ -4,11 +4,11 @@ import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebas
 import type { Product, ProductReview, ProductVariant } from '../../types/domain';
 import { storage } from '../../../services/firebaseConfig';
 import type { InventoryLot, StoreCategory } from './adminTypes';
-import { adminMutationsAvailable, confirmInventoryLotReceived, correctLegacyInventorySale, deleteInventoryLot, deleteProductReview, saveCatalogProduct, saveInventoryLot } from './adminMutations';
+import { adminMutationsAvailable, confirmInventoryLotReceived, revertInventoryLotReceipt, correctLegacyInventorySale, deleteInventoryLot, deleteProductReview, saveCatalogProduct, saveInventoryLot } from './adminMutations';
 import { SerialScanner } from './SerialScanner';
 import { displayUnitCode, normalizeUnitCode, resolveUnitIdForSerial, stableUnitId, unitCodes } from './unitIdentity';
 import { normalizeProductAvailabilityMode, type ProductAvailabilityMode } from '../../domain/productAvailability';
-import { inventoryLotSoldQuantity, isInventoryLotInTransit, normalizeInventoryReceiptStatus } from '../../domain/inventoryReceipt';
+import { inventoryLotSoldQuantity, isInventoryLotInTransit, normalizeInventoryReceiptStatus, receiptCorrectionBlock } from '../../domain/inventoryReceipt';
 import { catalogContentIssues } from '../../domain/catalogContentHealth';
 import { AdvancedToolsDisclosure } from './AdminAdvancedTools';
 
@@ -248,6 +248,7 @@ export function LotEditor({ open, lot, initialProductId, products, onClose, onSa
   const [draftRestored, setDraftRestored] = useState(false);
   const [legacyCorrectionQuantity, setLegacyCorrectionQuantity] = useState('');
   const [legacyCorrectionReason, setLegacyCorrectionReason] = useState('');
+  const [receiptError, setReceiptError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
   const serialInputRef = useRef<HTMLInputElement>(null);
   const skipNextDraftWrite = useRef(true);
@@ -263,6 +264,7 @@ export function LotEditor({ open, lot, initialProductId, products, onClose, onSa
   const salesWithoutUnitReference = useMemo(() => lot ? Math.max(0, salesRecorded - (lot.units ?? []).filter((unit) => unit.status === 'SOLD' || Boolean(unit.soldToOrder)).length) : 0, [lot, salesRecorded]);
   const variantLocked = Boolean(lot && !legacyVariantNeedsClassification && (salesRecorded > 0 || (lot.units ?? []).some((unit) => unit.status && !['AVAILABLE', 'IN_TRANSIT'].includes(unit.status))));
   const lotInTransit = Boolean(lot && isInventoryLotInTransit(lot));
+  const receiptBlock = lot ? receiptCorrectionBlock(lot) : null;
   const calculation = useMemo(() => {
     const quantity = Math.max(1, Number(form.quantityBought) || 1);
     const paid = Math.max(0, Number(form.grossPurchaseTotal) || 0);
@@ -310,7 +312,7 @@ export function LotEditor({ open, lot, initialProductId, products, onClose, onSa
     const total = lot?.grossPurchaseTotal ?? Math.max(0, Number(lot?.purchasePrice ?? 0) * quantity - extras);
     setForm({ publicProductId: productId ? String(productId) : '', variant: lot?.variant ?? '', name: lot?.name ?? selected?.name ?? '', supplierName: lot?.supplierName ?? '', supplierOrderId: lot?.supplierOrderId ?? '', purchaseDate: lot?.purchaseDate?.slice(0, 10) ?? new Date().toISOString().slice(0, 10), receiptStatus: normalizeInventoryReceiptStatus(lot ?? { receiptStatus: 'IN_TRANSIT' }), expectedArrivalDate: lot?.expectedArrivalDate?.slice(0, 10) ?? '', quantityBought: String(lot?.quantityBought ?? 1), grossPurchaseTotal: total ? String(total) : '', supplierShippingCost: lot?.supplierShippingCost ? String(lot.supplierShippingCost) : '', customsCost: lot?.customsCost ? String(lot.customsCost) : '', salePrice: lot?.salePrice == null ? String(selected?.price ?? '') : String(lot.salePrice), cashbackValue: lot?.cashbackValue ? String(lot.cashbackValue) : '', cashbackStatus: lot?.cashbackStatus ?? 'NONE', cashbackPlatform: lot?.cashbackPlatform ?? '', cashbackExpectedDate: lot?.cashbackExpectedDate?.slice(0, 10) ?? '', cashbackPaidDate: lot?.cashbackPaidDate?.slice(0, 10) ?? '' });
     setUnits((lot?.units ?? []).map((unit) => ({ ...unit })));
-    setNextSerial(''); setDraftRestored(false); setScannerOpen(false); setLegacyCorrectionQuantity(''); setLegacyCorrectionReason(''); setError(null);
+    setNextSerial(''); setDraftRestored(false); setScannerOpen(false); setLegacyCorrectionQuantity(''); setLegacyCorrectionReason(''); setError(null); setReceiptError(null);
     // A lista de produtos é lida ao abrir; refreshes automáticos não podem reiniciar um lote em curso.
   }, [lot, initialProductId, open]);
 
@@ -417,6 +419,17 @@ export function LotEditor({ open, lot, initialProductId, products, onClose, onSa
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível confirmar a receção do lote.'); }
     finally { setBusy(false); }
   };
+  const revertReceipt = async () => {
+    if (!lot?.id || !lot.publicProductId || receiptBlock ||
+      !window.confirm(`Anular a receção do lote de ${lot.quantityBought} unidade(s) de “${lot.name}”? O lote volta a “A caminho” e as unidades deixam de estar disponíveis para venda. Custos, S/N e histórico mantêm-se. Outras alterações deste formulário não serão guardadas.`)) return;
+    const reason = window.prompt('Motivo da correção (fica no Histórico):', 'Receção confirmada por engano.')?.trim();
+    if (!reason) return;
+    if (reason.length < 8) { setReceiptError('Indique um motivo com pelo menos 8 caracteres.'); return; }
+    setBusy(true); setReceiptError(null); setError(null);
+    try { await revertInventoryLotReceipt(lot.id, lot.publicProductId, reason); await onSaved(); onClose(); }
+    catch (cause) { setReceiptError(cause instanceof Error ? cause.message : 'Não foi possível anular a receção do lote.'); }
+    finally { setBusy(false); }
+  };
   const useIdentifiedUnitsOnly = () => {
     if (!canReduceToIdentifiedUnits) return;
     setForm((current) => ({ ...current, quantityBought: String(identifiedUnitCount) }));
@@ -452,6 +465,8 @@ export function LotEditor({ open, lot, initialProductId, products, onClose, onSa
       <Field label="N.º encomenda fornecedor"><input value={form.supplierOrderId} onChange={(event) => setForm({ ...form, supplierOrderId: event.target.value })} /></Field>
       <div className="form-grid"><Field label="Situação do lote"><select value={form.receiptStatus} disabled={Boolean(lot)} onChange={(event) => setForm({ ...form, receiptStatus: event.target.value })}><option value="IN_TRANSIT">A caminho — não disponibilizar</option><option value="RECEIVED">Já recebido — adicionar ao stock</option></select></Field>{form.receiptStatus === 'IN_TRANSIT' && <Field label="Previsão de chegada"><input type="date" min={form.purchaseDate || undefined} value={form.expectedArrivalDate} onChange={(event) => setForm({ ...form, expectedArrivalDate: event.target.value })} /></Field>}</div>
       <p className={`receipt-status-note ${form.receiptStatus === 'IN_TRANSIT' ? 'incoming' : 'received'}`}>{form.receiptStatus === 'IN_TRANSIT' ? 'Estas unidades ficam registadas como “A caminho”: não aparecem na loja e não podem ser reservadas nem compradas.' : 'Estas unidades entram imediatamente no stock físico e podem ficar disponíveis para compra.'}</p>
+      {lot && !lotInTransit && <div className="receipt-correction"><div><strong>Receção confirmada por engano?</strong><small>{receiptBlock ?? 'Volte a colocar o lote como “A caminho”, mantendo a compra, custos e números de série.'}</small></div><button type="button" className="secondary-button" disabled={!adminMutationsAvailable || busy || Boolean(receiptBlock)} onClick={() => void revertReceipt()}><Truck /> Voltar a caminho</button></div>}
+      {receiptError && <p className="form-error" role="alert">{receiptError}</p>}
     </section>
     <section className="editor-section"><header><span>3</span><div><strong>Quantidade e custo da compra</strong><small>Indique os totais; as vendas são registadas exclusivamente pelas encomendas.</small></div></header>
       <div className="form-grid"><Field label="Quantidade comprada"><input type="number" min={salesRecorded} value={form.quantityBought} onChange={(event) => setForm({ ...form, quantityBought: event.target.value })} required /></Field><div className="lot-sales-readonly"><span>Vendas registadas</span><strong>{salesRecorded} unidade{salesRecorded === 1 ? '' : 's'}</strong><small>Este número é atualizado pelas encomendas e não pode ser alterado aqui.</small></div></div>

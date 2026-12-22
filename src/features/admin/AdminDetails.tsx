@@ -1,8 +1,10 @@
+import '../../styles/adminInventoryLots.css';
 import { AlertTriangle, CalendarDays, CheckCircle2, CreditCard, Mail, MapPin, Package, Phone, Printer, RefreshCw, Save, Trash2, Truck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { AdminOrder, InventoryLot, OrderStatus, StockGroup } from './adminTypes';
 import type { Product } from '../../types/domain';
 import { adminMutationsAvailable, cancelPreorder, classifyLegacyInventoryLots, confirmInventoryLotReceived, confirmPreorderBalance, confirmPreorderDeposit, deleteCancelledOrder, linkOrderToCustomerAccount, reviewOrderRequest, setOrderStatus, syncProductStock, updateOrderTracking, updateOrderShippingAddress } from './adminMutations';
+import { lotFilterChoices, lotSupplierChoice, lotVariantChoice, matchesLotOriginAndVariant } from '../../domain/inventoryLotFilters';
 import { canEditOrderAddress } from '../../domain/orderAddress';
 import { OrderFulfillmentPanel } from './OrderFulfillmentPanel';
 import { inventoryLotIncomingQuantity, inventoryLotPhysicalQuantity, inventoryLotSoldQuantity, isInventoryLotInTransit } from '../../domain/inventoryReceipt';
@@ -192,6 +194,8 @@ function StockDetail({ group, product, orders, onChanged, onOpenOrder, onEditLot
   const [legacyVariant, setLegacyVariant] = useState('');
   const [receivingLotId, setReceivingLotId] = useState<string | null>(null);
   const [lotFilter, setLotFilter] = useState<StockLotFilter>('all');
+  const [supplierFilter, setSupplierFilter] = useState('all');
+  const [variantFilter, setVariantFilter] = useState('all');
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const publicProductId = Number(group.productId);
@@ -210,7 +214,12 @@ function StockDetail({ group, product, orders, onChanged, onOpenOrder, onEditLot
     if (filter === 'empty') return !isInventoryLotInTransit(lot) && inventoryLotPhysicalQuantity(lot) === 0;
     return true;
   };
-  const filteredLotItems = group.lotItems.filter((lot) => lotMatchesFilter(lot, lotFilter));
+  const supplierChoices = lotFilterChoices(group.lotItems, lotSupplierChoice);
+  const variantChoices = lotFilterChoices(group.lotItems, lotVariantChoice);
+  const originAndVariantLots = group.lotItems.filter((lot) => matchesLotOriginAndVariant(lot, supplierFilter, variantFilter));
+  const filteredLotItems = originAndVariantLots.filter((lot) => lotMatchesFilter(lot, lotFilter));
+  const hasLotFilters = lotFilter !== 'all' || supplierFilter !== 'all' || variantFilter !== 'all';
+  const resetLotFilters = () => { setLotFilter('all'); setSupplierFilter('all'); setVariantFilter('all'); };
   const lotFilters: Array<{ value: StockLotFilter; label: string }> = [
     { value: 'all', label: 'Todos' },
     { value: 'available', label: 'Disponíveis' },
@@ -223,7 +232,7 @@ function StockDetail({ group, product, orders, onChanged, onOpenOrder, onEditLot
     setMessage(null);
     setError(null);
     setLegacyVariant('');
-    setLotFilter('all');
+    resetLotFilters();
   }, [group.productId]);
 
   const syncStore = async () => {
@@ -289,9 +298,14 @@ function StockDetail({ group, product, orders, onChanged, onOpenOrder, onEditLot
     </AdvancedToolsDisclosure>
     {message && <p className="form-success" role="status">{message}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <DetailSection title={lotFilter === 'all' ? `Lotes (${group.lots})` : `Lotes (${filteredLotItems.length} de ${group.lots})`}>
-      <div className="lot-filters" aria-label="Filtrar lotes por estado">{lotFilters.map((filter) => <button key={filter.value} type="button" className={lotFilter === filter.value ? 'active' : ''} aria-pressed={lotFilter === filter.value} onClick={() => setLotFilter(filter.value)}>{filter.label}<span>{group.lotItems.filter((lot) => lotMatchesFilter(lot, filter.value)).length}</span></button>)}</div>
-      {filteredLotItems.length === 0 && <p className="lot-filter-empty">Não existem lotes neste estado.</p>}
+    <DetailSection title={!hasLotFilters ? `Lotes (${group.lots})` : `Lotes (${filteredLotItems.length} de ${group.lots})`}>
+      <div className="lot-origin-filters">
+        <label>Loja / fornecedor<select value={supplierFilter} onChange={(event) => setSupplierFilter(event.target.value)}><option value="all">Todas as lojas</option>{supplierChoices.map((choice) => <option key={choice.key} value={choice.key}>{choice.label}</option>)}</select></label>
+        <label>Opção / cor<select value={variantFilter} onChange={(event) => setVariantFilter(event.target.value)}><option value="all">Todas as opções</option>{variantChoices.map((choice) => <option key={choice.key} value={choice.key}>{choice.label}</option>)}</select></label>
+        {hasLotFilters && <button className="table-action" type="button" onClick={resetLotFilters}>Limpar filtros</button>}
+      </div>
+      <div className="lot-filters" aria-label="Filtrar lotes por estado">{lotFilters.map((filter) => <button key={filter.value} type="button" className={lotFilter === filter.value ? 'active' : ''} aria-pressed={lotFilter === filter.value} onClick={() => setLotFilter(filter.value)}>{filter.label}<span>{originAndVariantLots.filter((lot) => lotMatchesFilter(lot, filter.value)).length}</span></button>)}</div>
+      {filteredLotItems.length === 0 && <p className="lot-filter-empty">Não existem lotes que correspondam aos filtros selecionados.</p>}
       <div className="lot-list">{filteredLotItems.map((lot) => {
       const inTransit = isInventoryLotInTransit(lot);
       const soldQuantity = inventoryLotSoldQuantity(lot);
