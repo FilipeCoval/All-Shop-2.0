@@ -58,11 +58,11 @@ const sanitizeUnit = (incoming: UnitRecord, receiptStatus: 'IN_TRANSIT' | 'RECEI
   });
 };
 
-export default async function handler(request: VercelRequest, response: VercelResponse) {
+export const createInventoryHandler = (authenticate = requireAdmin, getDatabase = getAdminDb) => async (request: VercelRequest, response: VercelResponse) => {
   if (!requirePost(request, response)) return;
   try {
-    const admin = await requireAdmin(request);
-    const database = getAdminDb();
+    const admin = await authenticate(request);
+    const database = getDatabase();
     const action = text(request.body?.action, 40);
     const lotId = text(request.body?.lotId, 100);
     const requestId = adminRequestId(request.headers);
@@ -488,4 +488,6 @@ export default async function handler(request: VercelRequest, response: VercelRe
   } catch (error) {
     return handleApiError(response, error);
   }
-}
+};
+
+export default createInventoryHandler();
