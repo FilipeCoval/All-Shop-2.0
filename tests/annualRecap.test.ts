@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {buildAnnualRecap} from '../src/features/admin/recap-preview/recapModel';
-import {makeRecapLoop} from '../src/features/admin/recap-preview/recapAudio';
+import {buildAnnualRecap,recapPhoto,recapPhotoCandidates} from '../src/features/admin/recap-preview/recapModel';
+import {makeRecapLoop,RECAP_LOOP_SECONDS} from '../src/features/admin/recap-preview/recapAudio';
 import type {AdminSnapshot} from '../src/features/admin/adminTypes';
 const makeOrder=(id:string,fields:Record<string,unknown>={})=>({id,date:'2026-03-08T10:00:00Z',status:'Entregue',total:100,items:[{productId:1,name:'Filamento PLA',quantity:2}],shippingInfo:{email:'test@example.invalid'},...fields});
 const data={
@@ -66,10 +66,49 @@ assert.equal(accountResult.accounts.filipe.metrics.orders,0);
 assert.equal(accountResult.admins.colega.orders,1);
 assert.equal(accountResult.accounts.colega.metrics.returningCustomers,1);
 assert.equal(accountResult.accounts.colega.metrics.products.length,1);
+// A customer's recap follows confirmed orders placed; the store and admin
+// summaries still count deliveries. Exclude drafts, returns and preorders.
+const placedData={...customerData,orders:[
+  ...customerData.orders,
+  makeOrder('paid',{date:'2026-05-01',userId:'uid-b',status:'Pago',fulfilledBy:'Admin2'}),
+  makeOrder('shipping',{date:'2026-05-08',userId:'uid-b',status:'Enviado'}),
+  makeOrder('pending',{date:'2026-05-12',userId:'uid-b',status:'Pendente'}),
+  makeOrder('processing',{date:'2026-05-18',userId:'uid-b',status:'Processamento'}),
+  makeOrder('pickup',{date:'2026-06-03',userId:'uid-b',status:'Levantamento em Loja'}),
+  makeOrder('complaint',{date:'2026-06-04',userId:'uid-b',status:'Reclamação'}),
+  makeOrder('draft',{date:'2026-05-13',userId:'uid-b',status:'A confirmar'}),
+  makeOrder('unconfirmed',{date:'2026-05-14',userId:'uid-b',status:'Pendente',awaitingCustomerConfirmation:true}),
+  makeOrder('returned',{date:'2026-05-15',userId:'uid-b',status:'Devolvido'}),
+  makeOrder('preorder',{date:'2026-05-16',userId:'uid-b',status:'Pago',preorder:{kind:'PREORDER',status:'DEPOSIT_RECEIVED'}}),
+  makeOrder('future',{date:'2026-12-30',userId:'uid-b',status:'Pago'}),
+  makeOrder('#paid',{date:'2026-05-01',userId:'uid-b',status:'Pago'}),
+]} as unknown as AdminSnapshot;
+const placedResult=buildAnnualRecap(placedData,2026,now);
+assert.equal(placedResult.accounts.colega.metrics.orders,8);
+assert.equal(placedResult.accounts.colega.metrics.months[4],4);
+assert.equal(placedResult.accounts.colega.metrics.bestMonth,4);
+assert.equal(placedResult.accounts.colega.metrics.valueCents,75000);
+assert.equal(placedResult.accounts.colega.lifetimeSpentCents,123456);
+assert.equal(placedResult.store.orders,accountResult.store.orders);
+assert.equal(placedResult.admins.colega.orders,accountResult.admins.colega.orders);
 const unknownCustomer=buildAnnualRecap({...data,orders:[makeOrder('unknown-1',{shippingInfo:{}}),makeOrder('unknown-2',{shippingInfo:{}})]} as unknown as AdminSnapshot,2026,now);
 assert.equal(unknownCustomer.store.orders,2);assert.equal(unknownCustomer.store.customers,0);assert.equal(unknownCustomer.store.returningCustomers,0);
 assert.equal(empty.accounts.colega.lifetimeSpentCents,null);
+const photoData={...data,orders:[
+ makeOrder('photoA',{items:[{productId:1,name:'Filamento PLA',quantity:1,image:'https://via.placeholder.com/300'}]}),
+ makeOrder('photoB',{items:[{productId:1,name:'Filamento PLA',quantity:2,selectedVariant:'Preto',image:'javascript:alert(1)'}]}),
+ makeOrder('photoC',{items:[{productId:2,name:'Cabo',quantity:2,image:'https://example.invalid/order-image.jpg'}]}),
+ makeOrder('photoD',{items:[{productId:3,name:'Produto sem foto',quantity:1}]}),
+ ],products:[{...data.products[0],image:'',variants:[{name:'Preto',price:12,image:'https://example.invalid/variant.jpg'}]},{...data.products[1],image:'https://example.invalid/catalog.jpg'}]};
+const photos=buildAnnualRecap(photoData as unknown as AdminSnapshot,2026,now).store.products;
+assert.equal(photos.find(p=>p.name==='Filamento PLA')?.image,'https://example.invalid/variant.jpg');
+assert.equal(photos.find(p=>p.name==='Cabo')?.image,'https://example.invalid/catalog.jpg');
+assert.deepEqual(photos.find(p=>p.name==='Cabo')?.photos,['https://example.invalid/catalog.jpg','https://example.invalid/order-image.jpg']);
+assert.equal(photos.find(p=>p.name==='Produto sem foto')?.image,undefined);
+assert.equal(recapPhoto('https://via.placeholder.com/300','/products/real.png'),'/products/real.png');
+assert.equal(recapPhoto('javascript:alert(1)','//example.invalid/image.jpg'),undefined);
 const loop=makeRecapLoop(22050);
-assert.equal(loop.length,16*22050);assert.equal(loop[0],0);assert.equal(loop.at(-1),0);
-assert.ok(loop.some(v=>Math.abs(v)>.05));assert.ok(loop.every(v=>Number.isFinite(v)&&Math.abs(v)<1));
-console.log('Annual recap: delivery/date filters, legacy admin aliases, exclusive attribution, preparation versus creation, conflicts, duplicates, unknowns, returns, monthly totals and real-data-only empty state: OK');
+assert.equal(loop.length,Math.round(RECAP_LOOP_SECONDS*22050));assert.equal(loop[0],0);assert.equal(loop.at(-1),0);
+assert.ok(loop.some(v=>Math.abs(v)>.05));assert.ok(loop.every(v=>Number.isFinite(v)&&Math.abs(v)<.351));
+assert.deepEqual(recapPhotoCandidates('javascript:alert(1)','/product/real.png','/product/real.png','https://example.invalid/catalog.jpg'),['/product/real.png','https://example.invalid/catalog.jpg']);
+console.log('Annual recap: customer order placement, delivery/date filters, legacy admin aliases, exclusive attribution, preparation versus creation, conflicts, duplicates, unknowns, returns, monthly totals and real-data-only empty state: OK');

@@ -29,7 +29,7 @@ export function adminFromAlias(v:unknown):RecapAdmin|null{
 type EvidenceOrder=AdminOrder & {createdManually?:boolean;manualOrderCreatedBy?:string};
 type EvidenceAudit=AdminAuditEntry & {adminId?:string};
 type RecapInput=Pick<AdminSnapshot,'orders'|'audit'|'products'|'users'|'afterSales'|'storeReviews'>;
-type ProductCount={name:string;quantity:number;category?:string};
+export type ProductCount={name:string;quantity:number;category?:string;image?:string;photos?:string[]};
 type OrderRow={order:AdminOrder;month:number;owner:RecapAdmin|null;manual:RecapAdmin|null;prepared:RecapAdmin|null;valueCents:number|null;items:ProductCount[];customer:string|null};
 export type RecapMetrics={
   orders:number;units:number;customers:number;valueCents:number;knownValues:number;returningCustomers:number;
@@ -46,6 +46,18 @@ const recordEvidence=(map:Map<string,Set<RecapAdmin>>,key:string,actor:RecapAdmi
   if(!key||!actor)return;
   const values=map.get(key)??new Set<RecapAdmin>();values.add(actor);map.set(key,values);
 };
+// Reuse existing product images only; omit placeholders or unsupported URLs.
+export function recapPhotoCandidates(...sources:unknown[]):string[]{
+  const photos:string[]=[];
+  for(const raw of sources){
+    if(typeof raw!=='string')continue;
+    const url=raw.trim();
+    if(!url||/(placeholder\.|placehold\.|via\.placeholder|dummyimage\.|picsum\.photos)/i.test(url))continue;
+    if((/^https:\/\//i.test(url)||/^\/(?!\/)[^\s]+$/.test(url))&&!photos.includes(url))photos.push(url);
+  }
+  return photos.slice(0,8);
+}
+export function recapPhoto(...sources:unknown[]):string|undefined{return recapPhotoCandidates(...sources)[0];}
 const sortedCounts=(map:Map<string,ProductCount>)=>[...map.values()].sort((a,b)=>b.quantity-a.quantity||a.name.localeCompare(b.name,'pt'));
 function metrics(rows:OrderRow[],id?:RecapAdmin):RecapMetrics{
   const result:RecapMetrics={orders:rows.length,units:0,customers:0,valueCents:0,knownValues:0,returningCustomers:0,products:[],categories:[],months:Array(12).fill(0),bestMonth:null,prepared:0,manual:0,missingItems:0};
@@ -57,7 +69,10 @@ function metrics(rows:OrderRow[],id?:RecapAdmin):RecapMetrics{
     if(!r.items.length)result.missingItems++;
     r.items.forEach(item=>{
       result.units+=item.quantity;
-      const key=normalized(item.name),p=products.get(key)??{...item,quantity:0};p.quantity+=item.quantity;products.set(key,p);
+      const key=normalized(item.name),p=products.get(key)??{...item,quantity:0};
+      p.quantity+=item.quantity;
+      p.photos=recapPhotoCandidates(...(p.photos??[p.image]),...(item.photos??[item.image]));
+      p.image=p.photos[0];products.set(key,p);
       if(item.category){const k=normalized(item.category),category=categories.get(k)??{name:item.category,quantity:0};category.quantity+=item.quantity;categories.set(k,category);}
     });
     if(id&&r.prepared===id)result.prepared++;
@@ -97,15 +112,20 @@ export function buildAnnualRecap(data:RecapInput,year=RECAP_YEAR,now=new Date())
       const key=orderKey(record.orderId);refundAdjustments.set(key,(refundAdjustments.get(key)??0)+delta);
     }
   }
-  const allRows:OrderRow[]=[],seenOrders=new Set<string>();
+  const allRows:OrderRow[]=[],placedRows:OrderRow[]=[],seenOrders=new Set<string>(),seenPlaced=new Set<string>();
   let undatedDelivered=0;
   for(const order of data.orders as EvidenceOrder[]){
-    if(order.status!=='Entregue')continue;
+    const delivered=order.status==='Entregue';
+    // The customer's year follows orders placed, not logistics. Pending payment
+    // is an order, but an unconfirmed draft, cancellation or full return is not.
+    const placed=!order.awaitingCustomerConfirmation&&['Pendente','Processamento','Pago','Enviado','Entregue','Reclamação','Levantamento em Loja'].includes(order.status);
+    if(!delivered&&!placed)continue;
     if(order.preorder?.kind==='PREORDER'&&order.preorder.status&&order.preorder.status!=='FULFILLED')continue;
     const ms=dateValue(order.date),key=orderKey(order.id);
-    if(ms===null){undatedDelivered++;continue;}
-    if(!key||seenOrders.has(key)||!isInPeriod(order.date))continue;
-    seenOrders.add(key);
+    if(ms===null){if(delivered)undatedDelivered++;continue;}
+    if(!key||!isInPeriod(order.date))continue;
+    const addDelivered=delivered&&!seenOrders.has(key),addPlaced=placed&&!seenPlaced.has(key);
+    if(!addDelivered&&!addPlaced)continue;
     const creator=order.createdManually?adminFromAlias(order.manualOrderCreatedBy)??single(uidEvidence.get(normalized(order.manualOrderCreatedBy))):null;
     const manualVotes=new Set(manualEvidence.get(key)??[]);if(creator)manualVotes.add(creator);
     const manual=single(manualVotes);
@@ -123,11 +143,17 @@ export function buildAnnualRecap(data:RecapInput,year=RECAP_YEAR,now=new Date())
       const name=item.name?.trim()||product?.name;
       if(!name)continue;
       const category=product?.category?.trim();
-      items.push({name,quantity:q,category});
+      const variant=Array.isArray(product?.variants)?product.variants.find(v=>normalized(v?.name)===normalized(item.selectedVariant)):undefined;
+      // The exact variant and current catalogue are preferred over dated checkout snapshots.
+      // Keep other genuine images of the same item as fallbacks for failed image loads.
+      const photos=recapPhotoCandidates(variant?.image,product?.image,...(Array.isArray(product?.images)?product.images:[]),item.image);
+      items.push({name,quantity:q,category,image:photos[0],photos});
     }
     const value=validNumber(order.total);
     const uid=normalized(order.userId),email=customerByUid.get(uid)||normalized(order.shippingInfo?.email);
-    allRows.push({order,month:period(ms).month,owner,manual,prepared,valueCents:value===null?null:Math.max(0,cents(value)+(refundAdjustments.get(key)??0)),items,customer:email?'email:'+email:uid?'uid:'+uid:null});
+    const row:OrderRow={order,month:period(ms).month,owner,manual,prepared,valueCents:value===null?null:Math.max(0,cents(value)+(refundAdjustments.get(key)??0)),items,customer:email?'email:'+email:uid?'uid:'+uid:null};
+    if(addDelivered){seenOrders.add(key);allRows.push(row);}
+    if(addPlaced){seenPlaced.add(key);placedRows.push(row);}
   }
   const store=metrics(allRows);
   const admins=Object.fromEntries((Object.keys(ADMIN_IDENTITIES) as RecapAdmin[]).map(id=>{
@@ -153,7 +179,7 @@ export function buildAnnualRecap(data:RecapInput,year=RECAP_YEAR,now=new Date())
     const balances=users.map(u=>validNumber(u.loyaltyPoints)).filter((v):v is number=>v!==null);
     const history=users.flatMap(u=>u.pointsHistory??[]).filter(r=>isInPeriod(r.date));
     const account:AccountRecap={
-      metrics:metrics(allRows.filter(r=>accountOwner(r.order)===id)),
+      metrics:metrics(placedRows.filter(r=>accountOwner(r.order)===id)),
       accounts:users.length,
       lifetimeSpentCents:spent.length?spent.reduce((sum,v)=>sum+cents(v),0):null,
       balance:balances.length?balances.reduce((sum,v)=>sum+v,0):null,
