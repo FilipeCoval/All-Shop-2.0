@@ -16,6 +16,17 @@ const toMillis = (value: unknown): number => {
 
 export const physicalQuantity = (lot: LotData) => inventoryLotPhysicalQuantity(lot);
 
+export function hasReceiptCorrectionHold(reservations: ReservationData[], productId: number, variant: string, now = Date.now()) {
+  const target = normalize(variant);
+  return reservations.some((hold) => {
+    const heldVariant = normalize(hold.variantName ?? hold.variantKey);
+    return Number(hold.productId) === productId
+      && Number(hold.quantity) > 0
+      && (!target || !heldVariant || target === heldVariant)
+      && (toMillis(hold.expiresAt) > now || hold.kind === 'ORDER' || Boolean(hold.orderId));
+  });
+}
+
 const projectionForLots = (lots: LotData[], reservations: ReservationData[], productId: number, variant?: string) => {
   const exactLots = variant === undefined ? lots : lots.filter((lot) => normalize(lot.variant) === normalize(variant));
   const genericLots = variant === undefined ? [] : lots.filter((lot) => !normalize(lot.variant));

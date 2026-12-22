@@ -4,7 +4,7 @@ import { getDownloadURL, ref as storageRef, uploadBytesResumable } from 'firebas
 import type { Product, ProductReview, ProductVariant } from '../../types/domain';
 import { storage } from '../../../services/firebaseConfig';
 import type { InventoryLot, StoreCategory } from './adminTypes';
-import { adminMutationsAvailable, confirmInventoryLotReceived, correctLegacyInventorySale, deleteInventoryLot, deleteProductReview, saveCatalogProduct, saveInventoryLot } from './adminMutations';
+import { adminMutationsAvailable, confirmInventoryLotReceived, correctInventoryLotReceipt, correctLegacyInventorySale, deleteInventoryLot, deleteProductReview, saveCatalogProduct, saveInventoryLot } from './adminMutations';
 import { SerialScanner } from './SerialScanner';
 import { displayUnitCode, normalizeUnitCode, resolveUnitIdForSerial, stableUnitId, unitCodes } from './unitIdentity';
 import { normalizeProductAvailabilityMode, type ProductAvailabilityMode } from '../../domain/productAvailability';
@@ -417,6 +417,17 @@ export function LotEditor({ open, lot, initialProductId, products, onClose, onSa
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível confirmar a receção do lote.'); }
     finally { setBusy(false); }
   };
+  const correctReceipt = async () => {
+    if (!lot?.id || !lot.publicProductId || lotInTransit || variantLocked || salesRecorded > 0) return;
+    const reason = window.prompt('Motivo da correção da receção (fica registado no Histórico):')?.trim();
+    if (!reason) return;
+    if (reason.length < 8) { setError('Indique um motivo com pelo menos 8 caracteres.'); return; }
+    if (!window.confirm(`Voltar a colocar as ${lot.quantityBought} unidade(s) deste lote «A caminho»? Estas unidades serão retiradas do stock vendável.`)) return;
+    setBusy(true); setError(null);
+    try { await correctInventoryLotReceipt(lot.id, lot.publicProductId, reason); await onSaved(); onClose(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível corrigir a receção do lote.'); }
+    finally { setBusy(false); }
+  };
   const useIdentifiedUnitsOnly = () => {
     if (!canReduceToIdentifiedUnits) return;
     setForm((current) => ({ ...current, quantityBought: String(identifiedUnitCount) }));
@@ -453,6 +464,7 @@ export function LotEditor({ open, lot, initialProductId, products, onClose, onSa
       <div className="form-grid"><Field label="Situação do lote"><select value={form.receiptStatus} disabled={Boolean(lot)} onChange={(event) => setForm({ ...form, receiptStatus: event.target.value })}><option value="IN_TRANSIT">A caminho — não disponibilizar</option><option value="RECEIVED">Já recebido — adicionar ao stock</option></select></Field>{form.receiptStatus === 'IN_TRANSIT' && <Field label="Previsão de chegada"><input type="date" min={form.purchaseDate || undefined} value={form.expectedArrivalDate} onChange={(event) => setForm({ ...form, expectedArrivalDate: event.target.value })} /></Field>}</div>
       <p className={`receipt-status-note ${form.receiptStatus === 'IN_TRANSIT' ? 'incoming' : 'received'}`}>{form.receiptStatus === 'IN_TRANSIT' ? 'Estas unidades ficam registadas como “A caminho”: não aparecem na loja e não podem ser reservadas nem compradas.' : 'Estas unidades entram imediatamente no stock físico e podem ficar disponíveis para compra.'}</p>
     </section>
+    {lot && !lotInTransit && !legacyVariantNeedsClassification && !variantLocked && salesRecorded === 0 && <button type="button" disabled={!adminMutationsAvailable || busy} onClick={() => void correctReceipt()}>Corrigir receção: voltar a «A caminho»</button>}
     <section className="editor-section"><header><span>3</span><div><strong>Quantidade e custo da compra</strong><small>Indique os totais; as vendas são registadas exclusivamente pelas encomendas.</small></div></header>
       <div className="form-grid"><Field label="Quantidade comprada"><input type="number" min={salesRecorded} value={form.quantityBought} onChange={(event) => setForm({ ...form, quantityBought: event.target.value })} required /></Field><div className="lot-sales-readonly"><span>Vendas registadas</span><strong>{salesRecorded} unidade{salesRecorded === 1 ? '' : 's'}</strong><small>Este número é atualizado pelas encomendas e não pode ser alterado aqui.</small></div></div>
       {canReduceToIdentifiedUnits && <div className="lot-quantity-correction"><div><strong>Foram encontrados apenas {identifiedUnitCount} S/N registados</strong><small>O lote está marcado com {quantityForUnits} unidades, por isso aparecem campos vazios. Se confirmou que nunca existiram mais unidades, use esta correção antes de guardar.</small></div><button type="button" onClick={useIdentifiedUnitsOnly}>Usar só as {identifiedUnitCount} unidades com S/N</button></div>}
