@@ -77,6 +77,7 @@ export interface AdminOrderItem {
   /** Custo unitário indicado numa encomenda manual fora do catálogo. */
   unitCost?: number;
   selectedVariant?: string;
+  color?: string;
   image?: string;
   unitIds?: string[];
   serialNumbers?: string[];

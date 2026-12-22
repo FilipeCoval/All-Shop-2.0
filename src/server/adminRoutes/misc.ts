@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { sendPushToUsers } from '../../../services/server/push-delivery.js';
+import { testOperationsTelegram } from '../../../services/server/order-telegram.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { ApiError, handleApiError, requireAdmin, requirePost } from '../adminAuth.js';
 import { getAdminDb } from '../firebaseAdmin.js';
@@ -59,7 +60,21 @@ export default async function handler(request: VercelRequest, response: VercelRe
     let auditAfter: unknown = null;
     let auditSummary = '';
 
-    if (action === 'register_admin_push') {
+    if (action === 'test_telegram_notification') {
+      const orderId = text(request.body?.orderId, 80).replace(/^#/, '');
+      let testOrder: Record<string, any> | undefined;
+      if (orderId) {
+        if (!/^AS-\d{6,12}$/.test(orderId)) throw new ApiError(400, 'Referência de encomenda inválida.');
+        let snapshot = await database.collection('orders').doc(orderId).get();
+        if (!snapshot.exists) snapshot = await database.collection('orders').doc('#' + orderId).get();
+        if (!snapshot.exists) throw new ApiError(404, 'Encomenda não encontrada.');
+        testOrder = { ...(snapshot.data() ?? {}), id: orderId };
+      }
+      const result = await testOperationsTelegram(testOrder);
+      if (result.skipped) throw new ApiError(503, 'O bot do Telegram não está configurado.');
+      if (!result.sent) throw new ApiError(502, 'O Telegram não confirmou o envio do teste.');
+      return response.status(200).json({ success: true, sent: true });
+    } else if (action === 'register_admin_push') {
       const token = text(request.body?.token, 500);
       if (token.length < 20) throw new ApiError(400, 'Token de notificações inválido.');
       const adminRef = database.collection('users').doc(admin.uid);
