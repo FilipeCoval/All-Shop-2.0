@@ -4,6 +4,7 @@ import {ArrowLeft,ArrowRight,CalendarDays,Coins,Download,Gift,Maximize,Package,P
 import type {AdminSnapshot} from '../adminTypes';
 import {adminFromAlias,buildAnnualRecap,MONTHS,type AnnualRecap as RecapData,type RecapMetrics,type RecapProfile,type ProductCount} from './recapModel';
 import {createRecapAudio,type RecapAudio} from './recapAudio';
+import RecapFireworks from './RecapFireworks';
 import { AchievementBadge } from '../../achievements/AchievementBadge';
 import { ACHIEVEMENT_LEVELS, achievementLevel } from '../../../domain/annualAchievements';
 import './recapPreview.css';
@@ -12,7 +13,7 @@ const number=(n:number)=>new Intl.NumberFormat('pt-PT',{maximumFractionDigits:0}
 const money=(n:number)=>new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(n/100);
 const date=(v:Date)=>new Intl.DateTimeFormat('pt-PT',{timeZone:'Europe/Lisbon',day:'2-digit',month:'2-digit',year:'numeric'}).format(v);
 const rate=(n:number,d:number)=>d?Math.round(n/d*100):0;
-type Slide={title:string;subtitle:string;accent:'orange'|'blue'|'violet'|'gold';body:ReactNode;favorites?:RecapMetrics};
+type Slide={title:string;subtitle:string;accent:'orange'|'blue'|'violet'|'gold';body:ReactNode;favorites?:RecapMetrics;celebration?:boolean};
 function BigNumber({value,label,small}:{value:string;label:string;small?:string}) {
   return <div className="recap-big"><strong>{value}</strong><span>{label}</span>{small&&<small>{small}</small>}</div>;
 }
@@ -46,7 +47,17 @@ function TopProducts({metrics,active,onSelect}:{metrics:RecapMetrics;active:numb
 type PersonalMode='client'|'admin';
 const displayNumber=(v:number|null)=>v===null?'—':number(v);
 const displayMoney=(v:number|null)=>v===null?'—':money(v);
+function celebrationSlide(year:number,profile:RecapProfile,mode:PersonalMode):Slide{
+  const subtitle=profile==='loja'
+    ?'A vossa confiança fez de '+year+' um ano especial. Que o próximo vos traga saúde, felicidade e muitas conquistas.'
+    :mode==='admin'
+    ?'Obrigado pela dedicação e por tudo o que construímos juntos. Que o próximo ano seja ainda melhor!'
+    :'A tua confiança fez de '+year+' um ano especial. Que o próximo te traga saúde, felicidade e muitas conquistas.';
+  return {title:'Obrigado por um ano maravilhoso!',subtitle,accent:'gold',celebration:true,
+    body:<div className="recap-new-year"><span>Feliz Ano Novo!</span><strong>{year+1}</strong><p>A equipa All-Shop</p></div>};
+}
 function makeSlides(data:RecapData,profile:RecapProfile,mode:PersonalMode):Slide[]{
+  const finale=celebrationSlide(data.year,profile,mode);
   if(profile!=='loja'&&mode==='client'){
     const a=data.accounts[profile],m=a.metrics,firstName=data.labels[profile].split(' ')[0],year=data.year;
     const tier=a.tiers.join(' / ')||'—';
@@ -67,6 +78,7 @@ function makeSlides(data:RecapData,profile:RecapProfile,mode:PersonalMode):Slide
         body:<><BigNumber value={m.bestMonth===null?'—':MONTHS[m.bestMonth]} label={m.bestMonth===null?'Ainda sem encomendas':tiedPeak?'Um dos teus meses com mais encomendas efetuadas':'O teu mês com mais encomendas efetuadas'} small={peakCount?number(peakCount)+(peakCount===1?' encomenda efetuada':' encomendas efetuadas'):undefined}/><MonthChart metrics={m} placed/></>},
       {title:'O próximo nível está a chegar!',subtitle:'Obrigado por fazeres parte da All-Shop. Que venha 2027!',accent:'orange',
         body:<><div className="recap-symbol"><Sparkles size={35}/></div><div className="recap-summary-grid"><Metric label={'Encomendas em '+year} value={number(m.orders)}/><Metric label={'Valor em '+year} value={annualValue}/><Metric label="Saldo atual de AllPoints" value={displayNumber(a.balance)}/><Metric label="Escalão atual" value={tier}/></div></>},
+      finale,
     ];
   }
   const store=profile==='loja',m=store?data.store:data.admins[profile],label=data.labels[profile];
@@ -85,13 +97,13 @@ function makeSlides(data:RecapData,profile:RecapProfile,mode:PersonalMode):Slide
       body:<><div className="recap-symbol"><Coins size={34}/></div><BigNumber value={m.knownValues?money(m.valueCents):'—'} label="Valor registado nas encomendas" small={m.knownValues<m.orders?'Só inclui encomendas com valor conhecido.':'Este valor não representa lucro.'}/><div className="recap-pair"><Metric label="Total de artigos" value={number(m.units)}/><Metric label="Total de clientes" value={number(m.customers)}/></div></>};
     const months:Slide={title:'O teu mês em destaque',subtitle:'Entregas atribuídas ao longo do ano, pela data da encomenda.',accent:'orange',
       body:<><BigNumber value={m.bestMonth===null?'—':MONTHS[m.bestMonth]} label={m.bestMonth===null?'Sem atividade elegível':number(m.months[m.bestMonth])+' encomendas entregues'}/><MonthChart metrics={m}/></>};
-    return [intro,activity,value,favorites,months,{title:'Obrigado pelo teu trabalho!',subtitle:'Vamos fazer de 2027 um ano ainda melhor.',accent:'violet',body:<><div className="recap-symbol"><Sparkles size={35}/></div><div className="recap-summary-grid"><Metric label="Entregas associadas" value={number(m.orders)}/><Metric label="Preparações" value={number(m.prepared)}/><Metric label="Valor registado" value={m.knownValues?money(m.valueCents):'—'}/><Metric label="Mês de destaque" value={m.bestMonth===null?'—':MONTHS[m.bestMonth]}/></div></>}];
+    return [intro,activity,value,favorites,months,{title:'Obrigado pelo teu trabalho!',subtitle:'Vamos fazer de 2027 um ano ainda melhor.',accent:'violet',body:<><div className="recap-symbol"><Sparkles size={35}/></div><div className="recap-summary-grid"><Metric label="Entregas associadas" value={number(m.orders)}/><Metric label="Preparações" value={number(m.prepared)}/><Metric label="Valor registado" value={m.knownValues?money(m.valueCents):'—'}/><Metric label="Mês de destaque" value={m.bestMonth===null?'—':MONTHS[m.bestMonth]}/></div></>},finale];
   }
   const months:Slide={title:'O nosso mês mais ativo',subtitle:'Entregas por mês, considerando a data de cada encomenda.',accent:'gold',
     body:<><BigNumber value={m.bestMonth===null?'—':MONTHS[m.bestMonth]} label={m.bestMonth===null?'Sem entregas elegíveis':number(m.months[m.bestMonth])+' encomendas entregues'}/><MonthChart metrics={m}/></>};
   const trust:Slide={title:'A confiança faz a diferença',subtitle:'Recompensas e opiniões registadas na All-Shop.',accent:'blue',
     body:<><div className="recap-symbol"><Star size={34}/></div><BigNumber value={data.rating===null?'—':data.rating.toLocaleString('pt-PT',{maximumFractionDigits:1})+' / 5'} label="Avaliação média da loja" small={data.ratings?number(data.ratings)+' avaliações de 2026':'Sem avaliações da loja no período.'}/><div className="recap-pair"><Metric label="AllPoints creditados" value={number(data.points)} detail="Histórico disponível"/><Metric label="Total de clientes" value={number(m.customers)}/></div></>};
-  return [intro,activity,favorites,months,trust,{title:'Obrigado por fazerem parte!',subtitle:'2027 — Um novo nível está a chegar.',accent:'orange',body:<><div className="recap-symbol"><Gift size={34}/></div><div className="recap-summary-grid"><Metric label="Encomendas entregues" value={number(m.orders)}/><Metric label="Total de artigos" value={number(m.units)}/><Metric label="Total de clientes" value={number(m.customers)}/><Metric label="Avaliação da loja" value={data.rating===null?'—':data.rating.toLocaleString('pt-PT',{maximumFractionDigits:1})+' / 5'}/></div></>}];
+  return [intro,activity,favorites,months,trust,{title:'Obrigado por fazerem parte!',subtitle:'2027 — Um novo nível está a chegar.',accent:'orange',body:<><div className="recap-symbol"><Gift size={34}/></div><div className="recap-summary-grid"><Metric label="Encomendas entregues" value={number(m.orders)}/><Metric label="Total de artigos" value={number(m.units)}/><Metric label="Total de clientes" value={number(m.customers)}/><Metric label="Avaliação da loja" value={data.rating===null?'—':data.rating.toLocaleString('pt-PT',{maximumFractionDigits:1})+' / 5'}/></div></>},finale];
 }
 function saveStoreImage(data:RecapData){
   const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1350;
@@ -124,7 +136,7 @@ export default function AnnualRecap({data,email}:{data:AdminSnapshot;email:strin
   const slides=useMemo(()=>makeSlides(recap,profile,mode),[recap,profile,mode]),slide=slides[step],store=profile==='loja';
   const photoProducts=slide.favorites?.products.slice(0,3)??[];
   const photoIndices=photoProducts.flatMap((product,index)=>productPhotos(product).length?[index]:[]);
-  const storyDuration=Math.max(STORY_DURATION,photoIndices.length*PHOTO_DURATION);
+  const storyDuration=slide.celebration?13000:Math.max(STORY_DURATION,photoIndices.length*PHOTO_DURATION);
   const currentPhoto=(full:boolean)=>selectedPhoto!==null&&photoIndices.includes(selectedPhoto)?selectedPhoto:photoIndices[Math.min(photoIndices.length-1,full?Math.floor(elapsed/PHOTO_DURATION):0)]??-1;
   const select=(next:RecapProfile)=>{setProfile(next);setStep(0);setSelectedPhoto(null);setElapsed(0);setDownloadError('');};
   const choose=useCallback((n:number)=>{setStep(Math.max(0,Math.min(slides.length-1,n)));setSelectedPhoto(null);setElapsed(0);setFinished(false);},[slides.length]);
@@ -192,8 +204,9 @@ export default function AnnualRecap({data,email}:{data:AdminSnapshot;email:strin
   const cutoff=date(recap.asOf);
   const renderStory=(full:boolean)=>{
     const photoIndex=currentPhoto(full),backdrop=photoProducts[photoIndex];
-    return <div className={'recap-story'+(full?' recap-fullscreen-card':'')+(backdrop?' recap-story-photographic':'')} data-accent={slide.accent} aria-label={'Recap '+recap.labels[profile]} onKeyDown={full?undefined:e=>{if(e.key==='ArrowRight'){e.preventDefault();choose(step+1);}else if(e.key==='ArrowLeft'){e.preventDefault();choose(step-1);}}}>
-    <div className="recap-orbit" aria-hidden="true"/>
+    return <div className={'recap-story'+(full?' recap-fullscreen-card':'')+(backdrop?' recap-story-photographic':'')+(slide.celebration?' recap-story-celebration':'')} data-accent={slide.accent} aria-label={'Recap '+recap.labels[profile]} onKeyDown={full?undefined:e=>{if(e.key==='ArrowRight'){e.preventDefault();choose(step+1);}else if(e.key==='ArrowLeft'){e.preventDefault();choose(step-1);}}}>
+    {!slide.celebration&&<div className="recap-orbit" aria-hidden="true"/>}
+    {slide.celebration&&<RecapFireworks motion={!full||finished?'static':paused?'paused':'playing'}/>}
     {backdrop&&<ProductBackdrop key={backdrop.name+':'+productPhotos(backdrop).join('|')} product={backdrop}/>}
     <div className="recap-story-head"><span className="recap-brand">All<span>-Shop</span></span><span>{recap.year} RECAP</span>
       {full&&<div className="recap-story-controls"><button type="button" onClick={togglePlay} aria-label={paused?'Reproduzir':'Pausar'} title={paused?'Reproduzir':'Pausar'}>{paused?<Play size={19}/>:<Pause size={19}/>}</button><button type="button" onClick={toggleMute} aria-label={!audioAvailable?'Tentar ativar música':muted?'Ativar música':'Silenciar música'} title={!audioAvailable?'Tentar ativar música':muted?'Ativar música':'Silenciar música'}>{muted||!audioAvailable?<VolumeX size={19}/>:<Volume2 size={19}/>}</button><button type="button" ref={closeButton} onClick={close} aria-label="Fechar ecrã completo" title="Fechar ecrã completo"><X size={21}/></button></div>}

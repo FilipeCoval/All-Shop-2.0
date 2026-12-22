@@ -117,3 +117,28 @@
 
 .recap-loyalty-balance{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;min-width:0}.recap-allcoins-peek{flex:0 0 auto;min-width:88px}.recap-allcoins-peek .recap-metric{gap:4px;padding:12px 15px}.recap-allcoins-peek .recap-metric>strong{font-size:clamp(22px,3vw,30px)}
 @media(max-width:400px){.recap-allcoins-peek .recap-metric{padding:10px 12px}.recap-allcoins-peek{min-width:72px}.recap-loyalty-balance{gap:8px}}
+
+/* A dedicated New Year finale: full-bleed, gently expanding light trails.
+   The centre remains dark for the message, with no strobe or audio effects. */
+.recap-story-celebration{background:radial-gradient(ellipse at 50% 45%,#202744 0%,#10162a 48%,#070d1d 100%);--recap-color:#ffdfa0}
+.recap-fireworks{position:absolute;inset:0;overflow:hidden;z-index:-1;pointer-events:none}
+.recap-firework{position:absolute;width:clamp(155px,36vw,340px);aspect-ratio:1;transform:translate(-50%,-50%) scale(var(--burst-scale));filter:drop-shadow(0 0 4px var(--spark-color))}
+.recap-firework-core{position:absolute;inset:0;animation:recap-firework-expand var(--burst-duration) ease-out var(--burst-delay) infinite;transform-origin:center}
+.recap-firework-ray{position:absolute;left:50%;top:50%;width:50%;height:1px;transform:rotate(var(--angle));transform-origin:0 50%;opacity:var(--spark-alpha)}
+.recap-firework-ray::before,.recap-firework-ray::after{content:"";position:absolute;display:block}
+.recap-firework-ray::before{left:var(--reach);width:var(--trail);height:1.5px;background:linear-gradient(90deg,transparent,var(--spark-color));border-radius:1px}
+.recap-firework-ray::after{left:calc(var(--reach) + var(--trail));top:-.5px;width:2.5px;height:2.5px;background:#fff7e6;box-shadow:0 0 4px var(--spark-color);border-radius:50%}
+@keyframes recap-firework-expand{0%{transform:scale(.18);opacity:0}18%{opacity:.9}40%{transform:scale(.85);opacity:.85}75%{transform:scale(1.13);opacity:.34}100%{transform:scale(1.25);opacity:0}}
+.recap-fireworks[data-motion=paused] .recap-firework-core{animation-play-state:paused}
+.recap-fireworks[data-motion=static] .recap-firework-core{animation:none;transform:scale(.94);opacity:.78}
+.recap-fireworks-shade{position:absolute;inset:0;background:radial-gradient(ellipse at center,#10172bdc 0%,#10172bc4 25%,#10172b38 53%,transparent 77%),linear-gradient(180deg,#070d1d66,transparent 23%,transparent 77%,#070d1dbb)}
+.recap-story-celebration .recap-story-content{justify-content:center;text-align:center;gap:clamp(12px,2vh,21px)}
+.recap-story-celebration .recap-story-content h3{margin:0 auto;max-width:16ch;line-height:1.15;font-size:clamp(25px,4.7vw,44px);text-wrap:balance;text-shadow:0 2px 15px #070d1d}
+.recap-story-celebration .recap-subtitle{margin:0 auto;max-width:40ch;color:#eff3ff;font-size:clamp(14px,1.8vw,17px);line-height:1.55;text-wrap:pretty;text-shadow:0 2px 10px #070d1d}
+.recap-story-celebration .recap-story-body{flex:0 0 auto;padding:10px 0 0}
+.recap-new-year{display:grid;justify-items:center;gap:8px;min-width:0}
+.recap-new-year>span{font-size:clamp(25px,4vw,36px);color:#fff3d3;font-weight:750;text-shadow:0 2px 12px #070d1d}
+.recap-new-year>strong{font-size:clamp(90px,17vw,160px);letter-spacing:-.07em;font-weight:900;line-height:.98;color:#ffe1a0;background:linear-gradient(158deg,#fff7df 12%,#ffdb95 48%,#f3a848 100%);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 5px 16px #f4af4c38)}
+.recap-new-year>p{margin:15px 0 0;color:#e5e9f2;font-weight:600;font-size:14px}
+@media(max-width:600px){.recap-new-year>strong{font-size:clamp(90px,25vw,140px)}.recap-firework{width:clamp(145px,55vw,260px)}}
+@media(prefers-reduced-motion:reduce){.recap-firework-core{animation:none;transform:scale(.94);opacity:.78}}
