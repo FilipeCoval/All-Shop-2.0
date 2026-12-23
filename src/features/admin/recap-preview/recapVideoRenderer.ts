@@ -146,7 +146,7 @@ export function drawRecapVideoFrame(ctx:CanvasRenderingContext2D,data:VideoRecap
   }
   if(slide.kind==='finale'){
     fireworks(ctx,t);box(ctx,47,520,986,1048,'#09111fbf','#ffffff12',48);
-    wrap(ctx,'Obrigado por um ano maravilhoso!',540,597,77,900,2,WHITE,true,'center',1.28);
+    wrap(ctx,slide.title,540,597,77,900,2,WHITE,true,'center',1.28);
     text(ctx,'Feliz Ano Novo!',540,902,76,GOLD,true,'center');
     fit(ctx,String(data.year+1),540,1033,258,915,ORANGE,true,'center');
     text(ctx,'A equipa All-Shop',540,1428,46,SOFT,false,'center');
@@ -161,14 +161,17 @@ export function drawRecapVideoFrame(ctx:CanvasRenderingContext2D,data:VideoRecap
       if(slide.note)wrap(ctx,slide.note,76,1555,39,930,3,SOFT,false,'left',1.28,30);
     }else if(slide.kind==='favorites'){
       if(!slide.products.length)wrap(ctx,'Ainda não há artigos registados neste período.',76,1040,52,930,3,SOFT,false);
+      const dense=slide.products.length>3,rowHeight=dense?132:147,rowGap=dense?150:180;
+      // Anchor the entire ranking above the footer, including a full five rows.
+      const firstY=dense?1690-(slide.products.length-1)*rowGap-rowHeight:1080;
       slide.products.forEach((product,k)=>{
-        const y=1080+k*180,active=k===Math.min(slide.products.length-1,Math.floor(t/(slide.seconds/slide.products.length)));
-        box(ctx,70,y,940,147,active?'#263045':'#101b2d',active?VIOLET:'#41506a');
-        text(ctx,String(k+1),100,y+42,58,VIOLET);
-        const end=wrap(ctx,product.name,185,y+21,39,635,2,WHITE,true,'left',1.15,27);
-        if(product.category&&end<y+112)fit(ctx,product.category,185,end+7,27,635,SOFT,false,'left');
-        fit(ctx,number(product.quantity),966,y+38,54,125,VIOLET,true,'right');
-        text(ctx,'un.',966,y+102,28,SOFT,false,'right');
+        const y=firstY+k*rowGap,active=k===Math.min(slide.products.length-1,Math.floor(t/(slide.seconds/slide.products.length)));
+        box(ctx,70,y,940,rowHeight,active?'#263045':'#101b2d',active?VIOLET:'#41506a');
+        text(ctx,String(k+1),100,y+(dense?36:42),dense?52:58,VIOLET);
+        const end=wrap(ctx,product.name,185,y+(dense?14:21),dense?35:39,635,2,WHITE,true,'left',1.12,26);
+        if(product.category&&end<y+rowHeight-32)fit(ctx,product.category,185,end+5,25,635,SOFT,false,'left');
+        fit(ctx,number(product.quantity),966,y+(dense?27:38),dense?50:54,125,VIOLET,true,'right');
+        text(ctx,'un.',966,y+rowHeight-39,27,SOFT,false,'right');
       });
     }else if(slide.kind==='month'){
       fit(ctx,slide.value,70,680,140,940,accent);

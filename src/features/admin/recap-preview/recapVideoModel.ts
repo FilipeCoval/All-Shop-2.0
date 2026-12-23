@@ -1,4 +1,5 @@
 import { MONTHS, type AnnualRecap, type RecapProfile, type RecapMetrics } from './recapModel';
+import { RECAP_TOP_PRODUCTS, RECAP_FINALE_TITLE } from './recapPresentation';
 import { ACHIEVEMENT_LEVELS, achievementLevel, type AchievementLevel } from '../../../domain/annualAchievements';
 
 export type VideoAccent = 'orange' | 'blue' | 'violet' | 'gold';
@@ -23,9 +24,9 @@ const metric = (label: string, value: string|number, accent = false): VideoMetri
 const unit = (n: number, singular: string, plural: string) => number(n)+' '+(n===1?singular:plural);
 const base = (title: string, subtitle: string, accent: VideoAccent, seconds = 5): SlideBase => ({title,subtitle,accent,seconds});
 const top = (m: RecapMetrics, title: string, subtitle: string): VideoSlide => ({
-  ...base(title,subtitle,'violet',9),kind:'favorites',
+  ...base(title,subtitle,'violet',Math.max(9,Math.min(RECAP_TOP_PRODUCTS,m.products.length)*3)),kind:'favorites',
   // Only aggregated product information and existing catalogue/order photo URLs.
-  products:m.products.slice(0,3).map(p=>({name:p.name,category:p.category,quantity:p.quantity,photos:[...(p.photos?.length?p.photos:p.image?[p.image]:[])]})),
+  products:m.products.slice(0,RECAP_TOP_PRODUCTS).map(p=>({name:p.name,category:p.category,quantity:p.quantity,photos:[...(p.photos?.length?p.photos:p.image?[p.image]:[])]})),
 });
 function month(m: RecapMetrics, scope: VideoRecap['scope']): VideoSlide {
   const max=m.bestMonth===null?0:m.months[m.bestMonth];
@@ -40,7 +41,7 @@ function month(m: RecapMetrics, scope: VideoRecap['scope']): VideoSlide {
 export function buildRecapVideo(data:AnnualRecap, profile:RecapProfile, mode:'client'|'admin'):VideoRecap {
   const scope=profile==='loja'?'store':mode;
   const cutoff=new Intl.DateTimeFormat('pt-PT',{timeZone:'Europe/Lisbon',day:'2-digit',month:'2-digit',year:'numeric'}).format(data.asOf);
-  const finale:VideoSlide={...base('Obrigado por um ano maravilhoso!','A equipa All-Shop','gold',6),kind:'finale'};
+  const finale:VideoSlide={...base(RECAP_FINALE_TITLE,'A equipa All-Shop','gold',6),kind:'finale'};
   let slides:VideoSlide[];
   if(profile==='loja'){
     const m=data.store;
