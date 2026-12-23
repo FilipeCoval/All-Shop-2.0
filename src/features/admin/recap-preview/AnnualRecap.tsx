@@ -5,6 +5,7 @@ import type {AdminSnapshot} from '../adminTypes';
 import {adminFromAlias,buildAnnualRecap,MONTHS,type AnnualRecap as RecapData,type RecapMetrics,type RecapProfile,type ProductCount} from './recapModel';
 import {createRecapAudio,type RecapAudio} from './recapAudio';
 import RecapFireworks from './RecapFireworks';
+import RecapVideoExport from './RecapVideoExport';
 import { AchievementBadge } from '../../achievements/AchievementBadge';
 import { ACHIEVEMENT_LEVELS, achievementLevel } from '../../../domain/annualAchievements';
 import './recapPreview.css';
@@ -235,6 +236,7 @@ export default function AnnualRecap({data,email}:{data:AdminSnapshot;email:strin
         {slides.map((item,i)=><button type="button" key={i} aria-current={i===step?'step':undefined} onClick={()=>choose(i)}><span>{i+1}</span>{item.title}<ArrowRight size={15}/></button>)}
         {store&&<button type="button" className="recap-download" onClick={()=>{try{saveStoreImage(recap);setDownloadError('');}catch(e){setDownloadError(e instanceof Error?e.message:'Não foi possível guardar a imagem.');}}}><Download size={18}/> Guardar imagem da loja</button>}
         {downloadError&&<p role="alert">{downloadError}</p>}
+        <RecapVideoExport key={profile+'-'+mode} data={recap} profile={profile} mode={mode}/>
       </aside>
     </div>
     <div className="recap-method"><CalendarDays size={20}/><div><strong>Como são calculados os números?</strong>{(store||mode==='admin')&&<p>Conta encomendas com data de {recap.year} e estado Entregue; exclui canceladas, devolvidas e pré-reservas não concluídas. Os totais referem-se às encomendas entregues: artigos por unidades registadas, produtos diferentes pelo nome do produto e clientes únicos quando existe um contacto ou conta no histórico. Clientes que voltaram são os que têm pelo menos duas encomendas entregues no ano. O ano ainda pode estar em curso.</p>}{!store&&mode==='client'&&<p>Conta as encomendas efetuadas em {recap.year} ligadas à conta pelo identificador ou e-mail, incluindo as que aguardam pagamento ou envio. Exclui as não confirmadas, canceladas, devolvidas e pré-reservas não concluídas. O valor anual é o valor registado das encomendas, não necessariamente já pago. O total gasto, saldo e escalão são os valores atuais da ficha de cliente.</p>}{!store&&mode==='admin'&&<p>Uma entrega é associada ao autor administrativo da criação manual, se identificado; caso contrário, à preparação registada (Admin1, Admin2, e-mails ou histórico de auditoria). Preparações e criações são mostradas separadamente. Isto mede acompanhamento registado, não a origem comercial de todas as vendas. {number(recap.unassigned)} de {number(recap.store.orders)} entregas sem autoria atribuível.</p>}{(store||mode==='admin')&&recap.undatedDelivered>0&&<p>{number(recap.undatedDelivered)} entregas sem data válida ficaram fora do período.</p>}{store&&<p>O resumo partilhável não inclui nomes, contactos, valores de compra, custos ou margens. Nenhum dado é alterado nem publicado automaticamente.</p>}</div></div>
