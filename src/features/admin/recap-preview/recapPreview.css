@@ -157,3 +157,21 @@
 .recap-video-canvas[hidden]{display:none}
 .recap-video-secondary{display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line,#e3e8ef);border-radius:10px;padding:11px;background:var(--surface,#fff);color:var(--text,#152035);font:inherit;font-weight:650;font-size:13px;cursor:pointer}
 .recap-video-export .recap-video-error{color:#dc2626;font-weight:650}
+
+/* Five products, with room for their names and genuine rotating backdrop.
+   Reduce empty hero space rather than hiding rank 4 or 5 on mobile. */
+.recap-story-favorites .recap-top-products{gap:7px}
+.recap-story-favorites .recap-top-product{padding-block:8px}
+.recap-story-favorites .recap-product-hero-space{min-height:clamp(54px,10vh,105px)}
+.recap-fullscreen-card.recap-story-favorites .recap-product-hero-space{min-height:clamp(30px,7vh,75px)}
+.recap-fullscreen-card.recap-story-favorites .recap-story-body{gap:8px;padding:8px 0}
+.recap-fullscreen-card.recap-story-favorites .recap-top-products{gap:5px}
+.recap-fullscreen-card.recap-story-favorites .recap-top-product{padding-block:6px}
+.recap-fullscreen-card.recap-story-favorites .recap-metric{padding:10px}
+@media(max-width:600px){
+  .recap-fullscreen-card.recap-story-favorites .recap-top-products strong{font-size:12px}
+  .recap-fullscreen-card.recap-story-favorites .recap-top-products small{font-size:10px;margin-top:1px}
+  .recap-fullscreen-card.recap-story-favorites .recap-top-rank{font-size:22px}
+  .recap-fullscreen-card.recap-story-favorites .recap-top-product{padding:6px 8px;gap:7px}
+}
+@media(max-height:700px){.recap-fullscreen-card.recap-story-favorites .recap-product-hero-space{min-height:24px}}

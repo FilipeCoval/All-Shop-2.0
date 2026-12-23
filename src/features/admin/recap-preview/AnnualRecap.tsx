@@ -2,7 +2,8 @@ import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'reac
 import {createPortal} from 'react-dom';
 import {ArrowLeft,ArrowRight,CalendarDays,Coins,Download,Gift,Maximize,Package,Pause,Play,ShoppingBag,Sparkles,Star,UsersRound,Volume2,VolumeX,X} from 'lucide-react';
 import type {AdminSnapshot} from '../adminTypes';
-import {adminFromAlias,buildAnnualRecap,MONTHS,type AnnualRecap as RecapData,type RecapMetrics,type RecapProfile,type ProductCount} from './recapModel';
+import {adminFromAlias,MONTHS,type AnnualRecap as RecapData,type RecapMetrics,type RecapProfile,type ProductCount} from './recapModel';
+import {buildGroupedAnnualRecap,RECAP_TOP_PRODUCTS,RECAP_FINALE_TITLE} from './recapPresentation';
 import {createRecapAudio,type RecapAudio} from './recapAudio';
 import RecapFireworks from './RecapFireworks';
 import RecapVideoExport from './RecapVideoExport';
@@ -39,7 +40,7 @@ function ProductBackdrop({product}:{product:ProductCount}){
   </div>;
 }
 function TopProducts({metrics,active,onSelect}:{metrics:RecapMetrics;active:number;onSelect:(index:number)=>void}){
-  return <div className="recap-top-products">{metrics.products.length?metrics.products.slice(0,3).map((p,i)=>{
+  return <div className="recap-top-products">{metrics.products.length?metrics.products.slice(0,RECAP_TOP_PRODUCTS).map((p,i)=>{
     const hasPhoto=productPhotos(p).length>0;
     const content=<><span className="recap-top-rank">{i+1}</span><div><strong>{p.name}</strong><small>{p.category||'Produto'}</small></div><b>{number(p.quantity)} <small>un.</small></b></>;
     return hasPhoto?<button key={p.name} type="button" className="recap-top-product" aria-pressed={i===active} onClick={()=>onSelect(i)} title={'Ver fotografia de '+p.name}>{content}</button>:<div key={p.name} className="recap-top-product">{content}</div>;
@@ -54,7 +55,7 @@ function celebrationSlide(year:number,profile:RecapProfile,mode:PersonalMode):Sl
     :mode==='admin'
     ?'Obrigado pela dedicação e por tudo o que construímos juntos. Que o próximo ano seja ainda melhor!'
     :'A tua confiança fez de '+year+' um ano especial. Que o próximo te traga saúde, felicidade e muitas conquistas.';
-  return {title:'Obrigado por um ano maravilhoso!',subtitle,accent:'gold',celebration:true,
+  return {title:RECAP_FINALE_TITLE,subtitle,accent:'gold',celebration:true,
     body:<div className="recap-new-year"><span>Feliz Ano Novo!</span><strong>{year+1}</strong><p>A equipa All-Shop</p></div>};
 }
 function makeSlides(data:RecapData,profile:RecapProfile,mode:PersonalMode):Slide[]{
@@ -125,7 +126,7 @@ function saveStoreImage(data:RecapData){
 const STORY_DURATION=8500;
 const PHOTO_DURATION=4300;
 export default function AnnualRecap({data,email}:{data:AdminSnapshot;email:string}){
-  const recap=useMemo(()=>buildAnnualRecap(data),[data]);
+  const recap=useMemo(()=>buildGroupedAnnualRecap(data),[data]);
   const [profile,setProfile]=useState<RecapProfile>(()=>adminFromAlias(email)??'filipe');
   const [mode,setMode]=useState<PersonalMode>('client');
   const [step,setStep]=useState(0),[selectedPhoto,setSelectedPhoto]=useState<number|null>(null);
@@ -135,7 +136,7 @@ export default function AnnualRecap({data,email}:{data:AdminSnapshot;email:strin
   const audio=useRef<RecapAudio|null>(null),nativeFullscreen=useRef(false),wantsFullscreen=useRef(false),wasOpen=useRef(false),launch=useRef<HTMLButtonElement>(null),closeButton=useRef<HTMLButtonElement>(null);
   const touch=useRef<{x:number;y:number}|null>(null);
   const slides=useMemo(()=>makeSlides(recap,profile,mode),[recap,profile,mode]),slide=slides[step],store=profile==='loja';
-  const photoProducts=slide.favorites?.products.slice(0,3)??[];
+  const photoProducts=slide.favorites?.products.slice(0,RECAP_TOP_PRODUCTS)??[];
   const photoIndices=photoProducts.flatMap((product,index)=>productPhotos(product).length?[index]:[]);
   const storyDuration=slide.celebration?13000:Math.max(STORY_DURATION,photoIndices.length*PHOTO_DURATION);
   const currentPhoto=(full:boolean)=>selectedPhoto!==null&&photoIndices.includes(selectedPhoto)?selectedPhoto:photoIndices[Math.min(photoIndices.length-1,full?Math.floor(elapsed/PHOTO_DURATION):0)]??-1;
@@ -205,7 +206,7 @@ export default function AnnualRecap({data,email}:{data:AdminSnapshot;email:strin
   const cutoff=date(recap.asOf);
   const renderStory=(full:boolean)=>{
     const photoIndex=currentPhoto(full),backdrop=photoProducts[photoIndex];
-    return <div className={'recap-story'+(full?' recap-fullscreen-card':'')+(backdrop?' recap-story-photographic':'')+(slide.celebration?' recap-story-celebration':'')} data-accent={slide.accent} aria-label={'Recap '+recap.labels[profile]} onKeyDown={full?undefined:e=>{if(e.key==='ArrowRight'){e.preventDefault();choose(step+1);}else if(e.key==='ArrowLeft'){e.preventDefault();choose(step-1);}}}>
+    return <div className={'recap-story'+(full?' recap-fullscreen-card':'')+(backdrop?' recap-story-photographic':'')+(slide.celebration?' recap-story-celebration':'')+(slide.favorites?' recap-story-favorites':'')} data-accent={slide.accent} aria-label={'Recap '+recap.labels[profile]} onKeyDown={full?undefined:e=>{if(e.key==='ArrowRight'){e.preventDefault();choose(step+1);}else if(e.key==='ArrowLeft'){e.preventDefault();choose(step-1);}}}>
     {!slide.celebration&&<div className="recap-orbit" aria-hidden="true"/>}
     {slide.celebration&&<RecapFireworks motion={!full||finished?'static':paused?'paused':'playing'}/>}
     {backdrop&&<ProductBackdrop key={backdrop.name+':'+productPhotos(backdrop).join('|')} product={backdrop}/>}
@@ -239,7 +240,7 @@ export default function AnnualRecap({data,email}:{data:AdminSnapshot;email:strin
         <RecapVideoExport key={profile+'-'+mode} data={recap} profile={profile} mode={mode}/>
       </aside>
     </div>
-    <div className="recap-method"><CalendarDays size={20}/><div><strong>Como são calculados os números?</strong>{(store||mode==='admin')&&<p>Conta encomendas com data de {recap.year} e estado Entregue; exclui canceladas, devolvidas e pré-reservas não concluídas. Os totais referem-se às encomendas entregues: artigos por unidades registadas, produtos diferentes pelo nome do produto e clientes únicos quando existe um contacto ou conta no histórico. Clientes que voltaram são os que têm pelo menos duas encomendas entregues no ano. O ano ainda pode estar em curso.</p>}{!store&&mode==='client'&&<p>Conta as encomendas efetuadas em {recap.year} ligadas à conta pelo identificador ou e-mail, incluindo as que aguardam pagamento ou envio. Exclui as não confirmadas, canceladas, devolvidas e pré-reservas não concluídas. O valor anual é o valor registado das encomendas, não necessariamente já pago. O total gasto, saldo e escalão são os valores atuais da ficha de cliente.</p>}{!store&&mode==='admin'&&<p>Uma entrega é associada ao autor administrativo da criação manual, se identificado; caso contrário, à preparação registada (Admin1, Admin2, e-mails ou histórico de auditoria). Preparações e criações são mostradas separadamente. Isto mede acompanhamento registado, não a origem comercial de todas as vendas. {number(recap.unassigned)} de {number(recap.store.orders)} entregas sem autoria atribuível.</p>}{(store||mode==='admin')&&recap.undatedDelivered>0&&<p>{number(recap.undatedDelivered)} entregas sem data válida ficaram fora do período.</p>}{store&&<p>O resumo partilhável não inclui nomes, contactos, valores de compra, custos ou margens. Nenhum dado é alterado nem publicado automaticamente.</p>}</div></div>
+    <div className="recap-method"><CalendarDays size={20}/><div><strong>Como são calculados os números?</strong>{(store||mode==='admin')&&<p>Conta encomendas com data de {recap.year} e estado Entregue; exclui canceladas, devolvidas e pré-reservas não concluídas. Os totais referem-se às encomendas entregues: artigos por unidades registadas, produtos diferentes pelo produto de catálogo ou modelo identificado e clientes únicos quando existe um contacto ou conta no histórico. Clientes que voltaram são os que têm pelo menos duas encomendas entregues no ano. O ano ainda pode estar em curso.</p>}{!store&&mode==='client'&&<p>Conta as encomendas efetuadas em {recap.year} ligadas à conta pelo identificador ou e-mail, incluindo as que aguardam pagamento ou envio. Exclui as não confirmadas, canceladas, devolvidas e pré-reservas não concluídas. O valor anual é o valor registado das encomendas, não necessariamente já pago. O total gasto, saldo e escalão são os valores atuais da ficha de cliente.</p>}{!store&&mode==='admin'&&<p>Uma entrega é associada ao autor administrativo da criação manual, se identificado; caso contrário, à preparação registada (Admin1, Admin2, e-mails ou histórico de auditoria). Preparações e criações são mostradas separadamente. Isto mede acompanhamento registado, não a origem comercial de todas as vendas. {number(recap.unassigned)} de {number(recap.store.orders)} entregas sem autoria atribuível.</p>}{(store||mode==='admin')&&recap.undatedDelivered>0&&<p>{number(recap.undatedDelivered)} entregas sem data válida ficaram fora do período.</p>}{store&&<p>O resumo partilhável não inclui nomes, contactos, valores de compra, custos ou margens. Nenhum dado é alterado nem publicado automaticamente.</p>}</div></div>
     {open&&createPortal(<div className="recap-story-overlay" role="dialog" aria-modal="true" aria-label={'Recap em ecrã completo — '+recap.labels[profile]}>{renderStory(true)}</div>,document.body)}
   </div>;
 }
