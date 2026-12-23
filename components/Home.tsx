@@ -1,13 +1,13 @@
 
 import { Product, ProductVariant, Review } from '../types';
-import React, { useState, useMemo, useEffect } from 'react';
-import { ArrowRight, Star, Truck, ShieldCheck, CheckCircle, Loader2, Mail, Zap, Flame, Sparkles, Star as StarIcon, CalendarClock, AlertTriangle } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Star, Truck, ShieldCheck, CheckCircle, Loader2, Mail, Zap, Flame, Sparkles, Star as StarIcon, CalendarClock, AlertTriangle } from 'lucide-react';
 import ProductList from './ProductList';
 import {  db , modularDb } from '../services/firebaseConfig';
 import { collection, addDoc } from 'firebase/firestore';
 import { useStoreCategories } from '../hooks/useStoreCategories';
 import StoreReviews from './StoreReviews';
-import NewYearTeaser from './NewYearTeaser';
+import HomeBannerCarousel, { type HomeBannerSlide } from './HomeBannerCarousel';
 
 interface HomeProps {
   products: Product[];
@@ -47,9 +47,8 @@ const Home: React.FC<HomeProps> = ({
   const [subStatus, setSubStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   
   // --- HERO BANNER STATE ---
-  const [currentSlide, setCurrentSlide] = useState(0);
   const showNewYearTeaser = import.meta.env.VITE_LOYALTY_PREVIEW === 'true' && !searchTerm.trim() && selectedCategory === 'Todas';
-  const slides = [
+  const slides: HomeBannerSlide[] = [
     ...(showNewYearTeaser ? [{ id: 0, title: '2027 — Um novo nível está a chegar.', teaser: true as const }] : []),
     {
       id: 1,
@@ -76,16 +75,6 @@ const Home: React.FC<HomeProps> = ({
       action: () => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' })
     }
   ];
-
-  // Keep the carousel within bounds even when searching hides the teaser.
-  const activeSlide = currentSlide % slides.length;
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setCurrentSlide((activeSlide + 1) % slides.length);
-    }, showNewYearTeaser && activeSlide === 0 ? 8000 : 6000);
-    return () => clearTimeout(timer);
-  }, [activeSlide, slides.length, showNewYearTeaser]);
-
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,7 +117,8 @@ const Home: React.FC<HomeProps> = ({
       }, 100);
   };
 
-  const handleBannerClick = (slide: any) => {
+  const handleBannerClick = (slide: HomeBannerSlide) => {
+    if ('teaser' in slide) return;
     if (slide.linkProductId) window.location.hash = `#product/${slide.linkProductId}`;
     else if (slide.category) {
         onCategoryChange(slide.category);
@@ -138,34 +128,7 @@ const Home: React.FC<HomeProps> = ({
 
   return (
     <>
-      <section aria-label="Destaques da loja" className="relative w-full h-[220px] md:h-[350px] overflow-hidden bg-gray-900 group shadow-lg">
-        {slides.map((slide, index) => (
-          <div key={slide.id} aria-hidden={index !== activeSlide} className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${index === activeSlide ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'}`}>
-             {'teaser' in slide ? (import.meta.env.VITE_LOYALTY_PREVIEW === 'true' && <NewYearTeaser />) : <>
-             <img src={slide.image} alt={slide.title} className="absolute inset-0 w-full h-full object-cover" />
-             <div className="relative z-20 container mx-auto px-6 h-full flex flex-col justify-center items-center text-center text-white max-w-6xl">
-                <div className="flex flex-col items-center gap-3 md:gap-4 max-w-2xl">
-                    <span className="inline-block px-3 py-1 bg-black/40 backdrop-blur-md rounded-full text-[10px] md:text-xs font-bold uppercase tracking-wider w-fit border border-white/20 shadow-sm">Destaque</span>
-                    <h1 className="text-3xl md:text-4xl lg:text-5xl font-extrabold leading-tight text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">{slide.title}</h1>
-                    <p className="text-sm md:text-lg lg:text-xl text-white font-medium drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)] max-w-lg">{slide.subtitle}</p>
-                    <div className="mt-2 md:mt-4"><button tabIndex={index === activeSlide ? 0 : -1} onClick={() => handleBannerClick(slide)} className="bg-white text-gray-900 hover:bg-gray-100 px-5 py-2.5 md:px-6 md:py-3 rounded-full font-bold text-sm md:text-base transition-all transform hover:scale-105 shadow-xl flex items-center gap-2 border border-gray-100">{slide.cta} <ArrowRight size={18} /></button></div>
-                </div>
-             </div>
-             </>}
-          </div>
-        ))}
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex gap-2">
-            {slides.map((slide, i) => (
-                <button
-                    key={slide.id}
-                    aria-label={`Mostrar banner: ${slide.title}`}
-                    aria-current={activeSlide === i ? 'true' : undefined}
-                    onClick={() => setCurrentSlide(i)}
-                    className={`w-2 h-2 rounded-full transition-all ${activeSlide === i ? 'bg-white w-6' : 'bg-white/40'}`}
-                />
-            ))}
-        </div>
-      </section>
+      <HomeBannerCarousel slides={slides} onActivate={handleBannerClick} />
 
       {/* MARQUEE CAROUSEL (CATEGORIAS) */}
       <section className="py-8 bg-gray-50 dark:bg-[#020617] border-b border-gray-100 dark:border-slate-800 select-none overflow-hidden group transition-colors duration-300">
