@@ -1,3 +1,5 @@
+import {containRecapPhoto} from './recapPhotoGeometry';
+import type {CataloguePhotoRef} from '../../../domain/recapCataloguePhotos';
 import {videoFrame, type VideoRecap, type VideoAccent, type VideoMetric, type VideoProduct} from './recapVideoModel';
 
 export const VIDEO_WIDTH=1080,VIDEO_HEIGHT=1920,VIDEO_FPS=24;
@@ -51,45 +53,103 @@ function background(ctx:CanvasRenderingContext2D,accent:VideoAccent){
   const light=ctx.createRadialGradient(950,110,20,950,110,1040);light.addColorStop(0,deep[accent]);light.addColorStop(1,'#09111f00');ctx.fillStyle=light;ctx.fillRect(0,0,W,H);
   ctx.strokeStyle='#ffffff16';ctx.lineWidth=2;for(const r of [270,340,410]){ctx.beginPath();ctx.arc(1115,185,r,0,Math.PI*2);ctx.stroke();}
 }
-function cover(ctx:CanvasRenderingContext2D,img:HTMLImageElement){
-  ctx.fillStyle='#b4bdcb';ctx.fillRect(0,0,W,H);
-  const s=Math.max(W/img.naturalWidth,H/img.naturalHeight),w=img.naturalWidth*s,h=img.naturalHeight*s;
-  ctx.drawImage(img,(W-w)/2,(H-h)*.38,w,h);
+function composePhoto(ctx:CanvasRenderingContext2D,img:HTMLImageElement){
+  // A low-resolution, softly coloured backdrop works even in Safari canvas,
+  // where filter: blur() is not consistently supported.
+  const blur=document.createElement('canvas');blur.width=24;blur.height=42;
+  const small=blur.getContext('2d');
+  if(small){
+    small.fillStyle='#132237';small.fillRect(0,0,24,42);
+    const scale=Math.max(24/img.naturalWidth,42/img.naturalHeight);
+    const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
+    small.drawImage(img,(24-w)/2,(42-h)/2,w,h);
+    ctx.imageSmoothingEnabled=true;ctx.drawImage(blur,0,0,W,H);
+  }else{ctx.fillStyle='#132237';ctx.fillRect(0,0,W,H);}
   const shade=ctx.createLinearGradient(0,0,0,H);
-  shade.addColorStop(0,'#0c1424d9');shade.addColorStop(.24,'#0c14248c');shade.addColorStop(.39,'#0c142446');
-  shade.addColorStop(.5,'#0c14246b');shade.addColorStop(.67,'#0c1424db');shade.addColorStop(1,'#0c1424f7');
+  shade.addColorStop(0,'#0c1424f0');shade.addColorStop(.42,'#0c1424b8');shade.addColorStop(1,'#0c1424f0');
   ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
+  const rect=containRecapPhoto(img.naturalWidth,img.naturalHeight,70,630,940,390);
+  ctx.drawImage(img,rect.x,rect.y,rect.width,rect.height);
 }
-async function loadImage(src:string,signal:AbortSignal,timeout=3000):Promise<HTMLImageElement|null>{
+async function loadImage(src:string,signal:AbortSignal,timeout=8000):Promise<HTMLImageElement|null>{
   return new Promise(resolve=>{
     if(signal.aborted){resolve(null);return;}
     const image=new Image();let done=false;
     const finish=(value:HTMLImageElement|null)=>{if(done)return;done=true;clearTimeout(timer);signal.removeEventListener('abort',cancel);image.onload=null;image.onerror=null;if(!value)image.removeAttribute('src');resolve(value);};
     const cancel=()=>finish(null);
     const timer=window.setTimeout(cancel,timeout);signal.addEventListener('abort',cancel,{once:true});
-    // Anonymous CORS: never send authenticated cookies to image providers.
     image.crossOrigin='anonymous';image.referrerPolicy='no-referrer';
-    image.onload=()=>{try{if(!image.naturalWidth||!image.naturalHeight){finish(null);return;}const test=document.createElement('canvas');test.width=test.height=1;const ctx=test.getContext('2d');if(!ctx){finish(null);return;}ctx.drawImage(image,0,0,1,1);ctx.getImageData(0,0,1,1);finish(image);}catch{finish(null);}};
+    image.onload=async()=>{try{
+      if(typeof image.decode==='function')await image.decode();
+      if(done||!image.naturalWidth||!image.naturalHeight){finish(null);return;}
+      const test=document.createElement('canvas');test.width=test.height=1;
+      const ctx=test.getContext('2d');if(!ctx){finish(null);return;}
+      ctx.drawImage(image,0,0,1,1);ctx.getImageData(0,0,1,1);finish(image);
+    }catch{finish(null);}};
     image.onerror=cancel;image.src=src;
   });
 }
-export async function prepareVideoAssets(data:VideoRecap,signal:AbortSignal):Promise<VideoAssets>{
+async function recoverCataloguePhoto(ref:CataloguePhotoRef,signal:AbortSignal,timeout:number) {
+  const local=new AbortController();
+  const cancel=()=>local.abort();
+  if(signal.aborted)return null;
+  signal.addEventListener('abort',cancel,{once:true});
+  const timer=window.setTimeout(cancel,timeout);
+  let objectUrl:string|undefined;
+  try{
+    const {auth}=await import('../../../lib/firebase');
+    const token=await auth?.currentUser?.getIdToken();
+    if(!token||local.signal.aborted)return null;
+    const response=await fetch('/api/admin/recap-image',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(ref),cache:'no-store',signal:local.signal});
+    if(!response.ok||!response.headers.get('content-type')?.startsWith('image/'))return null;
+    objectUrl=URL.createObjectURL(await response.blob());
+    return await loadImage(objectUrl,local.signal,8000);
+  }catch{return null;}
+  finally{clearTimeout(timer);signal.removeEventListener('abort',cancel);if(objectUrl)URL.revokeObjectURL(objectUrl);}
+}
+export type PhotoProgress={ready:number;checked:number;total:number};
+export type VideoAssetOptions={
+  catalogue?: ReadonlyMap<string,CataloguePhotoRef>;
+  onPhotoProgress?:(progress:PhotoProgress)=>void;
+  allowMissing?:boolean;
+};
+export class RecapPhotosUnavailableError extends Error{
+  constructor(public products:string[]){
+    super('Não foi possível preparar as fotografias de: '+products.join(', ')+'. Tenta novamente antes de gravar.');
+    this.name='RecapPhotosUnavailableError';
+  }
+}
+export async function prepareVideoAssets(data:VideoRecap,signal:AbortSignal,options:VideoAssetOptions={}):Promise<VideoAssets>{
   const products=data.slides.flatMap(s=>s.kind==='favorites'?s.products:[]);
   const photos=new Map<VideoProduct,HTMLCanvasElement>();
   const logoPromise=loadImage('/brand/all-shop-logo-dark.png',signal);
+  let checked=0;
+  const report=()=>options.onPhotoProgress?.({ready:photos.size,checked,total:products.length});
+  report();
   await Promise.all(products.map(async product=>{
-    const deadline=performance.now()+8000;
-    for(const src of product.photos){
-      if(signal.aborted||performance.now()>=deadline)break;
-      const image=await loadImage(src,signal,Math.min(3000,Math.max(1,deadline-performance.now())));
-      if(image){
-        const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
-        const ctx=canvas.getContext('2d');if(!ctx)break;
-        cover(ctx,image);photos.set(product,canvas);break;
+    const deadline=performance.now()+45_000;
+    try{
+      for(const src of product.photos){
+        if(signal.aborted||performance.now()>=deadline)break;
+        let image=await loadImage(src,signal,Math.min(8000,Math.max(1,deadline-performance.now())));
+        const ref=options.catalogue?.get(src);
+        if(!image&&ref&&!signal.aborted&&performance.now()<deadline)
+          image=await recoverCataloguePhoto(ref,signal,Math.min(21_000,Math.max(1,deadline-performance.now())));
+        if(!image)continue;
+        try{
+          const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
+          const ctx=canvas.getContext('2d');if(!ctx)break;
+          composePhoto(ctx,image);ctx.getImageData(0,0,1,1);
+          photos.set(product,canvas);break;
+        }catch{/* try next catalogue photograph */}
       }
-    }
+    }finally{checked++;report();}
   }));
-  return {logo:await logoPromise,photos,missingPhotos:products.length-photos.size};
+  const logo=await logoPromise;
+  if(signal.aborted)throw new DOMException('Cancelado','AbortError');
+  const missing=products.filter(p=>!photos.has(p));
+  if(missing.length&&!options.allowMissing)throw new RecapPhotosUnavailableError(missing.map(p=>p.name));
+  return {logo,photos,missingPhotos:missing.length};
 }
 function star(ctx:CanvasRenderingContext2D,x:number,y:number,r:number,filled:number){
   ctx.save();ctx.beginPath();
@@ -161,16 +221,16 @@ export function drawRecapVideoFrame(ctx:CanvasRenderingContext2D,data:VideoRecap
       if(slide.note)wrap(ctx,slide.note,76,1555,39,930,3,SOFT,false,'left',1.28,30);
     }else if(slide.kind==='favorites'){
       if(!slide.products.length)wrap(ctx,'Ainda não há artigos registados neste período.',76,1040,52,930,3,SOFT,false);
-      const dense=slide.products.length>3,rowHeight=dense?132:147,rowGap=dense?150:180;
+      const dense=slide.products.length>3,rowHeight=dense?118:147,rowGap=dense?134:180;
       // Anchor the entire ranking above the footer, including a full five rows.
       const firstY=dense?1690-(slide.products.length-1)*rowGap-rowHeight:1080;
       slide.products.forEach((product,k)=>{
         const y=firstY+k*rowGap,active=k===Math.min(slide.products.length-1,Math.floor(t/(slide.seconds/slide.products.length)));
         box(ctx,70,y,940,rowHeight,active?'#263045':'#101b2d',active?VIOLET:'#41506a');
-        text(ctx,String(k+1),100,y+(dense?36:42),dense?52:58,VIOLET);
-        const end=wrap(ctx,product.name,185,y+(dense?14:21),dense?35:39,635,2,WHITE,true,'left',1.12,26);
+        text(ctx,String(k+1),100,y+(dense?29:42),dense?49:58,VIOLET);
+        const end=wrap(ctx,product.name,185,y+(dense?10:21),dense?33:39,635,2,WHITE,true,'left',1.12,26);
         if(product.category&&end<y+rowHeight-32)fit(ctx,product.category,185,end+5,25,635,SOFT,false,'left');
-        fit(ctx,number(product.quantity),966,y+(dense?27:38),dense?50:54,125,VIOLET,true,'right');
+        fit(ctx,number(product.quantity),966,y+(dense?19:38),dense?46:54,125,VIOLET,true,'right');
         text(ctx,'un.',966,y+rowHeight-39,27,SOFT,false,'right');
       });
     }else if(slide.kind==='month'){

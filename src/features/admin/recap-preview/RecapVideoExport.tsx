@@ -3,11 +3,14 @@ import {Download,Film,Share2,X} from 'lucide-react';
 import type {AnnualRecap,RecapProfile} from './recapModel';
 import {buildRecapVideo,videoDuration} from './recapVideoModel';
 import {canRecordRecap,recordRecapVideo,type RecapVideoResult} from './recapVideoRecorder';
-import {VIDEO_WIDTH,VIDEO_HEIGHT} from './recapVideoRenderer';
+import {cataloguePhotoReferences} from '../../../domain/recapCataloguePhotos';
+import type {AdminSnapshot} from '../adminTypes';
+import {RecapPhotosUnavailableError,type PhotoProgress,VIDEO_WIDTH,VIDEO_HEIGHT} from './recapVideoRenderer';
 
 type Result=RecapVideoResult&{url:string};
-export default function RecapVideoExport({data,profile,mode}:{data:AnnualRecap;profile:RecapProfile;mode:'client'|'admin'}){
+export default function RecapVideoExport({data,profile,mode,catalogue}:{data:AnnualRecap;profile:RecapProfile;mode:'client'|'admin';catalogue:AdminSnapshot['products']}){
   const [busy,setBusy]=useState(false),[progress,setProgress]=useState(0),[result,setResult]=useState<Result|null>(null),[error,setError]=useState('');
+  const [photos,setPhotos]=useState<PhotoProgress|null>(null),[missing,setMissing]=useState(false);
   const canvas=useRef<HTMLCanvasElement>(null),active=useRef<AbortController|null>(null),url=useRef<string|null>(null),mounted=useRef(false);
   const scope=profile==='loja'?'store':mode;
   const duration=videoDuration(buildRecapVideo(data,profile,mode));
@@ -15,18 +18,18 @@ export default function RecapVideoExport({data,profile,mode}:{data:AnnualRecap;p
     mounted.current=true;
     return()=>{mounted.current=false;active.current?.abort();if(url.current)URL.revokeObjectURL(url.current);};
   },[]);
-  const generate=async()=>{
+  const generate=async(allowMissing=false)=>{
     if(active.current||!canvas.current)return;
     const controller=new AbortController();active.current=controller;
     if(url.current){URL.revokeObjectURL(url.current);url.current=null;}
-    setResult(null);setBusy(true);setProgress(0);setError('');
+    setResult(null);setBusy(true);setProgress(0);setError('');setPhotos(null);setMissing(false);
     try{
       const video=buildRecapVideo(data,profile,mode);
-      const exported=await recordRecapVideo(video,canvas.current,controller.signal,fraction=>{if(mounted.current)setProgress(Math.floor(fraction*100));});
+      const exported=await recordRecapVideo(video,canvas.current,controller.signal,fraction=>{if(mounted.current)setProgress(Math.floor(fraction*100));},{catalogue:cataloguePhotoReferences(catalogue),allowMissing,onPhotoProgress:status=>{if(mounted.current)setPhotos(status);}});
       if(!mounted.current||controller.signal.aborted)return;
       const objectUrl=URL.createObjectURL(exported.file);url.current=objectUrl;setResult({...exported,url:objectUrl});
     }catch(e){
-      if(mounted.current&&!controller.signal.aborted)setError(e instanceof Error?e.message:'Não foi possível gerar o vídeo.');
+      if(mounted.current&&!controller.signal.aborted){setError(e instanceof Error?e.message:'Não foi possível gerar o vídeo.');setMissing(e instanceof RecapPhotosUnavailableError);}
     }finally{
       if(active.current===controller)active.current=null;
       if(mounted.current)setBusy(false);
@@ -48,7 +51,7 @@ export default function RecapVideoExport({data,profile,mode}:{data:AnnualRecap;p
     {!canRecordRecap()?<p role="status">Este navegador não suporta a exportação de vídeo. Experimenta no Safari ou Chrome atualizados.</p>:<>
       <button type="button" className="recap-download" onClick={()=>void generate()} disabled={busy}><Film size={18}/>{busy?'A gerar vídeo…':result?'Gerar novamente':'Gerar vídeo com dados reais'}</button>
       {busy&&<div className="recap-video-progress" role="status">
-        <progress value={progress} max={100} aria-label="Progresso de gravação"/><span>{progress===0?'A preparar imagens e música…':`A gravar · ${progress}%`}</span>
+        <progress value={progress} max={100} aria-label="Progresso de gravação"/><span>{progress===0?(photos&&photos.total>0?`A preparar fotografias · ${photos.ready}/${photos.total} prontas (${photos.checked}/${photos.total} verificadas)`:'A preparar imagens e música…'):`A gravar · ${progress}%`}</span>
         <p>Mantém esta página aberta e o ecrã ligado durante a gravação.</p>
         <button type="button" className="recap-video-secondary" onClick={()=>active.current?.abort()}><X size={16}/> Cancelar</button>
       </div>}
@@ -64,5 +67,6 @@ export default function RecapVideoExport({data,profile,mode}:{data:AnnualRecap;p
       </div>}
     </>}
     {error&&<p role="alert" className="recap-video-error">{error}</p>}
+    {missing&&!busy&&<button type="button" className="recap-video-secondary" onClick={()=>void generate(true)}>Gerar mesmo sem as fotografias em falta</button>}
   </section>;
 }

@@ -27,17 +27,19 @@ function MonthChart({metrics,placed=false}:{metrics:RecapMetrics;placed?:boolean
   return <div className="recap-chart" aria-label={placed?"Encomendas efetuadas por mês":"Encomendas entregues por mês"}>{metrics.months.map((count,i)=><div key={i} className={(placed?count>0&&count===max:metrics.bestMonth===i)?'peak':''}><span>{count?number(count):'–'}</span><div className="recap-bar-track"><i style={{height:count?Math.max(4,count/max*100)+'%':'2px'}}/></div><small>{MONTHS[i].slice(0,3)}</small></div>)}</div>;
 }
 const productPhotos=(product:ProductCount)=>product.photos?.length?product.photos:product.image?[product.image]:[];
-/** Full-story image, not a thumbnail. If a photo cannot load, try the genuine
- * alternate catalogue/order photos for that same product, then leave the gradient. */
+/** Atmospheric backdrop plus a complete, uncropped catalogue photograph. */
 function ProductBackdrop({product}:{product:ProductCount}){
   const [attempt,setAttempt]=useState(0);
   const photos=productPhotos(product),src=photos[attempt];
   const next=()=>setAttempt(index=>index===attempt?index+1:index);
   if(!src)return null;
-  return <div className="recap-product-backdrop" aria-hidden="true">
-    <img className="recap-backdrop-photo" src={src} alt="" referrerPolicy="no-referrer" onError={next}/>
-    <div className="recap-backdrop-shade"/>
-  </div>;
+  return <>
+    <div className="recap-product-backdrop" aria-hidden="true">
+      <img className="recap-backdrop-photo" src={src} alt="" referrerPolicy="no-referrer"/>
+      <div className="recap-backdrop-shade"/>
+    </div>
+    <div className="recap-product-hero"><img src={src} alt={product.name} referrerPolicy="no-referrer" onError={next}/></div>
+  </>;
 }
 function TopProducts({metrics,active,onSelect}:{metrics:RecapMetrics;active:number;onSelect:(index:number)=>void}){
   return <div className="recap-top-products">{metrics.products.length?metrics.products.slice(0,RECAP_TOP_PRODUCTS).map((p,i)=>{
@@ -209,14 +211,13 @@ export default function AnnualRecap({data,email}:{data:AdminSnapshot;email:strin
     return <div className={'recap-story'+(full?' recap-fullscreen-card':'')+(backdrop?' recap-story-photographic':'')+(slide.celebration?' recap-story-celebration':'')+(slide.favorites?' recap-story-favorites':'')} data-accent={slide.accent} aria-label={'Recap '+recap.labels[profile]} onKeyDown={full?undefined:e=>{if(e.key==='ArrowRight'){e.preventDefault();choose(step+1);}else if(e.key==='ArrowLeft'){e.preventDefault();choose(step-1);}}}>
     {!slide.celebration&&<div className="recap-orbit" aria-hidden="true"/>}
     {slide.celebration&&<RecapFireworks motion={!full||finished?'static':paused?'paused':'playing'}/>}
-    {backdrop&&<ProductBackdrop key={backdrop.name+':'+productPhotos(backdrop).join('|')} product={backdrop}/>}
     <div className="recap-story-head"><span className="recap-brand">All<span>-Shop</span></span><span>{recap.year} RECAP</span>
       {full&&<div className="recap-story-controls"><button type="button" onClick={togglePlay} aria-label={paused?'Reproduzir':'Pausar'} title={paused?'Reproduzir':'Pausar'}>{paused?<Play size={19}/>:<Pause size={19}/>}</button><button type="button" onClick={toggleMute} aria-label={!audioAvailable?'Tentar ativar música':muted?'Ativar música':'Silenciar música'} title={!audioAvailable?'Tentar ativar música':muted?'Ativar música':'Silenciar música'}>{muted||!audioAvailable?<VolumeX size={19}/>:<Volume2 size={19}/>}</button><button type="button" ref={closeButton} onClick={close} aria-label="Fechar ecrã completo" title="Fechar ecrã completo"><X size={21}/></button></div>}
     </div>
     <div className="recap-progress" role="group" aria-label="Páginas do recap">{slides.map((item,i)=><button type="button" key={i} className={!full&&i<=step?'filled':''} aria-current={i===step?'step':undefined} aria-label={'Página '+(i+1)+': '+item.title} onClick={()=>choose(i)}>{full&&<i style={{width:(i<step?100:i===step?elapsed/storyDuration*100:0)+'%'}}/>}</button>)}</div>
     <div className="recap-story-content" key={profile+'-'+mode+'-'+step} aria-live={full?'off':'polite'} onTouchStart={full?e=>{touch.current={x:e.touches[0].clientX,y:e.touches[0].clientY};}:undefined} onTouchEnd={full?e=>{const start=touch.current;touch.current=null;if(!start)return;const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.5)choose(step+(dx<0?1:-1));}:undefined}>
       <h3>{slide.title}</h3><p className="recap-subtitle">{slide.subtitle}</p>
-      <div className="recap-story-body">{backdrop&&<div className="recap-product-hero-space" aria-hidden="true"/>}{slide.favorites&&<TopProducts metrics={slide.favorites} active={photoIndex} onSelect={setSelectedPhoto}/>} {slide.body}</div>
+      <div className="recap-story-body">{backdrop&&<ProductBackdrop key={backdrop.name+':'+productPhotos(backdrop).join('|')} product={backdrop}/>}{slide.favorites&&<TopProducts metrics={slide.favorites} active={photoIndex} onSelect={setSelectedPhoto}/>} {slide.body}</div>
     </div>
     <div className="recap-story-footer"><button type="button" disabled={step===0} onClick={()=>choose(step-1)} aria-label="Anterior"><ArrowLeft size={18}/></button><span>{finished&&full?'Recap concluído · ':''}{step+1} de {slides.length}</span>{step<slides.length-1?<button type="button" onClick={()=>choose(step+1)} aria-label="Seguinte"><ArrowRight size={18}/></button>:<button type="button" onClick={()=>{choose(0);if(full){setPaused(false);playSound();}}} aria-label="Rever recap"><ArrowRight size={18}/></button>}</div>
   </div>;
@@ -237,7 +238,7 @@ export default function AnnualRecap({data,email}:{data:AdminSnapshot;email:strin
         {slides.map((item,i)=><button type="button" key={i} aria-current={i===step?'step':undefined} onClick={()=>choose(i)}><span>{i+1}</span>{item.title}<ArrowRight size={15}/></button>)}
         {store&&<button type="button" className="recap-download" onClick={()=>{try{saveStoreImage(recap);setDownloadError('');}catch(e){setDownloadError(e instanceof Error?e.message:'Não foi possível guardar a imagem.');}}}><Download size={18}/> Guardar imagem da loja</button>}
         {downloadError&&<p role="alert">{downloadError}</p>}
-        <RecapVideoExport key={profile+'-'+mode} data={recap} profile={profile} mode={mode}/>
+        <RecapVideoExport key={profile+'-'+mode} data={recap} profile={profile} mode={mode} catalogue={data.products}/>
       </aside>
     </div>
     <div className="recap-method"><CalendarDays size={20}/><div><strong>Como são calculados os números?</strong>{(store||mode==='admin')&&<p>Conta encomendas com data de {recap.year} e estado Entregue; exclui canceladas, devolvidas e pré-reservas não concluídas. Os totais referem-se às encomendas entregues: artigos por unidades registadas, produtos diferentes pelo produto de catálogo ou modelo identificado e clientes únicos quando existe um contacto ou conta no histórico. Clientes que voltaram são os que têm pelo menos duas encomendas entregues no ano. O ano ainda pode estar em curso.</p>}{!store&&mode==='client'&&<p>Conta as encomendas efetuadas em {recap.year} ligadas à conta pelo identificador ou e-mail, incluindo as que aguardam pagamento ou envio. Exclui as não confirmadas, canceladas, devolvidas e pré-reservas não concluídas. O valor anual é o valor registado das encomendas, não necessariamente já pago. O total gasto, saldo e escalão são os valores atuais da ficha de cliente.</p>}{!store&&mode==='admin'&&<p>Uma entrega é associada ao autor administrativo da criação manual, se identificado; caso contrário, à preparação registada (Admin1, Admin2, e-mails ou histórico de auditoria). Preparações e criações são mostradas separadamente. Isto mede acompanhamento registado, não a origem comercial de todas as vendas. {number(recap.unassigned)} de {number(recap.store.orders)} entregas sem autoria atribuível.</p>}{(store||mode==='admin')&&recap.undatedDelivered>0&&<p>{number(recap.undatedDelivered)} entregas sem data válida ficaram fora do período.</p>}{store&&<p>O resumo partilhável não inclui nomes, contactos, valores de compra, custos ou margens. Nenhum dado é alterado nem publicado automaticamente.</p>}</div></div>
