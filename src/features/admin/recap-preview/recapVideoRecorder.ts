@@ -1,6 +1,6 @@
 import {makeRecapLoop} from './recapAudio';
 import {videoDuration,type VideoRecap} from './recapVideoModel';
-import {drawRecapVideoFrame,prepareVideoAssets,VIDEO_FPS,VIDEO_WIDTH,VIDEO_HEIGHT} from './recapVideoRenderer';
+import {drawRecapVideoFrame,prepareVideoAssets,type VideoAssetOptions,VIDEO_FPS,VIDEO_WIDTH,VIDEO_HEIGHT} from './recapVideoRenderer';
 
 export type RecapVideoResult={file:File;missingPhotos:number;hasAudio:boolean;format:'MP4'|'WebM'};
 const abortError=()=>new DOMException('Geração cancelada.','AbortError');
@@ -27,7 +27,7 @@ function createRecorder(stream:MediaStream){
 /** All rendering and encoding happens locally, on the administrator's device.
  * Nothing is written to a database or transmitted to a video-rendering service. */
 export async function recordRecapVideo(data:VideoRecap,canvas:HTMLCanvasElement,signal:AbortSignal,
-  onProgress:(fraction:number)=>void):Promise<RecapVideoResult>{
+  onProgress:(fraction:number)=>void,assetOptions:VideoAssetOptions={}):Promise<RecapVideoResult>{
   if(!canRecordRecap())throw Error('Este navegador não suporta a exportação de vídeo. Experimenta o Safari ou Chrome atualizados.');
   if(document.hidden)throw Error('Mantém esta página aberta durante a geração do vídeo.');
   check(signal);
@@ -45,7 +45,7 @@ export async function recordRecapVideo(data:VideoRecap,canvas:HTMLCanvasElement,
     if(Context){
       try{audio=new Context();resume=audio.resume().catch(()=>{});}catch{/* fallback to video without audio */}
     }
-    const assets=await prepareVideoAssets(data,local.signal);
+    const assets=await prepareVideoAssets(data,local.signal,assetOptions);
     check(local.signal);
     if(resume)await Promise.race([resume,new Promise<void>(resolve=>window.setTimeout(resolve,1500))]);
     check(local.signal);
