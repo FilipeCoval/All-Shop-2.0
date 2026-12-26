@@ -40,6 +40,8 @@ import CartDrawer from './components/CartDrawer';
 import MobileMenu from './components/MobileMenu'; 
 import AIChat from './components/AIChat';
 import Home from './components/Home';
+import ProductList from './components/ProductList';
+import { activeCatalogPages, catalogPage, catalogProducts } from './src/domain/catalogSeo';
 import ProductDetails from './components/ProductDetails';
 import About from './components/About';
 import Contact from './components/Contact';
@@ -660,12 +662,13 @@ const App: React.FC = () => {
   useEffect(() => {
     const id = route.match(/^#product\/(\d+)(?:\?|$)/)?.[1];
     const product = id ? dbProducts.find(p => p.id === Number(id) && (!p.isPrivate || isAdmin)) : undefined;
-    if (id && productsLoading) return;
+    if ((id || route.startsWith('#catalog/')) && productsLoading) return;
     const variant = product ? findSeoVariant(product, new URLSearchParams(window.location.search).get('variant')) : undefined;
     const metadata = product && !product.isPrivate ? productMetadata(product, variant) : undefined;
-    const url = metadata?.canonical ?? STORE_ORIGIN + '/';
-    const title = metadata?.title ?? (route === '#/' ? HOME_TITLE : 'All-Shop');
-    const description = metadata?.description ?? HOME_DESCRIPTION;
+    const collection = route.startsWith('#catalog/') ? catalogPage(route.slice(8)) : undefined;
+    const url = metadata?.canonical ?? STORE_ORIGIN + (collection?.path ?? '/');
+    const title = metadata?.title ?? (collection ? collection.heading + ' | All-Shop' : route === '#/' ? HOME_TITLE : 'All-Shop');
+    const description = metadata?.description ?? collection?.description ?? HOME_DESCRIPTION;
     const image = metadata?.image ?? SHARE_IMAGE;
     document.querySelector('link[rel="canonical"]')?.setAttribute('href', url);
     document.querySelector('meta[name="description"]')?.setAttribute('content', description);
@@ -682,6 +685,13 @@ const App: React.FC = () => {
     document.title = title;
     // The client component owns its live JSON-LD once mounted.
     document.getElementById('server-product-schema')?.remove();
+    document.getElementById('server-category-schema')?.remove();
+    const robots = document.querySelector('meta[name="robots"]');
+    if (collection && !catalogProducts(dbProducts,collection).length) {
+      const tag = robots ?? document.createElement('meta');
+      tag.setAttribute('name','robots'); tag.setAttribute('content','noindex,follow');
+      if (!robots) document.head.appendChild(tag);
+    } else if (robots?.getAttribute('content') === 'noindex,follow') robots.remove();
   }, [route, dbProducts, productsLoading, isAdmin]);
 
   const renderContent = () => {
@@ -697,6 +707,22 @@ const App: React.FC = () => {
     if (route.startsWith('#account')) {
       if (!user) { setTimeout(() => { window.location.hash = '/'; setIsLoginOpen(true); }, 0); return null; }
       return <>{ordersError && <div role="alert" className="mx-auto max-w-6xl rounded-xl bg-amber-50 p-4 text-amber-900">{ordersError} <button type="button" className="font-bold underline" onClick={() => window.dispatchEvent(new Event('allshop:orders-changed'))}>Voltar a tentar</button></div>}<ClientArea user={user} orders={orders} onLogout={handleLogout} onUpdateUser={handleUpdateUser} wishlist={wishlist} onToggleWishlist={toggleWishlist} onAddToCart={addToCart} publicProducts={dbProducts} onOpenSupportChat={() => setIsAIChatOpen(true)} onCheckout={handleCheckout} /></>;
+    }
+    if (route.startsWith('#catalog/')) {
+        const page = catalogPage(route.slice(8));
+        if (page) {
+          const products = catalogProducts(dbProducts,page);
+          return <>
+            <section className="container mx-auto max-w-6xl px-4 py-8">
+              <a href="/" className="text-sm font-semibold text-primary hover:underline">Voltar à loja</a>
+              <h1 className="mt-4 text-3xl font-black text-gray-900 dark:text-white">{page.heading}</h1>
+              <p className="mt-3 max-w-3xl text-gray-600 dark:text-slate-300">{page.intro}</p>
+              <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name:page.heading,description:page.description,url:STORE_ORIGIN+page.path,mainEntity:{'@type':'ItemList',itemListElement:products.map((p,i)=>({'@type':'ListItem',position:i+1,url:STORE_ORIGIN+productPath(p.id),name:p.name}))}}).replace(/</g,"\\u003c")}} />
+              {!products.length && <p className="mt-4">Ainda não existem produtos publicados nesta categoria.</p>}
+            </section>
+            {products.length > 0 && <ProductList key={page.path} products={products} onAddToCart={addToCart} getStock={getStockForProduct} wishlist={wishlist} onToggleWishlist={toggleWishlist} searchTerm="" selectedCategory="Todas" onCategoryChange={()=>{window.location.hash = '/';}} processingProductIds={processingProductIds} compareList={compareList} onToggleCompare={toggleCompare} onOpenComparator={()=>setIsComparatorOpen(true)} fixedCollection />}
+          </>;
+        }
     }
     if (route.startsWith('#product/')) {
         const id = Number(route.match(/^#product\/(\d+)(?:\?|$)/)?.[1]);
@@ -819,6 +845,7 @@ const App: React.FC = () => {
                 </div>
             )}
         </div>
+      {!isNativeAllShopApp && <nav aria-label="Categorias do catálogo" className="container mx-auto px-4 mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">{activeCatalogPages(dbProducts).map(page=><a key={page.path} href={page.path} className="hover:text-primary">{page.heading}</a>)}</nav>}
       </footer>
       <CartDrawer isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} cartItems={cartItems} onRemoveItem={removeFromCart} onUpdateQuantity={updateQuantity} onRenewReservation={renewCartReservation} total={cartTotal} onCheckout={handleCheckout} user={user} onOpenLogin={() => { setIsCartOpen(false); setIsLoginOpen(true); }} onAddFreebie={addToCart} publicProducts={dbProducts} />
       <LoginModal isOpen={isLoginOpen} onClose={() => setIsLoginOpen(false)} onLogin={(u) => { setUser(u); setIsLoginOpen(false); }} />

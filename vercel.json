@@ -95,6 +95,10 @@
     {
       "source": "/home",
       "destination": "/api/og?id=home"
-    }
+    },
+    { "source": "/filamentos-3d", "destination": "/api/og?collection=filamentos-3d" },
+    { "source": "/filamentos/:slug", "destination": "/api/og?collection=filamentos/:slug" },
+    { "source": "/marcas/:slug", "destination": "/api/og?collection=marcas/:slug" },
+    { "source": "/tv-boxes", "destination": "/api/og?collection=tv-boxes" }
   ]
 }

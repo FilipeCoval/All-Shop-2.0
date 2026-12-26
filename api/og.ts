@@ -2,7 +2,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { fetchPublicProduct, renderProductHtml, escapeHtml } from '../src/server/publicSeo.js';
+import { fetchPublicProduct, fetchPublicCatalog, renderCatalogHtml, renderProductHtml, escapeHtml } from '../src/server/publicSeo.js';
+import { catalogPage, catalogProducts } from '../src/domain/catalogSeo.js';
 import { productPath, validProductId } from '../src/domain/storeRoutes.js';
 import { HOME_TITLE, HOME_DESCRIPTION, productMetadata } from '../src/domain/productSeo.js';
 import type { Product } from '../types.js';
@@ -20,6 +21,27 @@ const HOME_BANNER = `${PUBLIC_URL}/brand/all-shop-share-1200x630.png`;
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const { id } = req.query;
   const productId = Array.isArray(id) ? id[0] : id; // Garante string
+
+  if (typeof req.query.collection === 'string' && req.query.canonical !== '1' && req.query.legacy !== '1') {
+    res.setHeader('Content-Type','text/html; charset=utf-8');
+    const page = catalogPage('/' + req.query.collection);
+    if (!page) {
+      res.setHeader('X-Robots-Tag','noindex');
+      return res.status(404).send('<!doctype html><html lang="pt-PT"><title>Página não encontrada | All-Shop</title><h1>Página não encontrada</h1><a href="/">Voltar à loja</a></html>');
+    }
+    try {
+      const products = (await fetchPublicCatalog()).map(entry=>entry.product);
+      if (process.env.VERCEL_ENV === 'preview' || !catalogProducts(products,page).length) res.setHeader('X-Robots-Tag','noindex, follow');
+      const template = await readFile(resolve(process.cwd(),'dist/index.html'),'utf8');
+      res.setHeader('Cache-Control','public, s-maxage=60, stale-while-revalidate=120');
+      return res.status(200).send(renderCatalogHtml(template,page,products));
+    } catch (error) {
+      console.error('Public category unavailable:',error);
+      res.setHeader('Cache-Control','no-store');
+      res.setHeader('Retry-After','60');
+      return res.status(503).send('Catálogo temporariamente indisponível.');
+    }
+  }
 
   // Canonical storefront pages serve the same Vite application, with the
   // public product content present before JavaScript runs.

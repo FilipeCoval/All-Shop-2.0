@@ -1,5 +1,5 @@
 import type { Product } from '../../types';
-import { isFilamentProduct } from './filamentRequest';
+import { isFilamentProduct } from './filamentRequest.js';
 
 type CatalogProduct = Pick<Product, 'name' | 'category' | 'description' | 'specs' | 'isPrivate'>;
 
@@ -34,7 +34,7 @@ export function filamentFacets(product: CatalogProduct): FilamentFacets | null {
   const material = materialFrom(specs.get('material') || combinedMaterial || '') ?? materialFrom(name);
   if (!material && !/^filamentos?\b/.test(name)) return null;
   const brand = specs.get('marca') || (combinedMaterial && combinedBrand)
-    || product.name.match(/\b(?:sunlu|elegoo|esun|anycubic)\b/i)?.[0].toUpperCase() || '';
+    || product.name.match(/\b(?:sunlu|elegoo|esun|anycubic|eryone)\b/i)?.[0].toUpperCase() || '';
   return { material: material ?? 'Outros', brand };
 }
 

@@ -12,6 +12,8 @@ import { STORE_NAME, SHARE_URL } from '../constants';
 import { modularDb } from '../services/firebaseConfig';
 import { doc, updateDoc, increment, arrayUnion, collection, addDoc } from 'firebase/firestore';
 import { effectiveProductAvailability } from '../src/domain/productAvailability';
+import { productCatalogPages } from '../src/domain/catalogSeo';
+import { isNativeAllShopApp } from '../src/native/nativeRuntime';
 import { findSeoVariant, productStructuredData } from '../src/domain/productSeo';
 import { effectiveProductPrice } from '../src/domain/productPricing';
 import { formatPreorderDate, getPreorderOffer, getPreorderRemainingForVariant } from '../src/domain/preorder';
@@ -308,6 +310,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-white dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 animate-fade-in transition-colors duration-300 pb-28 md:pb-10">
       {!product.isPrivate && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />}
 
+      {!isNativeAllShopApp && productCatalogPages(product).length > 0 && <nav aria-label="Categorias relacionadas" className="container mx-auto max-w-7xl px-4 pt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm text-slate-600 dark:text-slate-300">{productCatalogPages(product).map(page=><a key={page.path} href={page.path} className="hover:text-primary hover:underline">{page.label}</a>)}</nav>}
       <div className="container mx-auto max-w-7xl px-4 py-5 md:py-8">
         <div className="mb-5 flex items-center justify-between gap-4">
           <a

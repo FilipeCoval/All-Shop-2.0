@@ -1,4 +1,7 @@
 import { STORE_ORIGIN, productPath, validProductId } from '../domain/storeRoutes.js';
+import { activeCatalogPages, catalogProducts, productCatalogPages, type CatalogPage } from '../domain/catalogSeo.js';
+import { SHARE_IMAGE } from '../domain/productSeo.js';
+import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_COST } from '../domain/shipping.js';
 import { effectiveProductPrice } from '../domain/productPricing.js';
 import { productDescription, productMetadata, productStructuredData, findSeoVariant, variantUrl } from '../domain/productSeo.js';
 import { effectiveProductAvailability } from '../domain/productAvailability.js';
@@ -61,6 +64,7 @@ export async function fetchPublicCatalog(fetcher = fetch) {
 export function sitemapXml(entries: Awaited<ReturnType<typeof fetchPublicCatalog>>) {
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     '<url><loc>' + STORE_ORIGIN + '/</loc></url>\n' +
+    activeCatalogPages(entries.map(e=>e.product)).map(page=>'<url><loc>' + STORE_ORIGIN + page.path + '</loc></url>\n').join('') +
     entries.map(({product, updatedTime}) => '<url><loc>' + escapeHtml(STORE_ORIGIN + productPath(product.id)) + '</loc>' +
       (updatedTime && /^\d{4}-\d{2}-\d{2}T/.test(updatedTime) ? '<lastmod>' + escapeHtml(updatedTime) + '</lastmod>' : '') + '</url>').join('\n') + '\n</urlset>\n';
 }
@@ -81,8 +85,27 @@ export function renderProductHtml(template: string, product: Product, variantNam
   const content = '<main class="max-w-6xl mx-auto p-6"><a href="/">All-Shop</a><h1 class="text-2xl font-bold">' + escapeHtml(product.name) + '</h1><img class="max-w-xs" src="' + escapeHtml(image) + '" alt="' + escapeHtml(product.name) + '"><p>' + escapeHtml(priceDisplay) + '</p><p>' + escapeHtml(summary) + '</p>' +
     (selected ? '<p>' + escapeHtml(selected.name + ' — ' + availability(selected.stock ?? 0)) + '</p>' : !variants.length ? '<p>' + escapeHtml(availability(product.stock)) + '</p>' : '') +
     (variants.length ? '<ul>' + variants.map(v => '<li><a href="' + escapeHtml(variantUrl(product, v.name)) + '">' + escapeHtml(v.name) + '</a> — ' + escapeHtml(currency(v.price)) + ' — ' + escapeHtml(availability(v.stock ?? 0)) + '</li>').join('') + '</ul>' : '') +
-    '<noscript>Ative JavaScript para escolher opções e utilizar o carrinho.</noscript></main>';
+    '<p>Envio normal: ' + escapeHtml(currency(STANDARD_SHIPPING_COST)) + '; portes grátis para clientes registados a partir de ' + escapeHtml(currency(FREE_SHIPPING_THRESHOLD)) + '. <a href="/#terms">Condições de envio</a> · <a href="/#returns">Trocas e devoluções</a>.</p><nav aria-label="Categorias relacionadas">' + productCatalogPages(product).map(page=>'<a href="'+page.path+'">'+escapeHtml(page.heading)+'</a> ').join('') + '</nav><noscript>Ative JavaScript para escolher opções e utilizar o carrinho.</noscript></main>';
   return template.replace(/<!-- SEO & Metadata -->[\s\S]*?<!-- Mobile App Standalone Mode -->/, () => head + '\n<!-- Mobile App Standalone Mode -->')
     .replace(/<!-- Open Graph \/ Facebook \/ Telegram -->[\s\S]*?<!-- Favicon & App Icons -->/, '<!-- Favicon & App Icons -->')
     .replace(/<div id="root">[\s\S]*?<\/div>/, () => '<div id="root">' + content + '</div>');
+}
+
+export function renderCatalogHtml(template: string, page: CatalogPage, products: Product[]) {
+  const relevant = catalogProducts(products, page);
+  const related = activeCatalogPages(products).filter(p=>p.path!==page.path);
+  const canonical = STORE_ORIGIN + page.path;
+  const title = page.heading + ' | All-Shop';
+  const schema = { '@context': 'https://schema.org', '@type': 'CollectionPage', name: page.heading, description: page.description, url: canonical,
+    mainEntity: { '@type': 'ItemList', itemListElement: relevant.map((p,i)=>({'@type':'ListItem',position:i+1,url: STORE_ORIGIN + productPath(p.id),name:p.name})) } };
+  const head = '<title>'+escapeHtml(title)+'</title><meta name="description" content="'+escapeHtml(page.description)+'"><link rel="canonical" href="'+canonical+'">'+
+    (!relevant.length ? '<meta name="robots" content="noindex,follow">' : '') +
+    Object.entries({'og:type':'website','og:site_name':'All-Shop','og:url':canonical,'og:title':title,'og:description':page.description,'og:image':SHARE_IMAGE,'twitter:card':'summary_large_image','twitter:title':title,'twitter:description':page.description,'twitter:image':SHARE_IMAGE}).map(([key,val])=>'<meta '+(key.startsWith('twitter:')?'name':'property')+'="'+key+'" content="'+escapeHtml(val)+'">').join('')+
+    '<script type="application/ld+json" id="server-category-schema">'+safeJson(schema)+'</script>';
+  const content = '<main class="max-w-6xl mx-auto p-6"><a href="/">All-Shop</a><h1>'+escapeHtml(page.heading)+'</h1><p>'+escapeHtml(page.intro)+'</p>'+
+    (relevant.length ? '<ul>'+relevant.map(p=>'<li><a href="'+productPath(p.id)+'">'+escapeHtml(p.name)+'</a></li>').join('')+'</ul>' : '<p>Ainda não existem produtos publicados nesta categoria.</p>')+
+    '<nav aria-label="Categorias relacionadas">'+related.map(p=>'<a href="'+p.path+'">'+escapeHtml(p.label)+'</a> ').join('')+'</nav></main>';
+  return template.replace(/<!-- SEO & Metadata -->[\s\S]*?<!-- Mobile App Standalone Mode -->/,()=>head+'\n<!-- Mobile App Standalone Mode -->')
+    .replace(/<!-- Open Graph \/ Facebook \/ Telegram -->[\s\S]*?<!-- Favicon & App Icons -->/,'<!-- Favicon & App Icons -->')
+    .replace(/<div id="root">[\s\S]*?<\/div>/,()=>'<div id="root">'+content+'</div>');
 }

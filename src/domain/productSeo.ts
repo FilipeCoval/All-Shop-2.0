@@ -2,6 +2,7 @@ import type { Product, ProductVariant } from '../../types.js';
 import { STORE_ORIGIN, productPath } from './storeRoutes.js';
 import { effectiveProductPrice } from './productPricing.js';
 import { effectiveProductAvailability } from './productAvailability.js';
+import { STANDARD_SHIPPING_COST } from './shipping.js';
 import { publicProductSummary } from './productPresentation.js';
 
 export const HOME_TITLE = 'Filamentos 3D, TV Boxes e Eletrónica | All-Shop';
@@ -47,6 +48,14 @@ function brandName(product: Product) {
     || product.name.match(/\b(?:sunlu|elegoo|esun|eryone|anycubic|xiaomi|h96|tanix|ugreen|baseus|anker)\b/i)?.[0] || '';
 }
 
+function identifiers(value: Product | ProductVariant, fallback: string) {
+  const fields = value as unknown as Record<string, unknown>;
+  const sku = typeof fields.sku === 'string' && fields.sku.trim() ? fields.sku.trim() : fallback;
+  const raw = [fields.gtin, fields.ean, fields.gtin13, fields.gtin14, fields.gtin12, fields.gtin8].find(v=>typeof v==='string' && /^\d{8}$|^\d{12,14}$/.test(v));
+  const code = typeof raw === 'string' ? raw : '';
+  const valid = code && [...code].reverse().reduce((sum,d,i)=>sum + Number(d)*(i%2===0?1:3),0)%10===0;
+  return {sku, ...(valid ? {gtin:code} : {})};
+}
 function variantDimension(product: Product) {
   const label = normalized(product.variantLabel ?? '');
   if (/^(cor|cores|color|colour)$/.test(label)) return 'color';
@@ -63,14 +72,15 @@ function offer(product: Product, url: string, variant?: ProductVariant) {
   // A reserved future allocation is not saleable physical stock. Do not
   // advertise an ordinary in-stock merchant offer for a deposit-only preorder.
   return { '@type': 'Offer', url, priceCurrency: 'EUR', price,
-    availability: 'https://schema.org/' + (available ? 'InStock' : 'OutOfStock') };
+    availability: 'https://schema.org/' + (available ? 'InStock' : 'OutOfStock'), seller: {'@id': STORE_ORIGIN + '/#organization'},
+    shippingDetails: {'@type':'OfferShippingDetails',shippingDestination:{'@type':'DefinedRegion',addressCountry:'PT'},shippingRate:{'@type':'MonetaryAmount',value:STANDARD_SHIPPING_COST,currency:'EUR'}} };
 }
 
 export function productStructuredData(product: Product, reviews: readonly { rating: number }[] = []) {
   const canonical = STORE_ORIGIN + productPath(product.id);
   const brand = brandName(product);
   const image = absoluteImage(product.image);
-  const images = [...new Set([image, ...(product.images ?? []).map(absoluteImage)].filter(Boolean))];
+  const images = [...new Set([image, ...(product.images ?? []).map(absoluteImage), ...(product.variants ?? []).map(v=>absoluteImage(v.image))].filter(Boolean))];
   const ratings = reviews.map(r => r.rating).filter(n => Number.isFinite(n) && n >= 1 && n <= 5);
   const base = {
     name: product.name, description: productDescription(product),
@@ -81,7 +91,7 @@ export function productStructuredData(product: Product, reviews: readonly { rati
   };
   if (!product.variants?.length) return {
     '@context': 'https://schema.org', '@type': 'Product', '@id': canonical + '#product',
-    ...base, url: canonical, sku: String(product.id), offers: offer(product, canonical)
+    ...base, url: canonical, ...identifiers(product,String(product.id)), offers: offer(product, canonical)
   };
   const dimension = variantDimension(product);
   return {
@@ -94,7 +104,7 @@ export function productStructuredData(product: Product, reviews: readonly { rati
       return {
         '@type': 'Product', '@id': url + '#product', name: product.name + ' — ' + variant.name,
         description: productDescription(product, variant), url,
-        sku: String(product.id) + '-' + encodeURIComponent(variant.name),
+        ...identifiers(variant,String(product.id) + '-' + encodeURIComponent(variant.name)),
         ...(variantImage ? { image: variantImage } : {}),
         ...(brand ? { brand: { '@type': 'Brand', name: brand } } : {}),
         ...(dimension ? { [dimension]: variant.name } : {}),

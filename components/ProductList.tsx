@@ -25,6 +25,7 @@ interface ProductListProps {
   onToggleCompare: (id: number) => void;
   onOpenComparator: () => void;
   isAdmin?: boolean;
+  fixedCollection?: boolean;
 }
 
 const ProductList: React.FC<ProductListProps> = ({ 
@@ -40,7 +41,8 @@ const ProductList: React.FC<ProductListProps> = ({
     compareList = [],
     onToggleCompare,
     onOpenComparator,
-    isAdmin = false
+    isAdmin = false,
+    fixedCollection = false
 }) => {
   const [sortOption, setSortOption] = useState<'default' | 'price-asc' | 'price-desc'>('default');
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
@@ -229,7 +231,7 @@ const ProductList: React.FC<ProductListProps> = ({
             {/* ... (Keep existing category filter UI) ... */}
             <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-white dark:bg-[#0f172a] p-4 rounded-xl shadow-sm border border-gray-200 dark:border-slate-800 transition-colors">
                 <div className="flex flex-wrap justify-center md:justify-start gap-2">
-                    {categories.map(cat => (
+                    {fixedCollection ? <a href="/" className="text-sm font-bold text-primary hover:underline">Ver catálogo completo</a> : categories.map(cat => (
                         <button
                             key={cat}
                             aria-pressed={selectedCategory === cat}

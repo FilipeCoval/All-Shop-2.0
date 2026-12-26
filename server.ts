@@ -158,6 +158,10 @@ async function startServer() {
     await ogHandler({ query } as any, res as any);
   });
 
+  app.get(["/filamentos-3d", "/filamentos/:slug", "/marcas/:slug", "/tv-boxes"], async (req,res) => {
+    await ogHandler({query:{...req.query,collection:req.path.slice(1)}} as any,res as any);
+  });
+
   app.get("/home", async (req, res) => {
     await ogHandler({ query: { ...req.query, id: 'home' } } as any, res as any);
   });
