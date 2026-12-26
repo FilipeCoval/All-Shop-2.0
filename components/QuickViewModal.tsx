@@ -147,7 +147,7 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, onClose, onAdd
                     {isComingSoon ? 'Brevemente disponível' : isOutOfStock ? 'Indisponível' : 'Adicionar ao Carrinho'}
                 </button>
                 
-                <a href={`#product/${product.id}`} onClick={onClose} className="block text-center mt-4 text-sm font-medium text-gray-500 dark:text-slate-400 hover:text-primary dark:hover:text-primary transition-colors">
+                <a href={`/p/${product.id}`} onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); window.location.hash = `product/${product.id}`; onClose(); } }} className="block text-center mt-4 text-sm font-medium text-gray-500 dark:text-slate-400 hover:text-primary dark:hover:text-primary transition-colors">
                     Ver detalhes completos
                 </a>
             </div>

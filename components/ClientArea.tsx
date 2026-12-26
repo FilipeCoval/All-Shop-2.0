@@ -1102,7 +1102,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                               {favoriteProducts.map(p => (
                                   <div key={p.id} className="group border dark:border-slate-800 rounded-xl p-4 hover:shadow-md transition-shadow relative bg-white dark:bg-[#0f172a]">
                                       <button onClick={() => onToggleWishlist(p.id)} className="absolute top-2 right-2 text-red-500 p-1 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-full transition-colors"><Trash2 size={16}/></button>
-                                      <a href={`#product/${p.id}`} className="block">
+                                      <a href={`/p/${p.id}`} onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); window.location.hash = `product/${p.id}`; } }} className="block">
                                           <div className="aspect-square bg-gray-50 dark:bg-slate-800 rounded-lg overflow-hidden mb-3 p-4">
                                               <img src={p.image} className="w-full h-full object-contain mix-blend-multiply dark:mix-blend-normal" />
                                           </div>

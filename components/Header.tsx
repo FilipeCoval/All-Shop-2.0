@@ -1,3 +1,4 @@
+import { readStoreRoute } from '../src/domain/storeRoutes';
 import React from 'react';
 import { catalogSuggestions } from '../src/domain/catalogSearch';
 import { ShoppingCart, ShoppingBag, Menu, User as UserIcon, LogIn, LogOut, Search, X, Award, Moon, Sun, ChevronLeft, ArrowRight } from 'lucide-react';
@@ -98,11 +99,12 @@ const Header: React.FC<HeaderProps> = ({
 
     React.useEffect(() => {
         const checkHome = () => {
-            setIsHome(window.location.hash === '' || window.location.hash === '#/' || window.location.hash === '#');
+            setIsHome(readStoreRoute(window.location) === '#/');
         };
         checkHome();
         window.addEventListener('hashchange', checkHome);
-        return () => window.removeEventListener('hashchange', checkHome);
+        window.addEventListener('popstate', checkHome);
+        return () => { window.removeEventListener('hashchange', checkHome); window.removeEventListener('popstate', checkHome); };
     }, []);
 
     const handleBack = () => {
@@ -139,8 +141,8 @@ const Header: React.FC<HeaderProps> = ({
                         {searchResults.map(product => (
                             <a 
                                 key={product.id} 
-                                href={`#product/${product.id}`} 
-                                onClick={(e) => { e.preventDefault(); window.location.hash = `product/${product.id}`; setShowResults(false); setIsMobileSearchOpen(false); onSearchChange(''); }}
+                                href={`/p/${product.id}`}
+                                onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); window.location.hash = `product/${product.id}`; setShowResults(false); setIsMobileSearchOpen(false); onSearchChange(''); }}
                                 className="flex items-center gap-4 p-4 border-b border-gray-100 dark:border-slate-800 active:bg-gray-50 dark:active:bg-slate-800"
                             >
                                 <img src={product.image} alt={product.name} className="w-12 h-12 object-contain bg-white rounded-lg p-1 border border-gray-100 dark:border-slate-700" />
@@ -261,8 +263,8 @@ const Header: React.FC<HeaderProps> = ({
                                     {searchResults.map(product => (
                                         <a 
                                             key={product.id} 
-                                            href={`#product/${product.id}`} 
-                                            onClick={(e) => { e.preventDefault(); window.location.hash = `product/${product.id}`; setShowResults(false); onSearchChange(''); }}
+                                            href={`/p/${product.id}`}
+                                            onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); window.location.hash = `product/${product.id}`; setShowResults(false); onSearchChange(''); }}
                                             className="flex items-center gap-3 p-3 hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors border-b border-gray-50 dark:border-slate-800 last:border-0 group/item"
                                         >
                                             <div className="w-12 h-12 bg-white rounded-lg p-1 flex items-center justify-center border border-gray-100 dark:border-slate-700 shrink-0">

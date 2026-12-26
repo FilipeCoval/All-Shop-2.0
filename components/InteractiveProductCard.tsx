@@ -124,7 +124,7 @@ const InteractiveProductCard: React.FC<InteractiveProductCardProps> = ({
           <span className="text-[10px] font-black text-primary lg:group-hover:text-white/80 uppercase tracking-[0.2em] mb-1 block transition-colors">
             {categoryLabel}
           </span>
-          <a href={`#product/${product.id}`} onClick={handleProductClick(product.id)}>
+          <a href={`/p/${product.id}`} onClick={handleProductClick(product.id)}>
             <h3 className="text-xl lg:text-2xl font-black text-gray-900 dark:text-white lg:group-hover:text-white mb-2 line-clamp-2 lg:line-clamp-1 transition-colors">
               {product.name}
             </h3>

@@ -1,44 +1,53 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fetchPublicProduct, renderProductHtml, escapeHtml } from '../src/server/publicSeo.js';
+import { productPath, validProductId } from '../src/domain/storeRoutes.js';
 import { effectiveProductPrice } from '../src/domain/productPricing.js';
 
 // --- CONSTANTES ---
 const STORE_NAME = "All-Shop";
 const PUBLIC_URL = "https://www.all-shop.net";
 const SHARE_URL = "https://share.all-shop.net";
-const FIREBASE_PROJECT_ID = "allshop-store-70851";
 const LOGO_URL = `${PUBLIC_URL}/brand/all-shop-share-1200x630.png`;
 
 // Pré-visualização oficial usada na Home, Telegram, WhatsApp e redes sociais.
 const HOME_BANNER = `${PUBLIC_URL}/brand/all-shop-share-1200x630.png`;
 
-// Helpers para Firestore REST
-const parseFirestoreField = (field: any) => {
-    if (!field) return null;
-    if ('nullValue' in field) return null;
-    if ('booleanValue' in field) return field.booleanValue;
-    if (field.stringValue) return field.stringValue;
-    if (field.doubleValue) return parseFloat(field.doubleValue);
-    if (field.integerValue) return parseInt(field.integerValue);
-    if (field.timestampValue) return field.timestampValue;
-    if (field.mapValue) return parseFirestoreDoc(field.mapValue.fields || {});
-    if (field.arrayValue) {
-        return (field.arrayValue.values || []).map((v: any) => parseFirestoreField(v));
-    }
-    return null;
-};
-
-const parseFirestoreDoc = (fields: any) => {
-    const obj: any = {};
-    for (const key in fields) {
-        obj[key] = parseFirestoreField(fields[key]);
-    }
-    return obj;
-};
-
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const { id } = req.query;
   const productId = Array.isArray(id) ? id[0] : id; // Garante string
+
+  // Canonical storefront pages serve the same Vite application, with the
+  // public product content present before JavaScript runs.
+  if ((req.query.canonical === '1' || req.query.legacy === '1') && !((productId === 'allpoints' || productId === 'home') && req.query.legacy === '1')) {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    if (process.env.VERCEL_ENV === 'preview') res.setHeader('X-Robots-Tag', 'noindex');
+    if (req.query.legacy === '1' && validProductId(productId)) {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(req.query)) {
+        if (!['id', 'legacy', 'canonical'].includes(key) && typeof value === 'string') params.set(key, value);
+      }
+      return res.redirect(308, productPath(productId) + (params.size ? '?' + params.toString() : ''));
+    }
+    try {
+      const product = productId ? await fetchPublicProduct(productId) : null;
+      if (!product) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Robots-Tag', 'noindex');
+        return res.status(404).send('<!doctype html><html lang="pt-PT"><title>Produto não encontrado | All-Shop</title><h1>Produto não encontrado</h1><a href="/">Voltar à loja</a></html>');
+      }
+      const template = await readFile(resolve(process.cwd(), 'dist/index.html'), 'utf8');
+      res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120');
+      return res.status(200).send(renderProductHtml(template, product));
+    } catch (error) {
+      console.error('Public product page unavailable:', error);
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Retry-After', '60');
+      return res.status(503).send('<!doctype html><html lang="pt-PT"><title>Temporariamente indisponível | All-Shop</title><h1>Temporariamente indisponível</h1><a href="/">Voltar à loja</a></html>');
+    }
+  }
 
   // Se não houver ID, manda para a home
   if (!productId) {
@@ -53,7 +62,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       category: 'Oferta'
   };
   
-  let destinationUrl = `${PUBLIC_URL}/#product/${productId}`;
+  let destinationUrl = `${PUBLIC_URL}${productPath(productId)}`;
   let seoTitle = "";
   let description = "";
   let finalImage = "";
@@ -88,18 +97,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } else {
       // --- LÓGICA PADRÃO: PRODUTO ---
       try {
-          const firestoreUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/products_public/${productId}`;
-          const response = await fetch(firestoreUrl);
-          
-          if (response.ok) {
-              const data = await response.json();
-              if (data && data.fields) {
-                  const p = parseFirestoreDoc(data.fields);
-                  product = { ...product, ...p };
-              }
-          }
+          const p = await fetchPublicProduct(productId);
+          if (!p) return res.status(404).send('Produto não encontrado.');
+          product = { ...product, ...p };
       } catch (error) {
           console.error("Erro OG Fetch:", error);
+          res.setHeader('Cache-Control', 'no-store');
+          return res.status(503).send('Temporariamente indisponível.');
       }
 
       // Preparação Visual Produto
@@ -122,14 +126,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${seoTitle}</title>
+    <title>${escapeHtml(seoTitle)}</title>
     
     <!-- Open Graph / Facebook / WhatsApp -->
     <meta property="og:type" content="website">
-    <meta property="og:url" content="${canonicalShareUrl}">
-    <meta property="og:title" content="${seoTitle}">
-    <meta property="og:description" content="${description}">
-    <meta property="og:image" content="${finalImage}">
+    <meta property="og:url" content="${escapeHtml(canonicalShareUrl)}">
+    <meta property="og:title" content="${escapeHtml(seoTitle)}">
+    <meta property="og:description" content="${escapeHtml(description)}">
+    <meta property="og:image" content="${escapeHtml(finalImage)}">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:site_name" content="${STORE_NAME}">
@@ -137,26 +141,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     <!-- Twitter Large Card -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:domain" content="${SHARE_URL.replace('https://', '')}">
-    <meta name="twitter:url" content="${canonicalShareUrl}">
-    <meta name="twitter:title" content="${seoTitle}">
-    <meta name="twitter:description" content="${description}">
-    <meta name="twitter:image" content="${finalImage}">
+    <meta name="twitter:url" content="${escapeHtml(canonicalShareUrl)}">
+    <meta name="twitter:title" content="${escapeHtml(seoTitle)}">
+    <meta name="twitter:description" content="${escapeHtml(description)}">
+    <meta name="twitter:image" content="${escapeHtml(finalImage)}">
 
-    <link rel="canonical" href="${PUBLIC_URL}/${productId === 'home' ? '' : `p/${productId}`}" />
+    <link rel="canonical" href="${PUBLIC_URL}/${productId === 'home' ? '' : productId === 'allpoints' ? '#allpoints' : `p/${productId}`}" />
 
     <!-- Redirecionamento Automático para Humanos -->
     <script>
         setTimeout(function() {
-            window.location.replace("${destinationUrl}");
+            window.location.replace(${JSON.stringify(destinationUrl).replace(/</g, "\\u003c")});
         }, 50);
     </script>
 </head>
 <body style="font-family: sans-serif; text-align: center; padding: 40px; background: #f8fafc;">
     <div style="max-width: 500px; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-        <img src="${finalImage}" style="width: 100%; max-height: 400px; object-fit: contain; border-radius: 8px;">
-        <h1 style="font-size: 20px; color: #333; margin: 20px 0 10px;">${product.name}</h1>
-        ${productId !== 'home' ? `<h2 style="color: #e60023; font-size: 32px; margin: 0 0 20px;">${seoTitle.split('|')[0]}</h2>` : ''}
-        <a href="${destinationUrl}" style="display: block; background: #e60023; color: white; text-decoration: none; padding: 15px; border-radius: 30px; font-weight: bold; font-size: 18px;">
+        <img src="${escapeHtml(finalImage)}" style="width: 100%; max-height: 400px; object-fit: contain; border-radius: 8px;">
+        <h1 style="font-size: 20px; color: #333; margin: 20px 0 10px;">${escapeHtml(product.name)}</h1>
+        ${productId !== 'home' ? `<h2 style="color: #e60023; font-size: 32px; margin: 0 0 20px;">${escapeHtml(seoTitle.split('|')[0])}</h2>` : ''}
+        <a href="${escapeHtml(destinationUrl)}" style="display: block; background: #e60023; color: white; text-decoration: none; padding: 15px; border-radius: 30px; font-weight: bold; font-size: 18px;">
             ${productId === 'home' ? 'Entrar na Loja' : 'Ver na Loja'}
         </a>
         <p style="color: #666; font-size: 12px; margin-top: 20px;">A redirecionar...</p>

@@ -107,8 +107,8 @@ const MobileMenu: React.FC<MobileMenuProps> = ({
                     {searchResults.map(product => (
                         <a 
                             key={product.id} 
-                            href={`#product/${product.id}`} 
-                            onClick={() => { onClose(); }}
+                            href={`/p/${product.id}`}
+                            onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); window.location.hash = `product/${product.id}`; onClose(); } }}
                             className="flex items-center gap-3 p-3 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors border-b border-gray-50 dark:border-gray-700 last:border-0"
                         >
                             <img src={product.image} alt={product.name} className="w-10 h-10 object-contain bg-gray-50 dark:bg-gray-900 rounded-md p-1" />

@@ -1,3 +1,4 @@
+import { readStoreRoute } from '../src/domain/storeRoutes';
 
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, Loader2, Move } from 'lucide-react';
@@ -37,7 +38,7 @@ const rofiSize = () => typeof window !== 'undefined' && window.matchMedia('(min-
 
 const productBarClearance = () => typeof window !== 'undefined'
   && window.innerWidth < 768
-  && /^#\/?product\//.test(window.location.hash)
+  && /^#\/?product\//.test(readStoreRoute(window.location))
     ? PRODUCT_BAR_CLEARANCE
     : 8;
 
@@ -113,10 +114,12 @@ const AIChat: React.FC<AIChatProps> = ({ isOpen, onToggle }) => {
     };
     window.addEventListener('resize', placeRofi);
     window.addEventListener('hashchange', placeRofi);
+    window.addEventListener('popstate', placeRofi);
     window.visualViewport?.addEventListener('resize', placeRofi);
     return () => {
       window.removeEventListener('resize', placeRofi);
       window.removeEventListener('hashchange', placeRofi);
+      window.removeEventListener('popstate', placeRofi);
       window.visualViewport?.removeEventListener('resize', placeRofi);
     };
   }, []);

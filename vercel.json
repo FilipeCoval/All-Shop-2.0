@@ -7,9 +7,16 @@
     },
     "api/admin.ts": {
       "maxDuration": 60
+    },
+    "api/og.ts": {
+      "includeFiles": "dist/index.html"
     }
   },
   "headers": [
+    {
+      "source": "/admin",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
     {
       "source": "/sw.js",
       "headers": [
@@ -69,20 +76,25 @@
       "destination": "/admin.html"
     },
     {
-      "source": "/product/(.*)",
-      "destination": "/api/og?id=$1"
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
     },
     {
-      "source": "/p/(.*)",
-      "destination": "/api/og?id=$1"
+      "source": "/p/:id",
+      "destination": "/api/og?id=:id&canonical=1"
+    },
+    {
+      "source": "/product/:id",
+      "has": [{ "type": "host", "value": "share.all-shop.net" }],
+      "destination": "/api/og?id=:id"
+    },
+    {
+      "source": "/product/:id",
+      "destination": "/api/og?id=:id&legacy=1"
     },
     {
       "source": "/home",
       "destination": "/api/og?id=home"
-    },
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
     }
   ]
 }

@@ -32,7 +32,7 @@ export default defineConfig({
         workbox: {
           cleanupOutdatedCaches: true,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/admin(?:\/|$)/, /^\/api\//],
+          navigateFallbackDenylist: [/^\/admin(?:\/|$)/, /^\/api\//, /^\/(?:p|product)(?:\/|$)/, /^\/(?:robots\.txt|sitemap\.xml)$/],
           globIgnores: ['admin.html', 'admin-sw.js', 'admin-build.json', 'assets/admin-*.js', 'assets/admin-*.css', 'assets/AnnualRecap-*.js', 'assets/AnnualRecap-*.css'],
           runtimeCaching: [
             {

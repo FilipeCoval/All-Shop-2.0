@@ -14,6 +14,9 @@ assert.ok(config.rewrites?.some((rewrite) => rewrite.source === '/api/admin/:res
 
 const catchAllIndex = config.rewrites?.findIndex((rewrite) => rewrite.source === '/(.*)') ?? -1;
 const compatibilityIndex = config.rewrites?.findIndex((rewrite) => rewrite.source === '/api/admin/:resource') ?? -1;
-assert.ok(compatibilityIndex >= 0 && catchAllIndex > compatibilityIndex);
+assert.ok(compatibilityIndex >= 0);
+// Public unknown paths must return HTTP 404 instead of rendering the store.
+assert.equal(catchAllIndex, -1);
+assert.ok(config.rewrites?.some(rewrite => rewrite.source === "/admin" && rewrite.destination === "/admin.html"));
 
 console.log('admin route regression tests passed');

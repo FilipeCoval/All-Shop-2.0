@@ -66,6 +66,8 @@ import LoyaltyPage from './components/LoyaltyPage';
 import { trackVisit } from './services/analyticsService';
 import { reserveStock, refreshExpiredCartStock, finalizeOrder, saveOrderDraft, syncCurrentUser } from './services/api';
 import { CART_STORAGE_KEY, restoreCart, isCartReservationExpired } from './src/domain/cartReservation';
+import { readStoreRoute, normalizedStoreUrl, productPath, STORE_ORIGIN } from './src/domain/storeRoutes';
+import { isNativeAllShopApp } from './src/native/nativeRuntime';
 import { effectiveProductAvailability } from './src/domain/productAvailability';
 
 const App: React.FC = () => {
@@ -161,7 +163,7 @@ const App: React.FC = () => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersError, setOrdersError] = useState('');
   const [reviews, setReviews] = useState<Review[]>([]);
-  const [route, setRoute] = useState(window.location.hash || '#/');
+  const [route, setRoute] = useState(readStoreRoute(window.location));
   const [processingProductIds, setProcessingProductIds] = useState<number[]>([]); // Loading local por produto
   
   const isAdmin = useMemo(() => {
@@ -210,19 +212,6 @@ const App: React.FC = () => {
     return Math.max(0, Number(product.stock || 0));
   };
 
-  // --- REDIRECT LOGIC FOR SHARED LINKS ---
-  useEffect(() => {
-    const path = window.location.pathname;
-    if (path.startsWith('/p/') || path.startsWith('/product/')) {
-        const id = path.split('/').pop();
-        if (id && !isNaN(Number(id))) {
-            window.history.replaceState(null, '', '/');
-            window.location.hash = `#product/${id}`;
-            setRoute(`#product/${id}`);
-        }
-    }
-  }, []);
-
   // Garantir que guestToken existe localmente desde o primeiro instante para reservas
   useEffect(() => {
     let gt = localStorage.getItem('guestToken');
@@ -240,10 +229,10 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const originalTitle = document.title;
-    const handleBlur = () => { document.title = STORE_NAME + " - Volte aqui! 🛒"; };
+    const originalTitle = 'All-Shop | Eletrónica e Gadgets';
+    const handleBlur = () => { if (!readStoreRoute(window.location).startsWith('#product/')) document.title = STORE_NAME + " - Volte aqui! 🛒"; };
     const handleFocus = () => { 
-        if (!window.location.hash.startsWith('#product/')) {
+        if (!readStoreRoute(window.location).startsWith('#product/')) {
             document.title = originalTitle; 
         }
     };
@@ -286,10 +275,15 @@ const App: React.FC = () => {
     loadReviews();
 
     const handleHashChange = () => {
-      setRoute(window.location.hash || '#/');
+      if (!isNativeAllShopApp) {
+        const target = normalizedStoreUrl(window.location);
+        if (target) window.history.replaceState(window.history.state, '', target);
+      }
+      setRoute(readStoreRoute(window.location));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
     window.addEventListener('hashchange', handleHashChange);
+    window.addEventListener('popstate', handleHashChange);
     
     let userUnsubscribe = () => {};
     let ordersUnsubscribe = () => {};
@@ -383,6 +377,7 @@ const App: React.FC = () => {
         userUnsubscribe();
         ordersUnsubscribe();
         window.removeEventListener('hashchange', handleHashChange);
+        window.removeEventListener('popstate', handleHashChange);
     };
   }, [sessionId]);
 
@@ -675,6 +670,23 @@ const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  useEffect(() => {
+    const id = route.match(/^#product\/(\d+)(?:\?|$)/)?.[1];
+    const product = id ? dbProducts.find(p => p.id === Number(id) && (!p.isPrivate || isAdmin)) : undefined;
+    if (id && productsLoading) return;
+    const url = STORE_ORIGIN + (product ? productPath(product.id) : '/');
+    const title = product ? product.name + ' | All-Shop' : route === '#/' ? 'All-Shop | Eletrónica e Gadgets' : 'All-Shop';
+    const description = product ? (String(product.description || product.name).replace(/\s+/g, ' ').slice(0, 160)) : 'Loja online de eletrónica, filamentos para impressão 3D, TV Boxes e cabos em Portugal.';
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', url);
+    document.querySelector('meta[name="description"]')?.setAttribute('content', description);
+    for (const [property, value] of Object.entries({'og:url': url, 'og:title': title, 'og:description': description, 'og:type': product ? 'product' : 'website', 'og:image': product?.image || STORE_ORIGIN + '/brand/all-shop-share-1200x630.png', 'twitter:title': title, 'twitter:description': description, 'twitter:image': product?.image || STORE_ORIGIN + '/brand/all-shop-share-1200x630.png'})) {
+      document.querySelector('meta[property="' + property + '"]')?.setAttribute('content', value);
+    }
+    document.title = title;
+    // The client component owns its live JSON-LD once mounted.
+    document.getElementById('server-product-schema')?.remove();
+  }, [route, dbProducts, productsLoading, isAdmin]);
+
   const renderContent = () => {
     // A administração moderna vive num bundle isolado. Assim, os estilos e a
     // lógica da dashboard nunca interferem com a loja ou a área de cliente 2.0.
@@ -690,11 +702,12 @@ const App: React.FC = () => {
       return <>{ordersError && <div role="alert" className="mx-auto max-w-6xl rounded-xl bg-amber-50 p-4 text-amber-900">{ordersError} <button type="button" className="font-bold underline" onClick={() => window.dispatchEvent(new Event('allshop:orders-changed'))}>Voltar a tentar</button></div>}<ClientArea user={user} orders={orders} onLogout={handleLogout} onUpdateUser={handleUpdateUser} wishlist={wishlist} onToggleWishlist={toggleWishlist} onAddToCart={addToCart} publicProducts={dbProducts} onOpenSupportChat={() => setIsAIChatOpen(true)} onCheckout={handleCheckout} /></>;
     }
     if (route.startsWith('#product/')) {
-        const id = parseInt(route.split('/')[1]);
-        const product = dbProducts.find(p => p.id === id);
+        const id = Number(route.match(/^#product\/(\d+)(?:\?|$)/)?.[1]);
+        const product = dbProducts.find(p => p.id === id && (!p.isPrivate || isAdmin));
         // Passar onUpdateUser para ProductDetails para atualizar pontos de partilha
         if (product) return <ProductDetails product={product} allProducts={dbProducts} onAddToCart={addToCart} reviews={reviews} onAddReview={handleAddReview} currentUser={user} getStock={getStockForProduct} wishlist={wishlist} onToggleWishlist={toggleWishlist} isProcessing={processingProductIds.includes(product.id)} onUpdateUser={handleUpdateUser} orders={orders} />;
     }
+    if (route.startsWith('#product/') || route === '#not-found') return <div className="mx-auto max-w-6xl px-6 py-20 text-center"><h1 className="text-2xl font-bold">Produto ou página não encontrado</h1><a href="/" className="text-primary underline">Voltar à loja</a></div>;
     switch (route) {
         case '#about': return <About />;
         case '#contact': return <Contact />;

@@ -301,10 +301,6 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
     "name": product.name,
     "image": selectedImage,
     "description": [generalDescription, variantDescription].filter(Boolean).join(' ') || "Compre na All-Shop com stock nacional e garantia de entrega rápida.",
-    "brand": {
-      "@type": "Brand",
-      "name": "All-Shop"
-    },
     ...((currentReviews && currentReviews.length > 0) ? {
       "aggregateRating": {
         "@type": "AggregateRating",
@@ -318,24 +314,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
       "priceCurrency": "EUR",
       "price": String(currentPrice),
       "itemCondition": "https://schema.org/NewCondition",
-      "availability": isUnavailable ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
-      "shippingDetails": {
-        "@type": "OfferShippingDetails",
-        "shippingRate": {
-          "@type": "MonetaryAmount",
-          "value": currentPrice > 50 ? "0.00" : "4.99",
-          "currency": "EUR"
-        },
-        "shippingDestination": {
-            "@type": "DefinedRegion",
-            "addressCountry": "PT"
-        },
-        "deliveryTime": {
-            "@type": "ShippingDeliveryTime",
-            "handlingTime": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 1, "unitCode": "d" },
-            "transitTime": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 2, "unitCode": "d" }
-        }
-      }
+      "availability": isUnavailable ? "https://schema.org/OutOfStock" : "https://schema.org/InStock"
     }
   };
 
@@ -351,7 +330,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-white dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 animate-fade-in transition-colors duration-300 pb-28 md:pb-10">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
 
       <div className="container mx-auto max-w-7xl px-4 py-5 md:py-8">
         <div className="mb-5 flex items-center justify-between gap-4">
@@ -688,7 +667,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                 const relatedStock = getStock(related.id);
                 const relatedAvailability = effectiveProductAvailability(related, relatedStock);
                 return (
-                  <a href={`#product/${related.id}`} key={related.id} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all hover:-translate-y-1 hover:border-orange-200 hover:shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:hover:border-orange-900">
+                  <a href={`/p/${related.id}`} onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); window.location.hash = `product/${related.id}`; } }} key={related.id} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all hover:-translate-y-1 hover:border-orange-200 hover:shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:hover:border-orange-900">
                     <div className="relative aspect-square overflow-hidden bg-slate-50 dark:bg-slate-800">
                       <img src={related.image} alt={related.name} className="h-full w-full object-contain p-4 transition-transform duration-500 group-hover:scale-105" />
                       <span className={`absolute bottom-3 left-3 rounded-full px-2.5 py-1 text-[10px] font-extrabold ${relatedAvailability === 'AVAILABLE' ? 'bg-emerald-100 text-emerald-700' : relatedAvailability === 'COMING_SOON' ? 'bg-violet-100 text-violet-700' : 'bg-red-100 text-red-700'}`}>{relatedAvailability === 'AVAILABLE' ? 'EM STOCK' : relatedAvailability === 'COMING_SOON' ? 'EM BREVE' : 'ESGOTADO'}</span>

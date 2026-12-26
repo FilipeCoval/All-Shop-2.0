@@ -3,6 +3,7 @@ import React, { Component, ReactNode, ErrorInfo } from 'react';
 import ReactDOM from 'react-dom/client';
 import './src/index.css';
 import App from './App';
+import { normalizedStoreUrl } from './src/domain/storeRoutes';
 import { registerAllShopPwa } from './src/pwa/pwaClient';
 import { initializeNativeRuntime, isNativeAllShopApp, notifyNativeAppReady } from './src/native/nativeRuntime';
 
@@ -22,20 +23,10 @@ const handleAdminPwaLaunch = () => {
   return false;
 };
 
-// --- ROUTER GUARD PARA URLS LIMPOS ---
-// Se o utilizador vier de uma partilha (ex: /product/17), convertemos para o formato Hash (/#product/17)
-// Isto permite partilhar links bonitos no WhatsApp/Telegram que funcionam no nosso sistema.
-const handleCleanUrlRedirect = () => {
-  const path = window.location.pathname;
-  if (path.includes('/product/')) {
-    const productId = path.split('/').pop();
-    if (productId) {
-      window.location.replace(`/#product/${productId}`);
-    }
-  }
-};
-if (!handleAdminPwaLaunch()) {
-  handleCleanUrlRedirect();
+// Legacy product fragments are migrated without reloading or losing referrals.
+if (!handleAdminPwaLaunch() && !isNativeAllShopApp) {
+  const target = normalizedStoreUrl(window.location);
+  if (target) window.history.replaceState(window.history.state, '', target);
 }
 
 // Error Boundary para capturar crashes e evitar ecrã branco
