@@ -17,6 +17,7 @@ export function normalizedStoreUrl(location: Pick<Location, 'pathname' | 'hash' 
   const match = route.match(/^#product\/([^?]+)(?:\?(.*))?$/);
   if (match && validProductId(match[1])) {
     const params = new URLSearchParams(location.search);
+    if (location.hash && location.pathname !== productPath(match[1])) params.delete('variant');
     new URLSearchParams(match[2] || '').forEach((value, key) => {
       if (!params.has(key)) params.set(key, value);
     });
@@ -24,7 +25,9 @@ export function normalizedStoreUrl(location: Pick<Location, 'pathname' | 'hash' 
     return target === location.pathname + location.search + location.hash ? null : target;
   }
   if (location.hash && /^\/(?:p|product)\//.test(location.pathname)) {
-    return '/' + location.search + location.hash;
+    const params = new URLSearchParams(location.search);
+    params.delete('variant');
+    return '/' + (params.size ? '?' + params.toString() : '') + location.hash;
   }
   return null;
 }

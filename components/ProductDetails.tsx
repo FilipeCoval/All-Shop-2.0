@@ -8,10 +8,11 @@ import {
     RotateCcw, Tag, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import ReviewSection from './ReviewSection';
-import { STORE_NAME, PUBLIC_URL, SHARE_URL } from '../constants';
+import { STORE_NAME, SHARE_URL } from '../constants';
 import { modularDb } from '../services/firebaseConfig';
 import { doc, updateDoc, increment, arrayUnion, collection, addDoc } from 'firebase/firestore';
 import { effectiveProductAvailability } from '../src/domain/productAvailability';
+import { findSeoVariant, productStructuredData } from '../src/domain/productSeo';
 import { effectiveProductPrice } from '../src/domain/productPricing';
 import { formatPreorderDate, getPreorderOffer, getPreorderRemainingForVariant } from '../src/domain/preorder';
 import PreorderModal from './PreorderModal';
@@ -106,19 +107,15 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   }, [orders, product.id, currentUser]);
 
   useEffect(() => {
-    // Não seleciona nenhuma variante por defeito, forçando o utilizador a escolher.
-    setSelectedVariantName(undefined);
-    setSelectedImage(product.image);
+    // Apenas links diretos para uma variante válida a pré-selecionam.
+    const requested = findSeoVariant(product, new URLSearchParams(window.location.search).get('variant'));
+    setSelectedVariantName(requested?.name);
+    setSelectedImage(requested?.image || product.image);
     setIsImageZoomOpen(false);
     setAlertStatus('idle');
     setAlertEmail(currentUser?.email || '');
     setIsPreorderOpen(false);
     window.scrollTo(0, 0);
-    document.title = `${product.name} | ${STORE_NAME}`;
-    
-    return () => {
-        document.title = STORE_NAME;
-    };
   }, [product, currentUser]);
 
   const uniqueImages = useMemo(() => {
@@ -295,28 +292,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   };
 
   // --- JSON-LD STRUCTURED DATA FOR GOOGLE SEARCH ---
-  const jsonLd = {
-    "@context": "https://schema.org/",
-    "@type": "Product",
-    "name": product.name,
-    "image": selectedImage,
-    "description": [generalDescription, variantDescription].filter(Boolean).join(' ') || "Compre na All-Shop com stock nacional e garantia de entrega rápida.",
-    ...((currentReviews && currentReviews.length > 0) ? {
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": String((currentReviews.reduce((acc, r) => acc + r.rating, 0) / currentReviews.length).toFixed(1)),
-        "reviewCount": String(currentReviews.length)
-      }
-    } : {}),
-    "offers": {
-      "@type": "Offer",
-      "url": `${PUBLIC_URL}/p/${product.id}`,
-      "priceCurrency": "EUR",
-      "price": String(currentPrice),
-      "itemCondition": "https://schema.org/NewCondition",
-      "availability": isUnavailable ? "https://schema.org/OutOfStock" : "https://schema.org/InStock"
-    }
-  };
+  const jsonLd = productStructuredData(product, currentReviews);
 
   const buyButtonLabel = isUnavailable && canPreorder
     ? (hasVariants && !isVariantSelected ? 'Escolha uma opção' : 'Pré-reservar com 50%')
@@ -330,7 +306,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-white dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 animate-fade-in transition-colors duration-300 pb-28 md:pb-10">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      {!product.isPrivate && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />}
 
       <div className="container mx-auto max-w-7xl px-4 py-5 md:py-8">
         <div className="mb-5 flex items-center justify-between gap-4">

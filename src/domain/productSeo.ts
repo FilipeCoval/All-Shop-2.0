@@ -1,0 +1,105 @@
+import type { Product, ProductVariant } from '../../types.js';
+import { STORE_ORIGIN, productPath } from './storeRoutes.js';
+import { effectiveProductPrice } from './productPricing.js';
+import { effectiveProductAvailability } from './productAvailability.js';
+import { publicProductSummary } from './productPresentation.js';
+
+export const HOME_TITLE = 'Filamentos 3D, TV Boxes e Eletrónica | All-Shop';
+export const HOME_DESCRIPTION = 'Loja online em Portugal de filamentos para impressão 3D, TV Boxes, cabos, carregadores e acessórios de eletrónica. Consulte os preços e a disponibilidade.';
+export const SHARE_IMAGE = STORE_ORIGIN + '/brand/all-shop-share-1200x630.png';
+const clean = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').trim();
+
+export function productDescription(product: Product, variant?: ProductVariant) {
+  return [clean(variant?.description), clean(product.description)].filter(Boolean).join(' ')
+    || publicProductSummary(product) || clean(product.name);
+}
+
+export function absoluteImage(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  try {
+    const url = new URL(value, STORE_ORIGIN);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined;
+  } catch { return undefined; }
+}
+
+export function productMetadata(product: Product, variant?: ProductVariant) {
+  const name = product.name + (variant ? ' — ' + variant.name : '');
+  const raw = productDescription(product, variant);
+  const description = raw.length > 160 ? raw.slice(0, 157).replace(/\s+\S*$/, '') + '…' : raw;
+  return { title: name + ' | All-Shop', description, image: absoluteImage(variant?.image) || absoluteImage(product.image) || SHARE_IMAGE,
+    canonical: STORE_ORIGIN + productPath(product.id) };
+}
+
+export const variantUrl = (product: Product, name: string) =>
+  STORE_ORIGIN + productPath(product.id) + '?' + new URLSearchParams({ variant: name }).toString();
+
+export const findSeoVariant = (product: Product, name: unknown) =>
+  typeof name === 'string' ? product.variants?.find(v => v.name === name) : undefined;
+
+const normalized = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function specification(product: Product, key: string) {
+  const value = Object.entries(product.specs ?? {}).find(([k]) => normalized(k).replace(/\s*\/\s*/g, '/') === key)?.[1];
+  return typeof value === 'string' ? clean(value) : '';
+}
+
+function brandName(product: Product) {
+  return specification(product, 'marca') || specification(product, 'marca/material').split('/')[0].trim()
+    || product.name.match(/\b(?:sunlu|elegoo|esun|eryone|anycubic|xiaomi|h96|tanix|ugreen|baseus|anker)\b/i)?.[0] || '';
+}
+
+function variantDimension(product: Product) {
+  const label = normalized(product.variantLabel ?? '');
+  if (/^(cor|cores|color|colour)$/.test(label)) return 'color';
+  if (/^(tamanho|tamanhos|size)$/.test(label)) return 'size';
+  if (/^(material|materiais)$/.test(label)) return 'material';
+  return undefined;
+}
+
+function offer(product: Product, url: string, variant?: ProductVariant) {
+  const price = variant ? variant.price : effectiveProductPrice(product);
+  if (!Number.isFinite(price) || price <= 0) return undefined;
+  const stock = variant ? variant.stock ?? 0 : product.stock;
+  const available = effectiveProductAvailability(product, stock) === 'AVAILABLE';
+  // A reserved future allocation is not saleable physical stock. Do not
+  // advertise an ordinary in-stock merchant offer for a deposit-only preorder.
+  return { '@type': 'Offer', url, priceCurrency: 'EUR', price,
+    availability: 'https://schema.org/' + (available ? 'InStock' : 'OutOfStock') };
+}
+
+export function productStructuredData(product: Product, reviews: readonly { rating: number }[] = []) {
+  const canonical = STORE_ORIGIN + productPath(product.id);
+  const brand = brandName(product);
+  const image = absoluteImage(product.image);
+  const images = [...new Set([image, ...(product.images ?? []).map(absoluteImage)].filter(Boolean))];
+  const ratings = reviews.map(r => r.rating).filter(n => Number.isFinite(n) && n >= 1 && n <= 5);
+  const base = {
+    name: product.name, description: productDescription(product),
+    ...(images.length ? { image: images } : {}),
+    ...(brand ? { brand: { '@type': 'Brand', name: brand } } : {}),
+    ...(product.category ? { category: product.category } : {}),
+    ...(ratings.length ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: Number((ratings.reduce((a,b) => a+b, 0) / ratings.length).toFixed(1)), reviewCount: ratings.length } } : {}),
+  };
+  if (!product.variants?.length) return {
+    '@context': 'https://schema.org', '@type': 'Product', '@id': canonical + '#product',
+    ...base, url: canonical, sku: String(product.id), offers: offer(product, canonical)
+  };
+  const dimension = variantDimension(product);
+  return {
+    '@context': 'https://schema.org', '@type': 'ProductGroup', '@id': canonical + '#product',
+    ...base, url: canonical, productGroupID: String(product.id),
+    ...(dimension ? { variesBy: ['https://schema.org/' + dimension] } : {}),
+    hasVariant: product.variants.map(variant => {
+      const url = variantUrl(product, variant.name);
+      const variantImage = absoluteImage(variant.image) || image;
+      return {
+        '@type': 'Product', '@id': url + '#product', name: product.name + ' — ' + variant.name,
+        description: productDescription(product, variant), url,
+        sku: String(product.id) + '-' + encodeURIComponent(variant.name),
+        ...(variantImage ? { image: variantImage } : {}),
+        ...(brand ? { brand: { '@type': 'Brand', name: brand } } : {}),
+        ...(dimension ? { [dimension]: variant.name } : {}),
+        offers: offer(product, url, variant)
+      };
+    })
+  };
+}

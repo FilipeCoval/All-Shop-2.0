@@ -67,6 +67,7 @@ import { trackVisit } from './services/analyticsService';
 import { reserveStock, refreshExpiredCartStock, finalizeOrder, saveOrderDraft, syncCurrentUser } from './services/api';
 import { CART_STORAGE_KEY, restoreCart, isCartReservationExpired } from './src/domain/cartReservation';
 import { readStoreRoute, normalizedStoreUrl, productPath, STORE_ORIGIN } from './src/domain/storeRoutes';
+import { HOME_TITLE, HOME_DESCRIPTION, SHARE_IMAGE, productMetadata, findSeoVariant } from './src/domain/productSeo';
 import { isNativeAllShopApp } from './src/native/nativeRuntime';
 import { effectiveProductAvailability } from './src/domain/productAvailability';
 
@@ -228,21 +229,7 @@ const App: React.FC = () => {
     if (mode === 'resetPassword' && oobCode) setResetCode(oobCode);
   }, []);
 
-  useEffect(() => {
-    const originalTitle = 'All-Shop | Eletrónica e Gadgets';
-    const handleBlur = () => { if (!readStoreRoute(window.location).startsWith('#product/')) document.title = STORE_NAME + " - Volte aqui! 🛒"; };
-    const handleFocus = () => { 
-        if (!readStoreRoute(window.location).startsWith('#product/')) {
-            document.title = originalTitle; 
-        }
-    };
-    window.addEventListener('blur', handleBlur);
-    window.addEventListener('focus', handleFocus);
-    return () => {
-        window.removeEventListener('blur', handleBlur);
-        window.removeEventListener('focus', handleFocus);
-    };
-  }, []);
+
 
   // Register this installation on every signed-in surface, not only the profile.
   useEffect(() => {
@@ -674,13 +661,23 @@ const App: React.FC = () => {
     const id = route.match(/^#product\/(\d+)(?:\?|$)/)?.[1];
     const product = id ? dbProducts.find(p => p.id === Number(id) && (!p.isPrivate || isAdmin)) : undefined;
     if (id && productsLoading) return;
-    const url = STORE_ORIGIN + (product ? productPath(product.id) : '/');
-    const title = product ? product.name + ' | All-Shop' : route === '#/' ? 'All-Shop | Eletrónica e Gadgets' : 'All-Shop';
-    const description = product ? (String(product.description || product.name).replace(/\s+/g, ' ').slice(0, 160)) : 'Loja online de eletrónica, filamentos para impressão 3D, TV Boxes e cabos em Portugal.';
+    const variant = product ? findSeoVariant(product, new URLSearchParams(window.location.search).get('variant')) : undefined;
+    const metadata = product && !product.isPrivate ? productMetadata(product, variant) : undefined;
+    const url = metadata?.canonical ?? STORE_ORIGIN + '/';
+    const title = metadata?.title ?? (route === '#/' ? HOME_TITLE : 'All-Shop');
+    const description = metadata?.description ?? HOME_DESCRIPTION;
+    const image = metadata?.image ?? SHARE_IMAGE;
     document.querySelector('link[rel="canonical"]')?.setAttribute('href', url);
     document.querySelector('meta[name="description"]')?.setAttribute('content', description);
-    for (const [property, value] of Object.entries({'og:url': url, 'og:title': title, 'og:description': description, 'og:type': product ? 'product' : 'website', 'og:image': product?.image || STORE_ORIGIN + '/brand/all-shop-share-1200x630.png', 'twitter:title': title, 'twitter:description': description, 'twitter:image': product?.image || STORE_ORIGIN + '/brand/all-shop-share-1200x630.png'})) {
-      document.querySelector('meta[property="' + property + '"]')?.setAttribute('content', value);
+    for (const [property, value] of Object.entries({'og:url': url, 'og:title': title, 'og:description': description, 'og:type': metadata ? 'product' : 'website', 'og:image': image, 'og:image:secure_url': image, 'og:image:alt': product?.name ?? 'All-Shop', 'twitter:title': title, 'twitter:description': description, 'twitter:image': image})) {
+      const attr = property.startsWith('twitter:') ? 'name' : 'property';
+      let meta = document.querySelector('meta[' + attr + '="' + property + '"]');
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.setAttribute(attr, property);
+        document.head.appendChild(meta);
+      }
+      meta.setAttribute('content', value);
     }
     document.title = title;
     // The client component owns its live JSON-LD once mounted.

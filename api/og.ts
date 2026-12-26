@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fetchPublicProduct, renderProductHtml, escapeHtml } from '../src/server/publicSeo.js';
 import { productPath, validProductId } from '../src/domain/storeRoutes.js';
+import { HOME_TITLE, HOME_DESCRIPTION, productMetadata } from '../src/domain/productSeo.js';
+import type { Product } from '../types.js';
 import { effectiveProductPrice } from '../src/domain/productPricing.js';
 
 // --- CONSTANTES ---
@@ -40,7 +42,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       const template = await readFile(resolve(process.cwd(), 'dist/index.html'), 'utf8');
       res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120');
-      return res.status(200).send(renderProductHtml(template, product));
+      return res.status(200).send(renderProductHtml(template, product, typeof req.query.variant === 'string' ? req.query.variant : undefined));
     } catch (error) {
       console.error('Public product page unavailable:', error);
       res.setHeader('Cache-Control', 'no-store');
@@ -54,7 +56,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.redirect(302, PUBLIC_URL);
   }
 
-  let product = { 
+  let product: Pick<Product, 'name' | 'description' | 'image' | 'price' | 'category'> = {
       name: STORE_NAME, 
       description: 'As melhores ofertas em tecnologia.', 
       image: LOGO_URL, 
@@ -66,6 +68,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   let seoTitle = "";
   let description = "";
   let finalImage = "";
+  let isProduct = false;
   const shareVersion = typeof req.query.v === 'string' ? req.query.v.replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 40) : '';
   const canonicalShareUrl = `${SHARE_URL}/${productId === 'home' ? 'home' : `product/${productId}`}${shareVersion ? `?v=${shareVersion}` : ''}`;
 
@@ -78,8 +81,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       
       destinationUrl = PUBLIC_URL;
       
-      seoTitle = `${STORE_NAME} | Tecnologia ao Melhor Preço`;
-      description = `🇵🇹 Stock Nacional • Entrega 24h\n⭐️ Garantia 3 Anos • Suporte Premium\n🔥 As melhores TV Boxes e Gadgets estão aqui!\n👇 Toque para visitar a loja.`;
+      seoTitle = HOME_TITLE;
+      description = HOME_DESCRIPTION;
       finalImage = HOME_BANNER;
   
   } else if (productId === 'allpoints') {
@@ -99,24 +102,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       try {
           const p = await fetchPublicProduct(productId);
           if (!p) return res.status(404).send('Produto não encontrado.');
-          product = { ...product, ...p };
+          product = p;
+          const metadata = productMetadata(p);
+          const priceVal = effectiveProductPrice(p);
+          const formattedPrice = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(priceVal);
+          seoTitle = (p.variants?.length ? 'Desde ' : '') + formattedPrice + ' | ' + p.name;
+          description = metadata.description;
+          finalImage = metadata.image;
+          isProduct = true;
       } catch (error) {
           console.error("Erro OG Fetch:", error);
           res.setHeader('Cache-Control', 'no-store');
           return res.status(503).send('Temporariamente indisponível.');
       }
 
-      // Preparação Visual Produto
-      const priceVal = effectiveProductPrice(product);
-      const formattedPrice = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(priceVal);
-      seoTitle = `${formattedPrice} | ${product.name}`;
-      description = `⭐️ 4.9/5 • ${product.category}\n🔥 OFERTA RELÂMPAGO! Stock Nacional 🇵🇹\n🚚 Entrega 24h • Garantia 3 Anos\n👇 Toque aqui para ver detalhes!`;
-      
-      // Fallback de segurança para imagem do produto
-      const safeDomains = ['firebasestorage.googleapis.com', 'imgur.com', 'alicdn.com', 'aliexpress.com', 'kwcdn.com', 'images.unsplash.com', 'all-shop.net'];
-      finalImage = product.image;
-      const isSafe = finalImage && safeDomains.some(domain => finalImage.includes(domain));
-      if (!isSafe) finalImage = LOGO_URL;
+
   }
 
   // --- HTML MÁGICO ---
@@ -129,13 +129,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     <title>${escapeHtml(seoTitle)}</title>
     
     <!-- Open Graph / Facebook / WhatsApp -->
-    <meta property="og:type" content="website">
+    <meta property="og:type" content="${isProduct ? 'product' : 'website'}">
     <meta property="og:url" content="${escapeHtml(canonicalShareUrl)}">
     <meta property="og:title" content="${escapeHtml(seoTitle)}">
     <meta property="og:description" content="${escapeHtml(description)}">
     <meta property="og:image" content="${escapeHtml(finalImage)}">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
+    ${!isProduct ? '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' : ''}
     <meta property="og:site_name" content="${STORE_NAME}">
 
     <!-- Twitter Large Card -->

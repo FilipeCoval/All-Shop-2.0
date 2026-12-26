@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fetchPublicCatalog, fetchPublicProduct, publicDocument, renderProductHtml, sitemapXml } from '../src/server/publicSeo';
+import { HOME_TITLE, productMetadata, productStructuredData, findSeoVariant, variantUrl } from '../src/domain/productSeo';
 import { readStoreRoute, normalizedStoreUrl } from '../src/domain/storeRoutes';
 import og from '../api/og';
 import sitemap from '../api/sitemap';
@@ -62,6 +63,44 @@ assert.doesNotMatch(html, /<script>alert/);
 assert.doesNotMatch(html, /location\.replace/);
 assert.match(html, /"price":12.5/);
 assert.doesNotMatch(html, /<h1>All-Shop<\/h1>/);
+const variantProduct = {
+  ...product, name: 'Filamento SUNLU PLA 1 kg', variantLabel: 'Cor', specs: { Marca: 'SUNLU' },
+  variants: [
+    { name: 'Preto', price: 11.5, stock: 0, image: '/black.webp' },
+    { name: 'Azul & Branco', price: 12.5, stock: 2, description: 'Cor Azul & Branco', image: '/blue.webp' }
+  ]
+};
+const variantSchema = productStructuredData(variantProduct) as any;
+assert.equal(variantSchema['@type'], 'ProductGroup');
+assert.equal(variantSchema.productGroupID, '123');
+assert.deepEqual(variantSchema.variesBy, ['https://schema.org/color']);
+assert.equal(variantSchema.brand.name, 'SUNLU');
+assert.equal(variantSchema.hasVariant[0].offers.availability, 'https://schema.org/OutOfStock');
+assert.equal(variantSchema.hasVariant[1].offers.availability, 'https://schema.org/InStock');
+assert.equal(variantSchema.hasVariant[1].offers.price, 12.5);
+assert.equal(variantSchema.hasVariant[1].color, 'Azul & Branco');
+assert.equal(variantSchema.hasVariant[1].url, 'https://www.all-shop.net/p/123?variant=Azul+%26+Branco');
+assert.equal(variantSchema.hasVariant[1].image, 'https://www.all-shop.net/blue.webp');
+assert.notEqual(variantSchema.hasVariant[0].sku, variantSchema.hasVariant[1].sku);
+assert.equal(variantSchema.aggregateRating, undefined);
+assert.equal((productStructuredData(variantProduct, [{rating: 4},{rating: 5},{rating: 8}]) as any).aggregateRating.ratingValue, 4.5);
+assert.equal((productStructuredData({...variantProduct, availabilityMode: 'COMING_SOON'}) as any).hasVariant[1].offers.availability, 'https://schema.org/OutOfStock');
+assert.equal((productStructuredData({...product, price: 0}) as any).offers, undefined);
+assert.equal((productStructuredData({...product, price: 8, originalPrice: 12, promoEndsAt: '2020-01-01'}) as any).offers.price, 12);
+assert.equal(findSeoVariant(variantProduct, 'invalid'), undefined);
+assert.equal(findSeoVariant(variantProduct, 'Azul & Branco')?.price, 12.5);
+assert.equal(productMetadata(variantProduct, variantProduct.variants[1]).canonical, 'https://www.all-shop.net/p/123');
+assert.equal(variantUrl(variantProduct,'Azul & Branco'), variantSchema.hasVariant[1].url);
+const variantHtml = renderProductHtml(template, variantProduct, 'Azul & Branco');
+assert.match(variantHtml, /<title>Filamento SUNLU PLA 1 kg — Azul &amp; Branco \| All-Shop<\/title>/);
+assert.match(variantHtml, /href="https:\/\/www\.all-shop\.net\/p\/123\?variant=Azul\+%26\+Branco"/);
+assert.match(variantHtml, /"@type":"ProductGroup"/);
+assert.match(variantHtml, /Azul &amp; Branco — Disponível/);
+assert.match(variantHtml, /meta name="twitter:title"/);
+assert.ok(template.includes(HOME_TITLE));
+assert.match(template, /"@type":"Organization"/);
+assert.equal(normalizedStoreUrl(loc('/p/123', '#product/124', '?variant=Preto&ref=abc')), '/p/124?ref=abc');
+assert.equal(normalizedStoreUrl(loc('/p/123', '#/', '?variant=Preto')), '/#/');
 const config = JSON.parse(readFileSync('vercel.json','utf8'));
 assert.ok(config.rewrites.some((r: any) => r.source === '/sitemap.xml' && r.destination === '/api/sitemap'));
 assert.ok(!config.rewrites.some((r: any) => r.source === '/(.*)'));
@@ -86,6 +125,11 @@ try {
   ({res,result} = mockResponse());
   await og({query:{legacy:'1',id:'123',ref:'abc'}} as any,res);
   assert.equal(result.statusCode,308); assert.equal(result.redirectTo,'/p/123?ref=abc');
+  ({res,result} = mockResponse());
+  await og({query:{id:'123'}} as any,res);
+  assert.equal(result.statusCode,200);
+  assert.doesNotMatch(result.body, /4\.9\/5|OFERTA RELÂMPAGO|Entrega 24h/);
+  assert.match(result.body, /Descrição &amp; detalhes/);
   globalThis.fetch = async () => resp({},404);
   ({res,result}=mockResponse());
   await og({query:{canonical:'1',id:'123'}} as any,res);
