@@ -3,10 +3,12 @@ import { modularDb } from '../services/firebaseConfig';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { Product } from '../types';
 import { withFilamentImageCutout } from '../src/domain/filamentImageOverrides';
+import { initialPublicCatalog } from '../src/domain/initialPublicCatalog';
 
 export const usePublicProducts = () => {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [initial] = useState(initialPublicCatalog);
+  const [products, setProducts] = useState<Product[]>(() => (initial ?? []).map(withFilamentImageCutout).sort((a,b) => b.id - a.id));
+  const [loading, setLoading] = useState(initial === null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -15,7 +17,7 @@ export const usePublicProducts = () => {
 
     // Timeout de segurança: Se em 5 segundos não carregar, assume falha.
     loadingTimeout = setTimeout(() => {
-        if (isActive && loading) {
+        if (isActive && initial === null) {
             console.warn("Timeout ao carregar produtos do Firebase.");
             setError('O carregamento dos produtos está a demorar mais do que o esperado.');
             setLoading(false);
@@ -28,6 +30,7 @@ export const usePublicProducts = () => {
       { includeMetadataChanges: true },
       (snapshot) => {
         if (!isActive) return;
+        if (initial !== null && snapshot.metadata.fromCache) return;
         // An empty offline cache is not proof of an empty public catalog.
         if (snapshot.empty && snapshot.metadata.fromCache) return;
         clearTimeout(loadingTimeout);

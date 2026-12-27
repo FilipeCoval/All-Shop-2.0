@@ -669,7 +669,7 @@ const App: React.FC = () => {
   useEffect(() => {
     const id = route.match(/^#product\/(\d+)(?:\?|$)/)?.[1];
     const product = id ? dbProducts.find(p => p.id === Number(id) && (!p.isPrivate || isAdmin)) : undefined;
-    if ((id || route.startsWith('#catalog/')) && (productsLoading || productsError)) return;
+    if ((id || route.startsWith('#catalog/')) && (productsLoading || (productsError && !dbProducts.length))) return;
     const variant = product ? findSeoVariant(product, new URLSearchParams(window.location.search).get('variant')) : undefined;
     const metadata = product && !product.isPrivate ? productMetadata(product, variant) : undefined;
     const collection = route.startsWith('#catalog/') ? catalogPage(route.slice(8)) : undefined;
@@ -716,7 +716,7 @@ const App: React.FC = () => {
       if (!user) { setTimeout(() => { window.location.hash = '/'; setIsLoginOpen(true); }, 0); return null; }
       return <>{ordersError && <div role="alert" className="mx-auto max-w-6xl rounded-xl bg-amber-50 p-4 text-amber-900">{ordersError} <button type="button" className="font-bold underline" onClick={() => window.dispatchEvent(new Event('allshop:orders-changed'))}>Voltar a tentar</button></div>}<ClientArea user={user} orders={orders} onLogout={handleLogout} onUpdateUser={handleUpdateUser} wishlist={wishlist} onToggleWishlist={toggleWishlist} onAddToCart={addToCart} publicProducts={dbProducts} onOpenSupportChat={() => setIsAIChatOpen(true)} onCheckout={handleCheckout} /></>;
     }
-    if ((route.startsWith('#product/') || route.startsWith('#catalog/')) && (productsLoading || productsError)) {
+    if ((route.startsWith('#product/') || route.startsWith('#catalog/')) && (productsLoading || productsError) && !dbProducts.length) {
         return <><InitialStoreContent key={route} route={route} /><LoadingNotice pending={productsLoading} error={productsError} /></>;
     }
     if (route.startsWith('#catalog/')) {

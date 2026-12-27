@@ -7,6 +7,8 @@ import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_COST } from '../domain/shipp
 import { effectiveProductPrice } from '../domain/productPricing.js';
 import { productDescription, productMetadata, productStructuredData, findSeoVariant, variantUrl } from '../domain/productSeo.js';
 import { effectiveProductAvailability } from '../domain/productAvailability.js';
+import { INITIAL_PUBLIC_CATALOG_ID } from '../domain/initialPublicCatalog.js';
+import { publicProductSummary } from '../domain/productPresentation.js';
 import type { Product } from '../../types.js';
 
 const endpoint = 'https://firestore.googleapis.com/v1/projects/allshop-store-70851/databases/(default)/documents/products_public';
@@ -107,10 +109,19 @@ export function renderCatalogHtml(template: string, page: CatalogPage, products:
     (!relevant.length ? '<meta name="robots" content="noindex,follow">' : '') +
     Object.entries({'og:type':'website','og:site_name':'All-Shop','og:url':canonical,'og:title':title,'og:description':page.description,'og:image':SHARE_IMAGE,'twitter:card':'summary_large_image','twitter:title':title,'twitter:description':page.description,'twitter:image':SHARE_IMAGE}).map(([key,val])=>'<meta '+(key.startsWith('twitter:')?'name':'property')+'="'+key+'" content="'+escapeHtml(val)+'">').join('')+
     '<script type="application/ld+json" id="server-category-schema">'+safeJson(schema)+'</script>';
-  const content = '<main class="max-w-6xl mx-auto p-6"><a href="/">All-Shop</a><h1>'+escapeHtml(page.heading)+'</h1><p>'+escapeHtml(page.intro)+'</p>'+
-    (relevant.length ? '<ul>'+relevant.map(p=>'<li><a href="'+productPath(p.id)+'">'+escapeHtml(p.name)+'</a></li>').join('')+'</ul>' : '<p>Ainda não existem produtos publicados nesta categoria.</p>')+
-    '<nav aria-label="Categorias relacionadas">'+related.map(p=>'<a href="'+p.path+'">'+escapeHtml(p.label)+'</a> ').join('')+'</nav></main>';
+  const currency = (amount: number) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(amount);
+  const content = '<main data-server-catalog="'+escapeHtml(page.path)+'">'+
+    '<section class="container mx-auto max-w-6xl px-4 py-8"><a href="/" class="text-sm font-semibold text-primary hover:underline">Voltar à loja</a><h1 class="mt-4 text-3xl font-black text-gray-900 dark:text-white">'+escapeHtml(page.heading)+'</h1><p class="mt-3 max-w-3xl text-gray-600 dark:text-slate-300">'+escapeHtml(page.intro)+'</p></section>'+
+    (relevant.length ? '<section class="scroll-mt-20 pt-2 pb-12 bg-gray-50 dark:bg-[#020617] min-h-[600px]"><div class="container mx-auto px-4"><div class="max-w-6xl mx-auto mb-8 rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4 shadow-sm"><a href="/" class="text-sm font-bold text-primary hover:underline">Ver catálogo completo</a></div><div class="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">'+relevant.slice(0,9).map((original,index)=>{
+      const p = withFilamentImageCutout(original);
+      const stock = Number.isFinite(Number(p.stock)) ? Math.max(0,Number(p.stock)) : (p.variants ?? []).reduce((sum,v)=>sum+Math.max(0,Number(v.stock)||0),0);
+      const availability = effectiveProductAvailability(p, stock);
+      const label = { AVAILABLE:'Disponível', COMING_SOON:'Em breve', OUT_OF_STOCK:'Esgotado' }[availability];
+      return '<article class="relative w-full h-[480px] lg:h-[450px] bg-white dark:bg-[#0f172a] rounded-[2.5rem] overflow-hidden shadow-sm border border-gray-100 dark:border-slate-800 flex flex-col"><a href="'+productPath(p.id)+'" class="relative h-56 lg:h-64 flex items-center justify-center p-6 lg:p-8"><img src="'+escapeHtml(storeImage(p.image || SHARE_IMAGE))+'" loading="'+(index<3?'eager':'lazy')+'" decoding="async" alt="'+escapeHtml(p.name)+'" class="max-w-full max-h-full object-contain"></a><div class="px-6 lg:px-8 pb-6 lg:pb-8 flex flex-col flex-1"><span class="text-[10px] font-black text-primary uppercase tracking-[0.2em] mb-1">'+escapeHtml(p.category)+'</span><a href="'+productPath(p.id)+'"><h2 class="text-xl font-black text-gray-900 dark:text-white line-clamp-2">'+escapeHtml(p.name)+'</h2></a><p class="mt-2 text-sm text-gray-500 dark:text-slate-400 line-clamp-2">'+escapeHtml(publicProductSummary(p))+'</p><div class="mt-auto pt-3"><span class="text-sm text-gray-500">'+(p.variants?.length?'A partir de ':'')+'</span><span class="text-2xl font-bold text-gray-900 dark:text-white">'+escapeHtml(currency(effectiveProductPrice(p)))+'</span><p class="text-xs font-bold text-gray-500">'+label+'</p></div></div></article>';
+    }).join('')+'</div></div></section>' : '<p class="container mx-auto max-w-6xl px-4 py-8">Ainda não existem produtos publicados nesta categoria.</p>')+
+    '<nav class="container mx-auto max-w-6xl px-4 py-4 flex flex-wrap gap-4 text-sm text-primary" aria-label="Categorias relacionadas">'+related.map(p=>'<a href="'+p.path+'">'+escapeHtml(p.label)+'</a>').join('')+'</nav></main>';
   return template.replace(/<!-- SEO & Metadata -->[\s\S]*?<!-- Mobile App Standalone Mode -->/,()=>head+'\n<!-- Mobile App Standalone Mode -->')
     .replace(/<!-- Open Graph \/ Facebook \/ Telegram -->[\s\S]*?<!-- Favicon & App Icons -->/,'<!-- Favicon & App Icons -->')
-    .replace(/<div id="root">[\s\S]*?<\/div>/,()=>'<div id="root">'+content+'</div>');
+    .replace(/<div id="root">[\s\S]*?<\/div>/,()=>'<div id="root">'+content+'</div>')
+    .replace('</head>',()=>'<script type="application/json" id="'+INITIAL_PUBLIC_CATALOG_ID+'">'+safeJson(products.filter(p=>!p.isPrivate))+'</script></head>');
 }
