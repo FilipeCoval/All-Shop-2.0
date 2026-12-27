@@ -17,7 +17,7 @@ export const campaignLots = (product: CampaignProduct, lots: InventoryLot[]) => 
   .map(lot => ({ lot, physical: inventoryLotPhysicalQuantity(lot), incoming: inventoryLotIncomingQuantity(lot) }))
   .filter(entry => entry.physical > 0 || entry.incoming > 0);
 
-export function calculateCampaignMargin(product: CampaignProduct, lots: InventoryLot[], quantity: number, lotId: string, discount: { kind: 'percent' | 'fixed' | 'shipping'; value: number; cap: number }, pickup: boolean, freightCents: number | null) {
+export function calculateCampaignMargin(product: CampaignProduct, lots: InventoryLot[], quantity: number, lotId: string, discount: { kind: 'percent' | 'fixed' | 'shipping'; value: number; cap: number }, pickup: boolean, freightCents: number | null, scenario = { mestreBuyer: false, mestreAmbassador: false }) {
   const chosen = campaignLots(product, lots).filter(entry => lotId ? entry.lot.id === lotId : entry.physical > 0);
   const count = (entry: typeof chosen[number]) => lotId ? entry.physical + entry.incoming : entry.physical;
   const available = chosen.reduce((sum, entry) => sum + count(entry), 0);
@@ -34,7 +34,7 @@ export function calculateCampaignMargin(product: CampaignProduct, lots: Inventor
     const contribution = merchandise + paidShipping - cost - (pickup ? 0 : freightCents!);
     const qualified = merchandise > 0 && contribution >= merchandise * .05;
     // Conservative forecast for a sale eligible for both Mestre rewards.
-    const reward = qualified ? Math.round(merchandise / 100) + Math.round(Math.max(0, contribution) / 100) : 0;
+    const reward = qualified ? (scenario.mestreBuyer ? Math.round(merchandise / 100) : 0) + (scenario.mestreAmbassador ? Math.round(Math.max(0, contribution) / 100) : 0) : 0;
     return { merchandise, paidShipping, contribution, reward, remaining: contribution - reward, margin: merchandise > 0 ? (contribution - reward) / merchandise * 100 : null };
   };
   return { before: calculate(subtotal, false), after: calculate(subtotal - reduction, discount.kind === 'shipping'), cost, available, error: undefined };

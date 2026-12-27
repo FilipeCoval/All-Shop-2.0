@@ -1,12 +1,63 @@
-import React, { useState, useEffect } from 'react';
-import { User, Coupon } from '../types';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, Award, Calendar, Check, CircleHelp, Coins, Copy, Crown, Gem, Gift, History, Loader2, Lock, Medal, Share2, ShieldCheck, Star, Ticket, Trophy, UsersRound } from 'lucide-react';
+import type { User, Coupon } from '../types';
 import { modularDb } from '../services/firebaseConfig';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { redeemLoyaltyReward } from '../services/api';
-
-import { Coins, Gift, Calendar, Star, ArrowRight, Loader2, CheckCircle, AlertTriangle, Lock, Share2, Ticket, Copy } from 'lucide-react';
+import { redeemLoyaltyReward, loadMyLoyaltyProgress } from '../services/api';
 import { LOYALTY_TIERS, SHARE_URL } from '../constants';
-import LoyaltyNextLevels from './LoyaltyNextLevels';
+import { ACHIEVEMENT_LEVELS, type AchievementLevel } from '../src/domain/annualAchievements';
+import './loyaltyPublic.css';
+
+// The approved preview's presentation, using only existing account data.
+// No demo profiles, fictional movements, redeemable AllCoins or false entitlements.
+const tierIcons = { Bronze: Medal, Prata: Medal, Ouro: Trophy, Platina: Award, Diamante: Gem, Mestre: Crown };
+const tierColors = { Bronze: '#ad6a39', Prata: '#6b7b91', Ouro: '#b48618', Platina: '#527c94', Diamante: '#087db4', Mestre: '#8651be' };
+const money = (n: number) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(n);
+const integer = (n: number) => new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 0 }).format(n);
+const multiplier = (level: AchievementLevel) => level === 'Bronze' ? '1' : level === 'Prata' ? '1,25' : '1,5';
+const currentTier = (user: User | null): 'Bronze' | 'Prata' | 'Ouro' => user?.tier === 'Ouro' || user?.tier === 'Prata' ? user.tier : 'Bronze';
+const tierStyle = (level: AchievementLevel) => ({ '--tier-color': tierColors[level] } as React.CSSProperties);
+const REWARDS = [
+  { id: 'voucher_5', points: 200, label: 'Voucher 5%', desc: 'Desconto máx. 5 €' },
+  { id: 'voucher_7', points: 500, label: 'Voucher 7%', desc: 'Desconto máx. 15 €' },
+  { id: 'voucher_10', points: 1000, label: 'Voucher 10%', desc: 'Desconto máx. 30 €' },
+  { id: 'free_shipping', points: 400, label: 'Portes Grátis', desc: 'Envio nacional até 2 kg' },
+];
+const tierDetails = [
+  { requirement: 'Desde o registo', detail: 'Começa a acumular pontos nas compras elegíveis.', benefits: ['Recompensas e vouchers'] },
+  { requirement: '250,00 € em compras acumuladas', detail: 'Mais 25% de pontos do que no Bronze.', benefits: ['Ofertas exclusivas'] },
+  { requirement: '600,00 € em compras acumuladas', detail: 'Mais 50% de pontos do que no Bronze.', benefits: ['Acesso antecipado a promoções', 'Atendimento prioritário'] },
+  { requirement: 'Atinge Ouro e completa o objetivo Platina', detail: 'Mantém o máximo de pontos e desbloqueia novas campanhas.', benefits: ['Campanhas e recompensas exclusivas'] },
+  { requirement: 'Atinge Platina e completa o objetivo Diamante', detail: 'As compras elegíveis aproximam-te de Mestre.', benefits: ['Prioridade nas pré-reservas', 'Ofertas selecionadas'] },
+  { requirement: 'Atinge Diamante e completa o objetivo Mestre', detail: 'Recompensas nas próprias compras e convites diretos.', benefits: ['1% em AllCoins nas próprias compras elegíveis', '1% da contribuição das compras elegíveis dos convidados associados', 'Adesão de embaixador opcional'] },
+];
+function Heading({ title, detail }: { title: string; detail?: string }) {
+  return <div className="lp-section-title"><div><h2>{title}</h2>{detail && <p>{detail}</p>}</div></div>;
+}
+type VerifiedProgress = { projectedTier: AchievementLevel; nextTier: AchievementLevel | null; progress: number; confirmedOrders: number };
+function TierCards({ user, verified }: { user: User | null; verified?: VerifiedProgress }) {
+  const level = currentTier(user);
+  const index = user ? ACHIEVEMENT_LEVELS.indexOf(level) : -1;
+  const spend = Math.max(0, user?.totalSpent || 0);
+  return <section className="lp-levels">
+    <Heading title="O teu percurso" detail="Os benefícios dos escalões anteriores mantêm-se. Consulta os requisitos e o teu progresso."/>
+    <div className="lp-level-grid">{ACHIEVEMENT_LEVELS.map((tier, i) => {
+      const Icon = tierIcons[tier], active = index === i, achieved = index > i, next = index === i - 1;
+      const threshold = i === 1 ? LOYALTY_TIERS.SILVER.threshold : LOYALTY_TIERS.GOLD.threshold;
+      const projected = i >= 3 && verified && verified.confirmedOrders > 0;
+      const progress = active || achieved ? 100 : next && i < 3 && user ? Math.min(100, Math.floor(spend / threshold * 100)) : projected ? (ACHIEVEMENT_LEVELS.indexOf(verified.projectedTier) >= i ? 100 : verified.nextTier === tier ? verified.progress : 0) : 0;
+      const info = tierDetails[i];
+      return <article key={tier} className={`lp-level-card ${active ? 'current' : ''}`} style={tierStyle(tier)}>
+        <div className="lp-level-top"><span className="lp-level-icon"><Icon size={23}/></span>{active ? <span className="lp-active-tag">Nível atual</span> : achieved ? <Check size={17} className="lp-achieved" aria-label="Conquistado"/> : i >= 3 ? <Lock size={15} className="lp-locked" aria-label="Por desbloquear"/> : null}</div>
+        <h3>{tier}</h3><div className="lp-level-mult">{multiplier(tier)}× <small>AllPoints</small></div>
+        <div className="lp-tier-requirement"><span>Como atingir</span><strong>{info.requirement}</strong><p>{info.detail}</p></div>
+        {user && <div className="lp-tier-progress"><div><span>{active ? 'Nível atingido' : achieved ? 'Conquistado' : i >= 3 ? projected ? 'Projeção conferida' : 'Programa 2027' : next ? 'Próximo nível' : 'Por desbloquear'}</span><strong>{progress}%</strong></div><div className="lp-tier-track" role="progressbar" aria-label={`Progresso ${tier}`} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><i style={{width: `${progress}%`}}/></div>{next && i < 3 && <small>Faltam {money(Math.max(0, threshold - spend))} em compras.</small>}{i >= 3 && <small>{projected ? 'Projeção, não atribuição de nível.' : 'Novas compras a partir de 01/01/2027; ainda não disponível.'}</small>}</div>}
+        <ul>{info.benefits.map(benefit => <li key={benefit}><Check size={14}/>{benefit}</li>)}</ul>
+      </article>;
+    })}</div>
+    <p className="lp-disclosure"><CircleHelp size={15}/> Até Ouro, conta o valor acumulado em compras. Os níveis conquistados em 2026 mantêm-se. A progressão para Platina, Diamante e Mestre começa apenas com novas compras elegíveis de 2027; o valor gasto, por si só, não determina o escalão.</p>
+  </section>;
+}
 
 interface AllPointsProps {
   user: User | null;
@@ -14,347 +65,91 @@ interface AllPointsProps {
   onOpenLogin: () => void;
   isEmbedded?: boolean;
 }
-
-const AllPoints: React.FC<AllPointsProps> = ({ user, onUpdateUser, onOpenLogin, isEmbedded = false }) => {
+export default function LoyaltyPage({ user, onUpdateUser, onOpenLogin, isEmbedded = false }: AllPointsProps) {
   const [loading, setLoading] = useState(false);
   const [generatedCoupon, setGeneratedCoupon] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [myCoupons, setMyCoupons] = useState<Coupon[]>([]);
-
+  const [coupons, setCoupons] = useState<{ uid: string; items: Coupon[] } | null>(null);
+  const [copied, setCopied] = useState('');
+  const uid = user?.uid;
+  const [verified, setVerified] = useState<{ uid: string; progress: VerifiedProgress } | null>(null);
   useEffect(() => {
-    if (user?.uid) {
-        const unsubscribe = onSnapshot(query(collection(modularDb, 'coupons'), where('userId', '==', user.uid)), snapshot => {
-                const coupons = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Coupon));
-                // Sort in memory: Active first
-                coupons.sort((a, b) => (a.isActive === b.isActive ? 0 : a.isActive ? -1 : 1));
-                setMyCoupons(coupons);
-            }, err => {
-                console.error("Erro ao carregar cupões:", err);
-            });
-        return () => unsubscribe();
-    }
-  }, [user]);
-
-  // Recompensas Disponíveis
-  const REWARDS = [
-    { id: 'voucher_5', points: 200, label: 'Voucher 5%', desc: 'Desconto máx. 5€', value: 5, type: 'PERCENTAGE', maxDiscount: 5 },
-    { id: 'voucher_7', points: 500, label: 'Voucher 7%', desc: 'Desconto máx. 15€', value: 7, type: 'PERCENTAGE', maxDiscount: 15 },
-    { id: 'voucher_10', points: 1000, label: 'Voucher 10%', desc: 'Desconto máx. 30€', value: 10, type: 'PERCENTAGE', maxDiscount: 30 },
-    { id: 'free_shipping', points: 400, label: 'Portes Grátis', desc: 'Envio nacional até 2kg', value: 4.99, type: 'FIXED', maxDiscount: 4.99 },
-  ];
-
-  const handleRedeem = async (reward: any) => {
-    if (!user) return;
-    if ((user.loyaltyPoints || 0) < reward.points) return;
-    
-    setLoading(true);
-    setError(null);
-    setGeneratedCoupon(null);
-
+    setVerified(null);
+    if (!uid || Date.now() < Date.parse('2027-01-01T00:00:00Z')) return;
+    let active = true;
+    loadMyLoyaltyProgress().then(data => {
+      if (active && data.progress && ACHIEVEMENT_LEVELS.includes(data.progress.projectedTier)) setVerified({ uid, progress: data.progress });
+    }).catch(() => { /* Keep real current level; no entitlements from an unavailable service. */ });
+    return () => { active = false; };
+  }, [uid]);
+  useEffect(() => {
+    setCoupons(null); setGeneratedCoupon(null); setError(null);
+    if (!uid) return;
+    return onSnapshot(query(collection(modularDb, 'coupons'), where('userId', '==', uid)), snapshot => {
+      setCoupons({ uid, items: snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Coupon)).sort((a, b) => Number(b.isActive) - Number(a.isActive)) });
+    }, () => setError('Não foi possível carregar os teus vouchers.'));
+  }, [uid]);
+  const myCoupons = coupons?.uid === uid ? coupons?.items || [] : [];
+  const level = currentTier(user), Icon = tierIcons[level], points = Math.max(0, user?.loyaltyPoints || 0), spend = Math.max(0, user?.totalSpent || 0);
+  const nextTier = level === 'Bronze' ? LOYALTY_TIERS.SILVER : level === 'Prata' ? LOYALTY_TIERS.GOLD : null;
+  const progress = nextTier ? Math.min(100, Math.floor(spend / nextTier.threshold * 100)) : 0;
+  async function handleRedeem(reward: typeof REWARDS[number]) {
+    if (!user || loading || points < reward.points) return;
+    setLoading(true); setError(null); setGeneratedCoupon(null);
     try {
-        const result = await redeemLoyaltyReward(reward.id);
-        onUpdateUser({
-            loyaltyPoints: Number(result.loyaltyPoints || 0),
-            pointsHistory: Array.isArray(result.pointsHistory) ? result.pointsHistory : user.pointsHistory,
-        });
-        setGeneratedCoupon(result.code);
-
-    } catch (err: any) {
-        console.error("Erro ao trocar pontos:", err);
-        setError(err.message || "Ocorreu um erro ao gerar o seu voucher. Por favor, tente novamente ou contacte o suporte.");
-    } finally {
-        setLoading(false);
-    }
-  };
-
-  const nextTier = !user ? LOYALTY_TIERS.SILVER : 
-                   user.tier === 'Bronze' ? LOYALTY_TIERS.SILVER : 
-                   user.tier === 'Prata' ? LOYALTY_TIERS.GOLD : null;
-  
-  const progress = !user || !nextTier ? 0 : Math.min(100, ((user.totalSpent || 0) / nextTier.threshold) * 100);
-
-  const handleShare = async () => {
-    let url = `${SHARE_URL}/allpoints`;
-    if (user?.uid) {
-        url = `${SHARE_URL}/#/?ref=${user.uid}`;
-    }
-
-    const shareData = {
-      title: 'Ganhe prémios na All-Shop',
-      text: 'Entra na All-Shop através do meu link e ganha logo 25 pontos de boas-vindas para gastares nas tuas compras!',
-      url: url
-    };
-
+      const result = await redeemLoyaltyReward(reward.id);
+      onUpdateUser({ loyaltyPoints: Number(result.loyaltyPoints || 0), pointsHistory: Array.isArray(result.pointsHistory) ? result.pointsHistory : user.pointsHistory });
+      setGeneratedCoupon(result.code);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível gerar o voucher.');
+    } finally { setLoading(false); }
+  }
+  async function copy(value: string) {
+    try { await navigator.clipboard.writeText(value); setCopied(value); } catch { setError('Não foi possível copiar.'); }
+  }
+  async function share() {
+    const url = uid ? `${SHARE_URL}/#/?ref=${uid}` : `${SHARE_URL}/allpoints`;
     if (navigator.share) {
-      try {
-        await navigator.share(shareData);
-      } catch (err) {
-        console.error('Error sharing:', err);
-      }
-    } else {
-      navigator.clipboard.writeText(shareData.url);
-      alert('Link copiado para a área de transferência!');
-    }
-  };
-
-  return (
-    <div className={`animate-fade-in ${isEmbedded ? "w-full max-w-6xl mx-auto p-2" : "container mx-auto px-4 py-12"}`}>
-        {/* Hero Section */}
-        <div className="bg-gradient-to-r from-gray-900 to-gray-800 rounded-3xl p-8 md:p-12 text-white shadow-2xl mb-12 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-yellow-500/10 rounded-full blur-3xl -mr-16 -mt-16"></div>
-            <div className="relative z-10 max-w-4xl mx-auto text-center flex flex-col items-center">
-                <div className="flex flex-col items-center mb-6">
-                    <div className="flex items-center gap-3 mb-4">
-                        <div className="bg-yellow-500 p-2 rounded-lg text-gray-900">
-                            <Coins size={24} />
-                        </div>
-                        <span className="font-bold tracking-wider text-yellow-500 uppercase text-sm">Clube AllPoints</span>
-                    </div>
-                    <button onClick={handleShare} className="bg-white/10 hover:bg-white/20 p-2 rounded-full transition-colors" title="Partilhar">
-                        <Share2 size={20} />
-                    </button>
-                </div>
-                <h1 className="text-4xl md:text-5xl font-black mb-6 leading-tight max-w-3xl">
-                    Transforme as suas compras em <span className="text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-yellow-200">recompensas reais.</span>
-                </h1>
-                <p className="text-gray-300 text-lg mb-8 leading-relaxed max-w-2xl">
-                    Ganhe pontos por cada euro gasto, avaliações e muito mais. Troque por descontos exclusivos e portes grátis.
-                </p>
-                
-                {!user ? (
-                    <button onClick={onOpenLogin} className="bg-white text-gray-900 px-8 py-3 rounded-xl font-bold hover:bg-gray-100 transition-colors shadow-lg flex items-center gap-2">
-                        Entrar para ver o meu saldo <ArrowRight size={20} />
-                    </button>
-                ) : (
-                    <div className="bg-white/10 backdrop-blur-md p-6 rounded-2xl border border-white/10 inline-block min-w-[320px] w-full max-w-md mx-auto">
-                        <p className="text-gray-400 text-sm font-bold uppercase mb-1">O seu saldo atual</p>
-                        <div className="flex items-baseline gap-2">
-                            <span className="text-4xl font-black text-yellow-400">{user.loyaltyPoints || 0}</span>
-                            <span className="text-sm font-bold text-gray-300">pontos</span>
-                        </div>
-                        <div className="mt-4 pt-4 border-t border-white/10">
-                            <div className="flex justify-between text-xs font-bold mb-1">
-                                <span className={user.tier === 'Bronze' ? 'text-yellow-500' : 'text-gray-500'}>Bronze</span>
-                                <span className={user.tier === 'Prata' ? 'text-gray-200' : 'text-gray-500'}>Prata</span>
-                                <span className={user.tier === 'Ouro' ? 'text-yellow-400' : 'text-gray-500'}>Ouro</span>
-                            </div>
-                            <div className="h-2 bg-gray-700 rounded-full overflow-hidden">
-                                <div className="h-full bg-gradient-to-r from-yellow-600 to-yellow-400 transition-all duration-1000" style={{ width: `${progress}%` }}></div>
-                            </div>
-                            {nextTier && (
-                                <p className="text-xs text-gray-400 mt-2 text-center">
-                                    Faltam {new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(nextTier.threshold - (user.totalSpent || 0))} para nível {nextTier.label}
-                                </p>
-                            )}
-                        </div>
-                    </div>
-                )}
-            </div>
-        </div>
-
-        <LoyaltyNextLevels uid={user?.uid} />
-        {/* Como Ganhar */}
-        <div className="mb-16 w-full max-w-5xl mx-auto">
-            <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-8 text-center">Como ganhar pontos</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                <div className="bg-white dark:bg-[#0f172a] p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow flex flex-col items-center text-center">
-                    <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 rounded-xl flex items-center justify-center text-primary mb-4">
-                        <Gift size={24} />
-                    </div>
-                    <h3 className="font-bold text-lg text-gray-900 dark:text-white mb-2">Faça Compras</h3>
-                    <p className="text-gray-500 dark:text-slate-400 text-sm italic">Ganhe 1 ponto por cada 1€ gasto. Membros Prata ganham {LOYALTY_TIERS.SILVER.multiplier}x e Ouro {LOYALTY_TIERS.GOLD.multiplier}x mais!</p>
-                </div>
-                <div className="bg-white dark:bg-[#0f172a] p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow flex flex-col items-center text-center">
-                    <div className="w-12 h-12 bg-purple-100 dark:bg-purple-900/30 rounded-xl flex items-center justify-center text-purple-600 mb-4">
-                        <Star size={24} />
-                    </div>
-                    <h3 className="font-bold text-lg text-gray-900 dark:text-white mb-2">Avalie Produtos</h3>
-                    <p className="text-gray-500 dark:text-slate-400 text-sm italic">Ganhe <span className="font-bold text-purple-600">15 pontos</span> por review simples ou <span className="font-bold text-purple-600">30 pontos</span> se incluir foto.</p>
-                </div>
-                <div className="bg-white dark:bg-[#0f172a] p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow flex flex-col items-center text-center">
-                    <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/30 rounded-xl flex items-center justify-center text-pink-600 mb-4">
-                        <Calendar size={24} />
-                    </div>
-                    <h3 className="font-bold text-lg text-gray-900 dark:text-white mb-2">Aniversário</h3>
-                    <p className="text-gray-500 dark:text-slate-400 text-sm italic">Receba um presente de <span className="font-bold text-pink-600">100 pontos</span> no dia do seu aniversário.</p>
-                </div>
-                <div className="bg-white dark:bg-[#0f172a] p-6 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow flex flex-col items-center text-center">
-                    <div className="w-12 h-12 bg-green-100 dark:bg-green-900/30 rounded-xl flex items-center justify-center text-green-600 mb-4 cursor-pointer" onClick={handleShare}>
-                        <Share2 size={24} />
-                    </div>
-                    <h3 className="font-bold text-lg text-gray-900 dark:text-white mb-2">Convide Amigos</h3>
-                    <p className="text-gray-500 dark:text-slate-400 text-sm italic">Convide amigos a registar-se! Você ganha <span className="font-bold text-green-600">50 pontos</span> e eles ganham <span className="font-bold text-green-600">25 pontos</span>.</p>
-                </div>
-            </div>
-        </div>
-
-        {/* Níveis de Fidelidade */}
-        <div className="mb-16 w-full max-w-5xl mx-auto">
-            <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-8 text-center">Níveis de Fidelidade</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {/* Bronze */}
-                <div className={`p-6 rounded-2xl border-2 transition-all flex flex-col items-center text-center ${user?.tier === 'Bronze' ? 'border-yellow-500 bg-yellow-50 dark:bg-yellow-900/10 shadow-lg scale-105' : 'border-gray-100 dark:border-slate-800 bg-white dark:bg-[#0f172a] opacity-80'}`}>
-                    <div className="flex items-center gap-3 mb-4">
-                        <div className="bg-yellow-600 text-white p-2 rounded-lg font-bold text-xs uppercase">Bronze</div>
-                        {user?.tier === 'Bronze' && <span className="text-xs font-bold text-yellow-600 flex items-center gap-1"><CheckCircle size={12}/> Nível Atual</span>}
-                    </div>
-                    <h3 className="font-bold text-xl text-gray-900 dark:text-white mb-2">Iniciante</h3>
-                    <p className="text-sm text-gray-500 dark:text-slate-400 mb-4">O ponto de partida para todos os membros.</p>
-                    <ul className="space-y-2 text-sm text-center">
-                        <li className="flex items-center justify-center gap-2 text-gray-700 dark:text-slate-300"><CheckCircle size={14} className="text-green-500"/> 1 ponto por cada 1€ gasto</li>
-                        <li className="flex items-center justify-center gap-2 text-gray-700 dark:text-slate-300"><CheckCircle size={14} className="text-green-500"/> Acesso a recompensas básicas</li>
-                    </ul>
-                </div>
-
-                {/* Silver */}
-                <div className={`p-6 rounded-2xl border-2 transition-all flex flex-col items-center text-center ${user?.tier === 'Prata' ? 'border-gray-400 bg-gray-50 dark:bg-gray-700/30 shadow-lg scale-105' : 'border-gray-100 dark:border-slate-800 bg-white dark:bg-[#0f172a] opacity-80'}`}>
-                    <div className="flex items-center gap-3 mb-4">
-                        <div className="bg-gray-400 text-white p-2 rounded-lg font-bold text-xs uppercase">Prata</div>
-                        {user?.tier === 'Prata' && <span className="text-xs font-bold text-gray-500 flex items-center gap-1"><CheckCircle size={12}/> Nível Atual</span>}
-                    </div>
-                    <h3 className="font-bold text-xl text-gray-900 dark:text-white mb-2">Membro Prata</h3>
-                    <p className="text-sm text-gray-500 dark:text-slate-400 mb-4">Ao atingir {LOYALTY_TIERS.SILVER.threshold}€ em compras.</p>
-                    <ul className="space-y-2 text-sm text-center">
-                        <li className="flex items-center justify-center gap-2 text-gray-700 dark:text-slate-300"><CheckCircle size={14} className="text-green-500"/> <strong>{LOYALTY_TIERS.SILVER.multiplier}x pontos</strong> por compra</li>
-                        <li className="flex items-center justify-center gap-2 text-gray-700 dark:text-slate-300"><CheckCircle size={14} className="text-green-500"/> Ofertas exclusivas</li>
-                    </ul>
-                </div>
-
-                {/* Gold */}
-                <div className={`p-6 rounded-2xl border-2 transition-all flex flex-col items-center text-center ${user?.tier === 'Ouro' ? 'border-yellow-400 bg-yellow-50 dark:bg-yellow-900/20 shadow-lg scale-105' : 'border-gray-100 dark:border-slate-800 bg-white dark:bg-[#0f172a] opacity-80'}`}>
-                    <div className="flex items-center gap-3 mb-4">
-                        <div className="bg-yellow-400 text-black p-2 rounded-lg font-bold text-xs uppercase">Ouro</div>
-                        {user?.tier === 'Ouro' && <span className="text-xs font-bold text-yellow-500 flex items-center gap-1"><CheckCircle size={12}/> Nível Atual</span>}
-                    </div>
-                    <h3 className="font-bold text-xl text-gray-900 dark:text-white mb-2">Membro VIP</h3>
-                    <p className="text-sm text-gray-500 dark:text-slate-400 mb-4">Ao atingir {LOYALTY_TIERS.GOLD.threshold}€ em compras.</p>
-                    <ul className="space-y-2 text-sm text-center">
-                        <li className="flex items-center justify-center gap-2 text-gray-700 dark:text-slate-300"><CheckCircle size={14} className="text-green-500"/> <strong>{LOYALTY_TIERS.GOLD.multiplier}x pontos</strong> por compra</li>
-                        <li className="flex items-center justify-center gap-2 text-gray-700 dark:text-slate-300"><CheckCircle size={14} className="text-green-500"/> Atendimento prioritário</li>
-                        <li className="flex items-center justify-center gap-2 text-gray-700 dark:text-slate-300"><CheckCircle size={14} className="text-green-500"/> Acesso antecipado a promoções</li>
-                    </ul>
-                </div>
-            </div>
-        </div>
-
-        {/* Meus Vouchers */}
-        {myCoupons.length > 0 && (
-            <div className="mb-16 animate-fade-in w-full max-w-5xl mx-auto">
-                <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-8 text-center flex items-center justify-center gap-2">
-                    <Ticket className="text-indigo-600" /> Os Meus Vouchers
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {myCoupons.map(coupon => (
-                        <div key={coupon.id} className={`relative p-4 rounded-xl border-2 flex items-center justify-between gap-4 transition-all ${coupon.isActive ? 'bg-white dark:bg-[#0f172a] border-indigo-100 dark:border-indigo-900 shadow-sm hover:border-indigo-300' : 'bg-gray-50 dark:bg-slate-900 border-gray-200 dark:border-slate-800 opacity-60'}`}>
-                            <div className="flex items-center gap-3">
-                                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${coupon.isActive ? 'bg-indigo-100 text-indigo-600' : 'bg-gray-200 text-gray-500'}`}>
-                                    <Ticket size={20} />
-                                </div>
-                                <div className="text-left">
-                                    <p className="font-mono font-bold text-lg tracking-wider text-gray-900 dark:text-white">{coupon.code}</p>
-                                    <p className="text-xs text-gray-500 dark:text-slate-400">
-                                        {coupon.type === 'PERCENTAGE' ? `${coupon.value}% Desconto` : `€${coupon.value} Desconto`}
-                                    </p>
-                                </div>
-                            </div>
-                            <div className="flex flex-col items-end gap-2">
-                                <span className={`text-[10px] font-bold px-2 py-1 rounded-full uppercase ${coupon.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'}`}>
-                                    {coupon.isActive ? 'Ativo' : 'Usado'}
-                                </span>
-                                {coupon.isActive && (
-                                    <button 
-                                        onClick={() => {
-                                            navigator.clipboard.writeText(coupon.code);
-                                            alert("Código copiado!");
-                                        }}
-                                        className="text-indigo-600 hover:text-indigo-800 p-1 rounded hover:bg-indigo-50 transition-colors"
-                                        title="Copiar Código"
-                                    >
-                                        <Copy size={16} />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
-        )}
-
-        {/* Loja de Recompensas */}
-        <div id="rewards" className="scroll-mt-24 w-full max-w-5xl mx-auto">
-            <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-8 text-center">Trocar Pontos</h2>
-            
-            {generatedCoupon && (
-                <div className="max-w-md mx-auto mb-12 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 p-6 rounded-2xl text-center animate-bounce-slow">
-                    <div className="w-16 h-16 bg-green-100 dark:bg-green-800 rounded-full flex items-center justify-center mx-auto mb-4 text-green-600 dark:text-green-400">
-                        <CheckCircle size={32} />
-                    </div>
-                    <h3 className="text-xl font-bold text-green-800 dark:text-green-300 mb-2">Voucher Gerado!</h3>
-                    <p className="text-green-700 dark:text-green-400 mb-4 text-sm">Copie o código abaixo e use no checkout.</p>
-                    
-                    <div className="flex items-center justify-center gap-2 mb-2">
-                        <div 
-                            className="bg-white dark:bg-gray-900 border-2 border-dashed border-green-300 dark:border-green-700 p-3 rounded-xl font-mono text-xl font-bold text-gray-800 dark:text-white tracking-widest select-all cursor-pointer hover:bg-green-50 dark:hover:bg-green-900/30 transition-colors" 
-                            onClick={() => {
-                                navigator.clipboard.writeText(generatedCoupon);
-                                alert("Código copiado!");
-                            }}
-                        >
-                            {generatedCoupon}
-                        </div>
-                        <button 
-                            onClick={() => {
-                                navigator.clipboard.writeText(generatedCoupon);
-                                alert("Código copiado!");
-                            }}
-                            className="p-3 bg-green-600 text-white rounded-xl hover:bg-green-700 transition-colors shadow-md"
-                            title="Copiar Código"
-                        >
-                            <Copy size={20} />
-                        </button>
-                    </div>
-                    <p className="text-xs text-green-600 dark:text-green-500 mt-2">Toque no código ou no botão para copiar.</p>
-                </div>
-            )}
-
-            {error && (
-                <div className="max-w-md mx-auto mb-8 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-4 rounded-xl text-center text-red-600 dark:text-red-400 flex items-center justify-center gap-2">
-                    <AlertTriangle size={18} /> {error}
-                </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                {REWARDS.map((reward) => {
-                    const canAfford = user && (user.loyaltyPoints || 0) >= reward.points;
-                    return (
-                        <div key={reward.id} className={`relative bg-white dark:bg-[#0f172a] rounded-2xl border-2 p-6 flex flex-col transition-all ${canAfford ? 'border-gray-100 dark:border-slate-800 hover:border-yellow-400 hover:shadow-lg' : 'border-gray-100 dark:border-slate-800 opacity-60 grayscale'}`}>
-                            <div className="flex justify-between items-start mb-4">
-                                <div className="bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-400 font-bold px-3 py-1 rounded-full text-xs">
-                                    {reward.points} pts
-                                </div>
-                                {!canAfford && <Lock size={16} className="text-gray-400" />}
-                            </div>
-                            <h3 className="font-bold text-xl text-gray-900 dark:text-white mb-1">{reward.label}</h3>
-                            <p className="text-sm text-gray-500 dark:text-slate-400 mb-6">{reward.desc}</p>
-                            
-                            <button 
-                                onClick={() => handleRedeem(reward)}
-                                disabled={!canAfford || loading}
-                                className={`mt-auto w-full py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition-all
-                                    ${canAfford 
-                                        ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900 hover:scale-[1.02] shadow-lg' 
-                                        : 'bg-gray-100 dark:bg-slate-800 text-gray-400 cursor-not-allowed'}
-                                `}
-                            >
-                                {loading ? <Loader2 className="animate-spin" size={18} /> : 'Trocar'}
-                            </button>
-                        </div>
-                    );
-                })}
-            </div>
-        </div>
+      try { await navigator.share({ title: 'Clube AllPoints', text: uid ? 'Entra na All-Shop através do meu link e ganha 25 pontos de boas-vindas.' : 'Descobre o Clube AllPoints da All-Shop.', url }); } catch { /* User cancelled. */ }
+    } else await copy(url);
+  }
+  return <div className={`lp-app lp-store ${isEmbedded ? 'lp-compact' : ''}`}>
+    <div className="lp-page-title"><div><div className="lp-club-title"><Coins size={22}/> Clube AllPoints</div><h1>{user ? `Olá, ${(user.name || 'Cliente').split(' ')[0]}.` : 'A tua fidelidade conta.'}</h1><p>Mais vantagens em cada compra.</p></div>{!user && <button className="lp-btn primary" onClick={onOpenLogin}>Entrar <ArrowRight size={18}/></button>}</div>
+    {user && <section className="lp-hero" style={tierStyle(level)}>
+      <div className="lp-hero-main"><div className="lp-emblem"><Icon size={45} strokeWidth={1.7}/></div><div><div className="lp-hero-kicker">O teu nível atual</div><h2>{level}</h2><p>Já és membro {level}. As tuas vantagens atuais mantêm-se.</p></div></div>
+      <div className="lp-hero-progress"><div><strong>{nextTier ? `Próximo nível: ${nextTier.label}` : 'Próximo nível: Platina · 2027'}</strong><span>{progress}%</span></div><div className="lp-progress" role="progressbar" aria-label="Progresso para o próximo nível" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><i style={{width:`${progress}%`}}/></div><p>{nextTier ? `Faltam ${money(Math.max(0, nextTier.threshold - spend))} em compras.` : 'O novo percurso começa com encomendas de 2027.'}</p></div>
+      <div className="lp-hero-stats"><div><small>Total de compras acumuladas</small><strong>{money(spend)}</strong></div><div><small>Multiplicador AllPoints</small><strong>{multiplier(level)}×</strong></div></div>
+    </section>}
+    <div className="lp-wallets">
+      <section className="lp-card lp-wallet points"><div className="lp-wallet-top"><div className="lp-round-icon amber"><Gift size={25}/></div><span>ALLPOINTS</span></div><p className="lp-wallet-number">{user ? integer(points) : '—'}<small>pontos</small></p><p>Pontos para trocar por vouchers e benefícios.</p><button className="lp-inline-link" onClick={() => document.getElementById('recompensas')?.scrollIntoView({behavior: 'smooth'})}>Ver recompensas <ArrowRight size={16}/></button></section>
+      <section className="lp-card lp-wallet coin"><div className="lp-wallet-top"><div className="lp-round-icon blue"><Coins size={25}/></div><span>ALLCOINS</span><span className="lp-chip">Benefício Mestre</span></div><p className="lp-wallet-number">—<small>AllCoins</small></p><p>Previstos para compras elegíveis de 2027. 1 AllCoin = 1 € de desconto.</p><div className="lp-inline-link"><Lock size={16}/> Ainda não disponível</div></section>
     </div>
-  );
-};
-
-export default AllPoints;
+    <TierCards user={user} verified={verified?.uid === uid ? verified?.progress : undefined}/>
+    <section className="lp-card"><Heading title="Os teus benefícios" detail="As vantagens de 2027 estão a ser preparadas; os benefícios atuais mantêm-se."/>
+      <div className="lp-benefits-grid">
+        <article className="lp-reward"><Gift size={22}/><h3>Campanhas e recompensas</h3><p>Ofertas exclusivas Prata+, acesso antecipado Ouro+ e novas campanhas Platina+.</p></article>
+        <article className="lp-reward"><ShieldCheck size={22}/><h3>Atendimento prioritário</h3><p>Ouro ou superior; a prioridade não garante um prazo de resposta.</p></article>
+        <article className="lp-reward"><Lock size={22}/><h3>Pré-reservas prioritárias</h3><p>Diamante ou superior, quando o novo benefício estiver ativo.</p></article>
+        <article className="lp-reward"><Medal size={22}/><h3>Conquistas anuais</h3><p>2026 encerra com Bronze, Prata ou Ouro. As medalhas são atribuídas após o fecho do ano.</p></article>
+      </div>
+    </section>
+    <section id="recompensas" className="lp-card lp-stack">
+      <Heading title="Trocar AllPoints" detail="Os teus pontos continuam a dar acesso aos vouchers de sempre."/>
+      {generatedCoupon && <div className="lp-note" role="status"><Check size={18}/><span>Voucher gerado: <strong>{generatedCoupon}</strong></span><button aria-label="Copiar voucher" className="lp-btn secondary small" onClick={() => void copy(generatedCoupon)}><Copy size={16}/>{copied === generatedCoupon ? 'Copiado' : 'Copiar'}</button></div>}
+      {error && <p className="lp-error" role="alert">{error}</p>}
+      <div className="lp-reward-grid">{REWARDS.map(reward => <article className="lp-reward" key={reward.id}><Ticket size={22}/><h3>{reward.label}</h3><p>{reward.desc}</p><div className="lp-reward-bottom"><strong>{integer(reward.points)} pts</strong><button className="lp-btn secondary small" disabled={loading || !user || points < reward.points} onClick={() => void handleRedeem(reward)}>{loading ? <Loader2 className="animate-spin" size={16}/> : 'Trocar'}</button></div></article>)}</div>
+      {myCoupons.length > 0 && <div className="lp-vouchers"><h3>Os meus vouchers</h3>{myCoupons.map(coupon => <div key={coupon.id}><Ticket size={16}/><span><strong>{coupon.code}</strong><small>{coupon.type === 'PERCENTAGE' ? `${coupon.value}% de desconto` : money(coupon.value) + ' de desconto'}</small></span><span className="lp-chip">{coupon.isActive ? 'Ativo' : 'Utilizado'}</span>{coupon.isActive && <button className="lp-btn secondary small" aria-label={`Copiar ${coupon.code}`} onClick={() => void copy(coupon.code)}><Copy size={15}/>{copied === coupon.code ? 'Copiado' : 'Copiar'}</button>}</div>)}</div>}
+    </section>
+    <section className="lp-card lp-ambassador"><div className="lp-ambassador-header"><div className="lp-round-icon purple"><UsersRound size={23}/></div><div><h2>All-Shop Ambassadors</h2><p>Convida novos clientes e ganha AllCoins pelas suas compras elegíveis.</p></div><span className="lp-chip">Mestre</span></div><p className="lp-muted">Programa 2027 · Exclusivo de membros Mestre que decidam aderir. Ainda não disponível.</p><div className="lp-note"><ShieldCheck size={18}/><span>1% da contribuição da venda nas compras elegíveis dos clientes associados, enquanto fores embaixador Mestre ativo. O convidado recebe 100 AllPoints uma única vez após confirmar a primeira compra elegível de pelo menos 50 € em produtos, após descontos e sem portes. Confirmação 14 dias após entrega. Sem comissões indiretas nem recompensas retroativas.</span></div></section>
+    <section className="lp-card"><Heading title="Movimentos de AllCoins" detail="Histórico de créditos, utilizações e devoluções."/><div className="lp-empty"><History size={25}/><p>A carteira ainda não está ativa. Não existem movimentos do novo programa.</p></div></section>
+    <section className="lp-card"><Heading title="Como ganhar AllPoints atualmente"/>
+      <div className="lp-benefits-grid">
+        <article className="lp-reward"><Gift size={22}/><h3>Faça compras</h3><p>1 ponto por euro no Bronze, 1,25× na Prata e 1,5× no Ouro.</p></article>
+        <article className="lp-reward"><Star size={22}/><h3>Avalie produtos</h3><p>15 pontos por avaliação, 30 se incluir foto.</p></article>
+        <article className="lp-reward"><Calendar size={22}/><h3>Aniversário</h3><p>100 pontos no aniversário.</p></article>
+        <article className="lp-reward"><Share2 size={22}/><h3>Convide amigos</h3><p>Programa atual: 50 pontos para quem convida e 25 para quem se regista. O novo programa ainda não está ativo.</p><button className="lp-inline-link" onClick={() => void share()}>{copied.startsWith(SHARE_URL) ? 'Link copiado' : 'Partilhar convite'} <ArrowRight size={16}/></button></article>
+      </div>
+    </section>
+    <p className="lp-disclosure"><ShieldCheck size={16}/> Os AllCoins são descontos de loja, não dinheiro. Não podem ser comprados, transferidos nem levantados, nem utilizados juntamente com vouchers AllPoints. O novo programa não atribui recompensas a encomendas anteriores a 01/01/2027.</p>
+  </div>;
+}

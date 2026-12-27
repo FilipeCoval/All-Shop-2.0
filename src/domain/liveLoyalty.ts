@@ -3,6 +3,12 @@ import { resolveOrderInventoryUnits, receivedCashbackPerUnit } from './orderProd
 import { afterSalesImpact, type AfterSalesCase } from './afterSales.js';
 import { ACHIEVEMENT_LEVELS, type AchievementLevel } from './annualAchievements.js';
 
+// The launch boundary is midnight in Portugal (Europe/Lisbon, UTC in January).
+export const LOYALTY_2027_START = Date.parse('2027-01-01T00:00:00Z');
+export const is2027Order = (date: unknown, now = Date.now()) => {
+  const ms = typeof date === 'string' ? Date.parse(date) : NaN;
+  return Number.isFinite(ms) && ms >= LOYALTY_2027_START && ms <= now;
+};
 export const INVITE_MINIMUM_CENTS = 5000;
 export const INVITE_POINTS = 100;
 export const CONFIRMATION_DAYS = 14;
@@ -29,6 +35,7 @@ export type OrderAssessment = {
   reasons: string[]; shippingNeedsConfirmation: boolean; lotIds: string[];
   shippingPaidCents: number | null; freightCents: number | null; productCostCents: number | null;
   recordedFreight?: boolean;
+  outsideProgram?: boolean;
 };
 
 /** Read model only. Historical amounts have not been independently verified by an administrator.
@@ -38,6 +45,8 @@ export function assessLoyaltyOrder(order: LoyaltyOrder, lots: LoyaltyLot[], case
   const result: OrderAssessment = { id: order.id, userId: order.userId || null, paidCents: null, contributionCents: null,
     commissionCents: null, confirmedAfter: null, state: 'review', reasons, shippingNeedsConfirmation: false, lotIds: [],
     shippingPaidCents: null, freightCents: null, productCostCents: null };
+  if (!is2027Order(order.date, now)) return { ...result, state: 'excluded', outsideProgram: true,
+    reasons: ['Fora do programa 2027: encomenda anterior a 1 de janeiro de 2027 ou sem data de criação válida.'] };
   if (['Cancelado', 'Devolvido'].includes(order.status || '')) return { ...result, state: 'excluded', reasons: ['Encomenda cancelada ou devolvida.'] };
   if (order.status !== 'Entregue' || (order.preorder?.kind === 'PREORDER' && !['FULFILLED', 'BALANCE_RECEIVED'].includes(order.preorder.status || ''))) {
     return { ...result, state: 'waiting', reasons: ['Aguarda entrega e pagamento da encomenda.'] };
@@ -90,8 +99,9 @@ export function assessLoyaltyOrder(order: LoyaltyOrder, lots: LoyaltyLot[], case
       productCostCents: result.productCostCents, storeShippingCostCents: freight });
     if (calculation.status === 'ready') {
       result.contributionCents = calculation.contributionCents + confirmedImpact;
-      const eligibleMargin = (result.paidCents ?? 0) > 0 && result.contributionCents >= (result.paidCents ?? 0) * MINIMUM_MARGIN_RATE;
-      result.commissionCents = eligibleMargin ? Math.round(Math.max(0, result.contributionCents) / 100) : 0;
+      // A contribution is not an entitlement. The current program has no activated
+      // Mestre or ambassador at the time of sale; never calculate commission here.
+      result.commissionCents = null;
     }
   }
   if (result.contributionCents === null && !reasons.length) reasons.push('Contribuição indisponível.');
@@ -101,7 +111,7 @@ export function assessLoyaltyOrder(order: LoyaltyOrder, lots: LoyaltyLot[], case
 }
 
 export function computeLoyaltyProjection(legacyTier: unknown, assessments: OrderAssessment[]) {
-  const eligible = assessments.filter(order => order.state === 'eligible');
+  const eligible = assessments.filter(order => order.state === 'eligible' && !order.outsideProgram);
   const paidCents = eligible.reduce((sum, order) => sum + (order.paidCents ?? 0), 0);
   const projectedContributionCents = eligible.reduce((sum, order) => sum + (order.contributionCents ?? 0), 0);
   let tier: AchievementLevel = paidCents >= 60000 || legacyTier === 'Ouro' ? 'Ouro' :
@@ -130,7 +140,7 @@ export function assessLoyaltyOrders(orders: LoyaltyOrder[], lots: LoyaltyLot[], 
     catch { return { id: order.id, userId: typeof order.userId === 'string' ? order.userId : null, paidCents: null, contributionCents: null,
       commissionCents: null, confirmedAfter: null, state: 'review' as const, reasons: ['Registo inválido: conferir os dados da encomenda ou do inventário.'], shippingNeedsConfirmation: false, lotIds: [],
       shippingPaidCents: null, freightCents: null, productCostCents: null }; }
-    if ((counts.get(order.id.replace(/^#+/, '')) ?? 0) > 1) return { ...assessed, state: 'review' as const, reasons: ['Referência duplicada.'] };
+    if (!assessed.outsideProgram && (counts.get(order.id.replace(/^#+/, '')) ?? 0) > 1) return { ...assessed, state: 'review' as const, reasons: ['Referência duplicada.'] };
     return assessed;
   });
 }
