@@ -56,6 +56,7 @@ const Home: React.FC<HomeProps> = ({
   const showNewYearTeaser = !searchTerm.trim() && selectedCategory === 'Todas';
   const slides: HomeBannerSlide[] = [
     ...(showNewYearTeaser ? [{ id: 0, title: '2027 — Um novo nível está a chegar.', teaser: true as const }] : []),
+    ...(showNewYearTeaser ? [{ id: 4, title: 'Novas marcas de filamentos estão a chegar', filamentTeaser: true as const }] : []),
     {
       id: 1,
       title: "Nova Xiaomi TV Box S (3ª Gen)",
@@ -119,7 +120,7 @@ const Home: React.FC<HomeProps> = ({
   };
 
   const handleBannerClick = (slide: HomeBannerSlide) => {
-    if ('teaser' in slide) return;
+    if ('teaser' in slide || 'filamentTeaser' in slide) return;
     if (slide.linkProductId) window.location.hash = `#product/${slide.linkProductId}`;
     else if (slide.category) {
         onCategoryChange(slide.category);
