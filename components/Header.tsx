@@ -188,7 +188,7 @@ const Header: React.FC<HeaderProps> = ({
                     <a href="#/" onClick={(e) => { e.preventDefault(); onResetHome(); }} className="hidden md:block group mr-4">
                         {LOGO_URL ? (
                             <img 
-                            src={storeImage(isDarkMode ? LOGO_DARK_URL : LOGO_URL)} loading="eager" decoding="async"
+                            src={storeImage(isDarkMode ? LOGO_DARK_URL : LOGO_URL)} fetchPriority="high" loading="eager" decoding="async"
                             alt={STORE_NAME} 
                             className="h-[65px] w-auto object-contain transition-transform duration-300 group-hover:scale-105" 
                             />
@@ -215,7 +215,7 @@ const Header: React.FC<HeaderProps> = ({
                     <a href="#/" onClick={(e) => { e.preventDefault(); onResetHome(); }} className="block">
                         {LOGO_URL ? (
                             <img 
-                            src={storeImage(isDarkMode ? LOGO_DARK_URL : LOGO_URL)} loading="eager" decoding="async"
+                            src={storeImage(isDarkMode ? LOGO_DARK_URL : LOGO_URL)} fetchPriority="high" loading="eager" decoding="async"
                             alt={STORE_NAME} 
                             className="h-[65px] w-auto object-contain" 
                             />

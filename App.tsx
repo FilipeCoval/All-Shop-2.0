@@ -1,3 +1,4 @@
+import { DeferredImage } from './src/components/DeferredImage';
 import { storeImage, storeImageSet } from './src/domain/storeImages';
 
 import React, { useState, useMemo, useEffect, useRef, Suspense, lazy, Component, ErrorInfo, ReactNode } from 'react';
@@ -750,7 +751,7 @@ const App: React.FC = () => {
   if (authLoading || productsLoading || (isAdmin && stockLoading)) {
       return (
           <div className="fixed inset-0 bg-white dark:bg-[#020617] flex flex-col items-center justify-center gap-4">
-              <img src={storeImage(isDarkMode ? LOGO_DARK_URL : LOGO_URL)} loading="eager" decoding="async" alt={STORE_NAME} className="w-48 h-auto animate-pulse" />
+              <img src={storeImage(isDarkMode ? LOGO_DARK_URL : LOGO_URL)} fetchPriority="high" loading="eager" decoding="async" alt={STORE_NAME} className="w-48 h-auto animate-pulse" />
               <Loader2 className="animate-spin text-primary" size={32} />
           </div>
       );
@@ -821,11 +822,11 @@ const App: React.FC = () => {
                 <h4 className="text-white font-bold mb-4">Pagamento Seguro</h4>
                 <div className="flex gap-2 items-center flex-wrap justify-center md:justify-start">
                     {/* Payment Icons */}
-                    <div className="bg-white p-0.5 rounded h-8 w-12 flex items-center justify-center shadow-sm"><img loading="lazy" decoding="async" src="https://gestplus.pt/imgs/mbway.png" alt="MBWay" className="h-full w-full object-contain" /></div>
-                    <div className="bg-white p-0.5 rounded h-8 w-12 flex items-center justify-center shadow-sm"><img loading="lazy" decoding="async" src="https://tse2.mm.bing.net/th/id/OIP.pnNR_ET5AlZNDtMd2n1m5wHaHa?cb=ucfimg2&ucfimg=1&rs=1&pid=ImgDetMain&o=7&rm=3" alt="Multibanco" className="h-full w-full object-contain" /></div>
-                    <div className="bg-white p-0.5 rounded h-8 w-12 flex items-center justify-center shadow-sm"><img loading="lazy" decoding="async" src="https://tse1.mm.bing.net/th/id/OIP.ygZGQKeZ0aBwHS7e7wbJVgHaDA?cb=ucfimg2&ucfimg=1&rs=1&pid=ImgDetMain&o=7&rm=3" alt="Visa" className="h-full w-full object-contain" /></div>
-                    <div className="bg-white p-0.5 rounded h-8 w-12 flex items-center justify-center shadow-sm"><img loading="lazy" decoding="async" src="https://upload.wikimedia.org/wikipedia/commons/thumb/2/2a/Mastercard-logo.svg/200px-Mastercard-logo.svg.png" alt="Mastercard" className="h-full w-full object-contain" /></div>
-                    <div className="bg-white p-0.5 rounded h-8 w-12 flex items-center justify-center shadow-sm"><img loading="lazy" decoding="async" src="https://www.oservidor.pt/img/s/166.jpg" alt="Cobrança" className="h-full w-full object-contain" /></div>
+                    <div className="bg-white p-0.5 rounded h-8 w-12 flex items-center justify-center shadow-sm"><DeferredImage src="https://gestplus.pt/imgs/mbway.png" alt="MBWay" className="h-full w-full object-contain" /></div>
+                    <div className="bg-white p-0.5 rounded h-8 w-12 flex items-center justify-center shadow-sm"><DeferredImage src="https://tse2.mm.bing.net/th/id/OIP.pnNR_ET5AlZNDtMd2n1m5wHaHa?cb=ucfimg2&ucfimg=1&rs=1&pid=ImgDetMain&o=7&rm=3" alt="Multibanco" className="h-full w-full object-contain" /></div>
+                    <div className="bg-white p-0.5 rounded h-8 w-12 flex items-center justify-center shadow-sm"><DeferredImage src="https://tse1.mm.bing.net/th/id/OIP.ygZGQKeZ0aBwHS7e7wbJVgHaDA?cb=ucfimg2&ucfimg=1&rs=1&pid=ImgDetMain&o=7&rm=3" alt="Visa" className="h-full w-full object-contain" /></div>
+                    <div className="bg-white p-0.5 rounded h-8 w-12 flex items-center justify-center shadow-sm"><DeferredImage src="https://upload.wikimedia.org/wikipedia/commons/thumb/2/2a/Mastercard-logo.svg/200px-Mastercard-logo.svg.png" alt="Mastercard" className="h-full w-full object-contain" /></div>
+                    <div className="bg-white p-0.5 rounded h-8 w-12 flex items-center justify-center shadow-sm"><DeferredImage src="https://www.oservidor.pt/img/s/166.jpg" alt="Cobrança" className="h-full w-full object-contain" /></div>
                 </div>
             </div>
         </div>
