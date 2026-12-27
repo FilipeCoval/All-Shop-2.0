@@ -1,0 +1,111 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { DocumentSnapshot, QueryDocumentSnapshot } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
+import { createHash } from 'node:crypto';
+import { ApiError, requireAdmin, requirePost } from '../adminAuth.js';
+import { getAdminDb } from '../firebaseAdmin.js';
+import { assessLoyaltyOrders, assessLoyaltyOrder, publicLoyaltyProgress, type LoyaltyOrder, type LoyaltyLot, type OrderAssessment } from '../../domain/liveLoyalty.js';
+import type { AfterSalesCase } from '../../domain/afterSales.js';
+
+const COLLECTION = 'loyalty_verified_orders_v1';
+const cleanId = (id: unknown) => String(id ?? '').trim().replace(/^#+/, '');
+const orderFrom = (doc: DocumentSnapshot) => ({ ...doc.data(), id: cleanId(doc.data()?.id || doc.id) }) as LoyaltyOrder;
+const lotFrom = (doc: DocumentSnapshot) => ({ ...doc.data(), id: doc.id }) as LoyaltyLot;
+const caseFrom = (doc: QueryDocumentSnapshot) => ({ ...doc.data(), id: doc.id }) as AfterSalesCase;
+const reviewKey = (id: string) => createHash('sha256').update(cleanId(id)).digest('hex');
+const fingerprint = (doc: DocumentSnapshot, assessment: OrderAssessment) => createHash('sha256').update(JSON.stringify({
+  version: 1, path: doc.ref.path, updateTime: doc.updateTime?.toDate().toISOString(),
+  updateNanos: doc.updateTime?.nanoseconds, assessment,
+})).digest('hex');
+
+type Review = { orderId: string; orderDocumentId: string; userId: string; fingerprint: string; lotIds: string[]; confirmedAt: string; confirmedBy: string };
+
+// Review records are separate from customer-editable users/orders. They attest the
+// current financial sources, not spendable rewards. No balance is created here.
+function buildRows(docs: QueryDocumentSnapshot[], lots: LoyaltyLot[], cases: AfterSalesCase[], reviews: Map<string, Review>, now: number) {
+  const evaluations = assessLoyaltyOrders(docs.map(orderFrom), lots, cases, now);
+  return docs.map((doc, index) => {
+    const evaluation = evaluations[index];
+    const hash = fingerprint(doc, evaluation);
+    const previous = reviews.get(reviewKey(evaluation.id));
+    const verified = !!previous && evaluation.state === 'eligible' && previous.fingerprint === hash && previous.userId === evaluation.userId;
+    return { ...evaluation, documentId: doc.id, fingerprint: hash, verified,
+      confirmedAt: verified ? previous.confirmedAt : null, stale: !!previous && !verified };
+  });
+}
+
+type Dependencies = { database?: ReturnType<typeof getAdminDb>; authenticateAdmin?: typeof requireAdmin; authenticateCustomer?: (token: string) => Promise<{ uid: string } | null>; now?: () => number };
+export default async function handler(request: VercelRequest, response: VercelResponse, dependencies: Dependencies = {}) {
+  response.setHeader('Cache-Control', 'private, no-store');
+  if (!requirePost(request, response)) return;
+  const db = dependencies.database ?? getAdminDb();
+  const now = dependencies.now ?? Date.now;
+  const action = String(request.body?.action || '');
+  if (action === 'my_progress') {
+    const token = String(request.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!token) throw new ApiError(401, 'Inicie sessão para consultar a sua progressão.');
+    const identity = await (dependencies.authenticateCustomer ?? (token => getAuth().verifyIdToken(token).catch(() => null)))(token);
+    if (!identity) throw new ApiError(401, 'A sessão expirou. Entre novamente.');
+    const uid = identity.uid; // Never use a UID supplied in the request body.
+    const progress = await db.runTransaction(async tx => {
+      const [profile, reviews] = await Promise.all([
+        tx.get(db.collection('users').doc(uid)), tx.get(db.collection(COLLECTION).where('userId', '==', uid)),
+      ]);
+      const verified: OrderAssessment[] = [];
+      for (const saved of reviews.docs) {
+        const review = saved.data() as Review;
+        if (saved.id !== reviewKey(review.orderId) || !review.orderDocumentId || review.orderDocumentId.includes('/')) continue;
+        const [orderDoc, cases, matching] = await Promise.all([
+          tx.get(db.collection('orders').doc(review.orderDocumentId)),
+          tx.get(db.collection('order_after_sales').where('orderId', 'in', [review.orderId, `#${review.orderId}`])),
+          tx.get(db.collection('orders').where('id', 'in', [review.orderId, `#${review.orderId}`])),
+        ]);
+        if (!orderDoc.exists || orderDoc.data()?.userId !== uid || orderFrom(orderDoc).id !== review.orderId || !cases.empty || matching.docs.some(doc => doc.id !== orderDoc.id)) continue;
+        const alternativeIds = [review.orderId, `#${review.orderId}`].filter(id => id !== orderDoc.id);
+        const alternatives = await Promise.all(alternativeIds.map(id => tx.get(db.collection('orders').doc(id))));
+        if (alternatives.some(doc => doc.exists)) continue;
+        const lots = await Promise.all(review.lotIds.map(id => tx.get(db.collection('products_inventory').doc(id))));
+        if (lots.some(lot => !lot.exists)) continue;
+        let assessment: OrderAssessment;
+        try { assessment = assessLoyaltyOrder(orderFrom(orderDoc), lots.map(lotFrom), [], now()); } catch { continue; }
+        if (assessment.state === 'eligible' && fingerprint(orderDoc, assessment) === review.fingerprint) verified.push(assessment);
+      }
+      return publicLoyaltyProgress(verified, profile.data()?.tier);
+    }, { readOnly: true });
+    return response.status(200).json({ success: true, progress });
+  }
+
+  const admin = await (dependencies.authenticateAdmin ?? requireAdmin)(request);
+  if (action !== 'list' && action !== 'verify' && action !== 'revoke') throw new ApiError(400, 'Operação desconhecida.');
+  if (action === 'revoke') {
+    const id = cleanId(request.body?.orderId);
+    if (!id) throw new ApiError(400, 'Encomenda inválida.');
+    await db.collection(COLLECTION).doc(reviewKey(id)).delete();
+    return response.status(200).json({ success: true });
+  }
+
+  // Reads and write are atomic for approval. Recompute everything on the server;
+  // the browser provides only a reference, a displayed fingerprint and confirmation.
+  const rows = await db.runTransaction(async tx => {
+    const [orders, lots, cases, reviewed] = await Promise.all([
+      tx.get(db.collection('orders')), tx.get(db.collection('products_inventory')),
+      tx.get(db.collection('order_after_sales')), tx.get(db.collection(COLLECTION)),
+    ]);
+    const reviews = new Map(reviewed.docs.map(doc => [doc.id, doc.data() as Review]));
+    const rows = buildRows(orders.docs, lots.docs.map(lotFrom), cases.docs.map(caseFrom), reviews, now());
+    if (action === 'list') return rows;
+    const row = rows.find(row => row.documentId === request.body?.documentId);
+    if (!row || row.state !== 'eligible' || !row.userId || row.fingerprint !== request.body?.fingerprint) throw new ApiError(409, 'Os dados mudaram ou não estão completos. Atualize e confira a encomenda.');
+    if (request.body?.confirmed !== true) throw new ApiError(400, 'Confirme o pagamento, a entrega e os custos reais.');
+    const user = await tx.get(db.collection('users').doc(row.userId));
+    if (!user.exists || user.data()?.isGuest || user.data()?.isMerged) throw new ApiError(409, 'Não existe uma conta de cliente ativa associada por UID.');
+    if (!row.verified) {
+      const review: Review = { orderId: row.id, orderDocumentId: row.documentId, userId: row.userId,
+        fingerprint: row.fingerprint, lotIds: row.lotIds, confirmedAt: new Date(now()).toISOString(), confirmedBy: admin.uid };
+      tx.set(db.collection(COLLECTION).doc(reviewKey(row.id)), review);
+      return rows.map(candidate => candidate === row ? { ...candidate, verified: true, stale: false, confirmedAt: review.confirmedAt } : candidate);
+    }
+    return rows;
+  }, action === 'list' ? { readOnly: true } : undefined);
+  return response.status(200).json({ success: true, rows });
+}

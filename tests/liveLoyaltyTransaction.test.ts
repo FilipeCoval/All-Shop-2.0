@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import handler from '../src/server/adminRoutes/loyalty';
+import { ApiError } from '../src/server/adminAuth';
+
+const now = Date.parse('2026-12-27T12:00:00Z');
+const documents = new Map<string, {value: any; version: number}>();
+const put = (path: string, value: any) => documents.set(path, {value, version: (documents.get(path)?.version ?? 0) + 1});
+const ref = (path: string) => ({path, id: path.split('/').pop()!, delete: async () => { documents.delete(path); }});
+const snapshot = (reference: ReturnType<typeof ref>) => ({...reference, ref: reference, exists: documents.has(reference.path), data: () => documents.get(reference.path)?.value,
+  updateTime: { toDate: () => new Date(now), nanoseconds: documents.get(reference.path)?.version ?? 0 }});
+const query = (reference: any) => {
+  const docs = [...documents.keys()].filter(path => path.startsWith(reference.name + '/') && (!reference.field || (reference.operator === 'in' ? reference.value.includes(documents.get(path)?.value[reference.field]) : documents.get(path)?.value[reference.field] === reference.value))).map(path => snapshot(ref(path)));
+  return {docs, empty: !docs.length, size: docs.length};
+};
+const db: any = { collection: (name: string) => ({name, doc: (id: string) => ref(name + '/' + id), where: (field: string, operator: string, value: any) => ({name, field, operator, value})}),
+  runTransaction: async (body: (tx: any) => Promise<any>, options?: {readOnly?: boolean}) => {
+    const writes: Array<() => void> = [];
+    const result = await body({get: async (r: any) => { assert.equal(writes.length, 0); return r.path ? snapshot(r) : query(r); },
+      set: (r: any, value: any) => { assert(!options?.readOnly); writes.push(() => put(r.path, value)); }});
+    writes.forEach(write => write()); return result;
+  }};
+const order = { id: 'AS-1', userId: 'buyer', status: 'Entregue', total: 60, shippingCost: 5, storeShippingCost: 6, totalProductCost: 31,
+  statusHistory: [{status: 'Entregue', date: '2026-12-10T12:00:00Z'}], shippingInfo: {deliveryMethod: 'Shipping'}, items: [{ productId: 1, quantity: 1, unitIds: ['u1'] }] };
+put('orders/legacy-order', order);
+put('products_inventory/lot', { publicProductId: 1, purchasePrice: 31, units: [{id: 'u1', status: 'SOLD', soldToOrder: 'AS-1'}] });
+put('users/buyer', { tier: 'Bronze', loyaltyPoints: 123 });
+put('users/other', { tier: 'Bronze', loyaltyPoints: 55 });
+const call = async (action: string, token: string, body: Record<string, unknown> = {}) => {
+  let result: any;
+  const response: any = { setHeader: () => {}, status(code: number) { assert.equal(code, 200); return this; }, json(value: any) { result = value; return this; } };
+  await handler({method: 'POST', headers: {authorization: 'Bearer ' + token}, body: {action, ...body}} as any, response, {
+    database: db, now: () => now, authenticateAdmin: async request => {
+      if (request.headers.authorization !== 'Bearer admin') throw new ApiError(403, 'Denied');
+      return {uid: 'admin', email: 'admin@example.test'};
+    }, authenticateCustomer: async bearer => ['buyer', 'other'].includes(bearer) ? {uid: bearer} : null,
+  });
+  return result;
+};
+await assert.rejects(call('list', 'buyer'), /Denied/);
+await assert.rejects(call('my_progress', 'bad'), /sessão expirou/);
+const first = (await call('list', 'admin')).rows[0];
+assert.equal(first.state, 'eligible'); assert.equal(first.verified, false);
+await assert.rejects(call('verify', 'buyer', { documentId: first.documentId, fingerprint: first.fingerprint, confirmed: true }), /Denied/);
+await assert.rejects(call('verify', 'admin', { documentId: first.documentId, fingerprint: 'bogus', confirmed: true }), /mudaram/);
+const before = structuredClone([...documents]);
+const approved = await call('verify', 'admin', {documentId: first.documentId, fingerprint: first.fingerprint, confirmed: true});
+assert.equal(approved.rows[0].verified, true);
+assert.equal(documents.size, before.length + 1);
+assert.deepEqual([...documents].filter(([key]) => !key.startsWith('loyalty_verified_orders_v1/')), before, 'Existing customer, order and stock writes are forbidden');
+await call('verify', 'admin', {documentId: first.documentId, fingerprint: first.fingerprint, confirmed: true});
+assert.equal(documents.size, before.length + 1, 'Confirmation is idempotent');
+const own = (await call('my_progress', 'buyer')).progress;
+assert.equal(own.confirmedOrders, 1);
+assert.equal((await call('my_progress', 'other', {userId: 'buyer'})).progress.confirmedOrders, 0);
+assert(!JSON.stringify(own).includes('contributionCents'));
+put('orders/legacy-order', {...order, status: 'Devolvido'});
+assert.equal((await call('my_progress', 'buyer')).progress.confirmedOrders, 0);
+assert.equal((await call('list', 'admin')).rows[0].stale, true);
+await call('revoke', 'admin', {orderId: 'AS-1'});
+assert.equal(documents.size, before.length);
+console.log('Live loyalty transactions: admin authorization, forged UID, stale source, idempotency, privacy and no existing writes passed.');

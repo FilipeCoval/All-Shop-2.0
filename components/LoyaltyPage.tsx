@@ -6,6 +6,7 @@ import { redeemLoyaltyReward } from '../services/api';
 
 import { Coins, Gift, Calendar, Star, ArrowRight, Loader2, CheckCircle, AlertTriangle, Lock, Share2, Ticket, Copy } from 'lucide-react';
 import { LOYALTY_TIERS, SHARE_URL } from '../constants';
+import LoyaltyNextLevels from './LoyaltyNextLevels';
 
 interface AllPointsProps {
   user: User | null;
@@ -151,6 +152,7 @@ const AllPoints: React.FC<AllPointsProps> = ({ user, onUpdateUser, onOpenLogin, 
             </div>
         </div>
 
+        <LoyaltyNextLevels uid={user?.uid} />
         {/* Como Ganhar */}
         <div className="mb-16 w-full max-w-5xl mx-auto">
             <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-8 text-center">Como ganhar pontos</h2>

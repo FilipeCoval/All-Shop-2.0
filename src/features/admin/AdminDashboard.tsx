@@ -32,9 +32,11 @@ interface AdminDashboardProps {
 }
 
 const AnnualRecap = lazy(() => import('./recap-preview/AnnualRecap'));
+const LiveLoyaltySection = lazy(() => import('./LiveLoyaltySection'));
+const LiveCampaignMargin = lazy(() => import('./LiveCampaignMargin'));
 
-type AdminTab = 'recap-preview' | 'overview' | 'products' | 'orders' | 'preorders' | 'clients' | 'coupons' | 'support' | 'marketing' | 'waitlist' | 'imports' | 'cashback' | 'categories' | 'reports' | 'traffic' | 'reviews' | 'audit' | 'backups' | 'advanced';
-const adminTabs = new Set<AdminTab>(['recap-preview', 'overview', 'products', 'orders', 'preorders', 'clients', 'coupons', 'support', 'marketing', 'waitlist', 'imports', 'cashback', 'categories', 'reports', 'traffic', 'reviews', 'audit', 'backups', 'advanced']);
+type AdminTab = 'loyalty' | 'recap-preview' | 'overview' | 'products' | 'orders' | 'preorders' | 'clients' | 'coupons' | 'support' | 'marketing' | 'waitlist' | 'imports' | 'cashback' | 'categories' | 'reports' | 'traffic' | 'reviews' | 'audit' | 'backups' | 'advanced';
+const adminTabs = new Set<AdminTab>(['loyalty', 'recap-preview', 'overview', 'products', 'orders', 'preorders', 'clients', 'coupons', 'support', 'marketing', 'waitlist', 'imports', 'cashback', 'categories', 'reports', 'traffic', 'reviews', 'audit', 'backups', 'advanced']);
 const tabFromLocation = (): AdminTab => {
   const requested = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('tab');
   return requested && adminTabs.has(requested as AdminTab) ? requested as AdminTab : 'overview';
@@ -46,11 +48,13 @@ const orderDateValue = (date?: AdminOrder['date']) => {
   return Number.isFinite(value) ? value : 0;
 };
 const tabTitles: Record<AdminTab, string> = {
+  loyalty: 'Fidelização',
   'recap-preview': 'Recap 2026',
   overview: 'Hoje na loja', products: 'Produtos e stock', orders: 'Encomendas', preorders: 'Pré-reservas', clients: 'Clientes', advanced: 'Ferramentas avançadas',
   coupons: 'Cupões', support: 'Suporte', marketing: 'Marketing', waitlist: 'Lista de espera', imports: 'Importações', cashback: 'Cashback', categories: 'Categorias', reports: 'Relatórios', traffic: 'Visitantes', reviews: 'Avaliações da loja', audit: 'Histórico', backups: 'Backups',
 };
 const tabDescriptions: Record<AdminTab, string> = {
+  loyalty: 'Progressão, contribuição e conferência de vendas reais.',
   'recap-preview': 'O ano da All-Shop e dos seus administradores, em retrospectiva.',
   overview: 'O que precisa da sua atenção, sem ruído.',
   products: 'Um único local para catálogo, preços, variantes e lotes.',
@@ -223,6 +227,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
           <button className={tab === 'orders' ? 'active' : ''} onClick={() => setTab('orders')}><ClipboardList /> Encomendas</button>
           <button className={tab === 'preorders' ? 'active' : ''} onClick={() => { setTab('preorders'); setSearch(''); }}><PackageCheck /> Pré-reservas{activePreorders > 0 && <span className="admin-nav-count">{activePreorders}</span>}</button>
           <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}><UsersRound /> Clientes</button>
+          <button className={tab === 'loyalty' ? 'active' : ''} onClick={() => { setTab('loyalty'); setSearch(''); }}><Star /> Fidelização</button>
           <button className={tab === 'support' ? 'active' : ''} onClick={() => setTab('support')}><Headphones /> Suporte{unreadSupportCount > 0 && <span className="admin-nav-count">{unreadSupportCount}</span>}</button>
           <button className={tab === 'reports' ? 'active' : ''} onClick={() => setTab('reports')}><FileBarChart /> Relatórios</button>
           <button className={tab === 'recap-preview' ? 'active' : ''} onClick={() => { setTab('recap-preview'); setSearch(''); }}><Star /> Recap 2026</button>
@@ -250,7 +255,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
         <header className="admin-topbar">
           <div className="admin-page-heading"><p className="eyebrow">Centro de controlo</p><h1>{tabTitles[tab]}</h1><p className="admin-page-description">{tabDescriptions[tab]}</p></div>
           <div className="admin-actions">
-            {!['overview', 'marketing', 'cashback', 'reports', 'traffic', 'backups', 'advanced', 'recap-preview'].includes(tab) && <div className="admin-page-tools">
+            {!['overview', 'marketing', 'cashback', 'reports', 'traffic', 'backups', 'advanced', 'recap-preview', 'loyalty'].includes(tab) && <div className="admin-page-tools">
               <label className="admin-search"><Search /><input aria-label={`Pesquisar em ${tabTitles[tab].toLocaleLowerCase('pt')}`} placeholder={`Pesquisar em ${tabTitles[tab].toLocaleLowerCase('pt')}…`} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
               {tab === 'orders' && <div className="order-create-actions"><button className="manual-order-button" type="button" onClick={() => setManualOrderOpen(true)}><Plus /> Nova encomenda</button></div>}
             </div>}
@@ -320,7 +325,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
         {data && tab === 'orders' && <OrdersSection orders={data.orders.filter((order) => !isPreorderWorkflowOrder(order))} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} />}
         {data && tab === 'preorders' && <PreordersSection orders={data.orders} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} />}
         {data && tab === 'clients' && <ClientsSection users={data.users} search={search} onOpen={(user) => setActionTarget({ kind: 'client', value: user })} />}
-        {data && tab === 'coupons' && <CouponsSection coupons={data.coupons} products={data.products} search={search} onCreate={() => setActionTarget({ kind: 'coupon', value: null })} onEdit={(coupon) => setActionTarget({ kind: 'coupon', value: coupon })} />}
+        {data && tab === 'coupons' && <><CouponsSection coupons={data.coupons} products={data.products} search={search} onCreate={() => setActionTarget({ kind: 'coupon', value: null })} onEdit={(coupon) => setActionTarget({ kind: 'coupon', value: coupon })} /><Suspense fallback={null}><LiveCampaignMargin data={data}/></Suspense></>}
         {data && tab === 'support' && <SupportSection tickets={data.tickets} requests={data.requests} search={search} onTicket={(ticket) => setActionTarget({ kind: 'ticket', value: ticket })} onRequest={(request) => setActionTarget({ kind: 'request', value: request })} />}
         {data && tab === 'reviews' && <StoreReviewsSection reviews={data.storeReviews} onChanged={refresh} />}
         {data && tab === 'marketing' && <MarketingSection users={data.users} onSent={refresh} />}
@@ -330,6 +335,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
         {data && tab === 'categories' && <CategoriesSection categories={data.categories} search={search} onCreate={() => setActionTarget({ kind: 'category', value: null })} onEdit={(category) => setActionTarget({ kind: 'category', value: category })} onChanged={refresh} />}
 {data && tab === 'reports' && <ReportsSection afterSales={data.afterSales} orders={data.orders} groups={stockGroups} users={data.users} categories={data.categories} />}
         {data && tab === 'recap-preview' && <Suspense fallback={<div className="admin-loading"><RefreshCw className="spin" /> A preparar o recap…</div>}><AnnualRecap data={data} email={email}/></Suspense>}
+        {data && tab === 'loyalty' && <Suspense fallback={<div className="admin-loading"><RefreshCw className="spin" /> A carregar fidelização…</div>}><LiveLoyaltySection data={data} onOrder={id => { setSelectedStock(null); setSelectedOrder(data.orders.find(order => order.id.replace(/^#+/, '') === id) ?? null); }} /></Suspense>}
         {data && tab === 'audit' && <AuditSection entries={data.audit} search={search} />}
         {data && tab === 'backups' && <BackupsSection data={data} />}
         {data && tab === 'advanced' && <AdminAdvancedTools groups={stockGroups} orders={data.orders} users={data.users} reviewingCatalog={catalogReviewBusy} onRecoverTelegram={() => setTelegramRecoveryOpen(true)} onReviewCatalog={() => void reviewCatalog()} onStock={(group) => { setSelectedStock(group); setSelectedOrder(null); }} onOrder={(order) => { setSelectedOrder(order); setSelectedStock(null); }} onClient={(client) => setActionTarget({ kind: 'client', value: client, advancedTools: true })} />}

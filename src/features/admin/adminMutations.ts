@@ -3,7 +3,7 @@ import type { OrderStatus } from './adminTypes';
 import { adminApiErrorMessage, isRetryableAdminResponse, parseAdminApiPayload } from './adminRequestPolicy';
 
 const pause = (milliseconds: number) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
-const adminApiPath = (resource: 'catalog' | 'inventory' | 'marketing' | 'misc' | 'orders' | 'traffic') => `/api/admin?resource=${resource}`;
+const adminApiPath = (resource: 'catalog' | 'inventory' | 'marketing' | 'misc' | 'orders' | 'traffic' | 'loyalty') => `/api/admin?resource=${resource}`;
 
 async function callAdminApi(path: string, body: Record<string, unknown>, options: { retryTransient?: boolean } = {}) {
   const user = auth?.currentUser;
@@ -45,6 +45,9 @@ export const adminMutationsAvailable = import.meta.env.PROD || import.meta.env.V
 
 export const loadAfterSales = () => callAdminApi(adminApiPath('orders'), { action: 'after_sales_list' }, { retryTransient: true });
 export const loadTrafficSummary = () => callAdminApi(adminApiPath('traffic'), { action: 'summary' }, { retryTransient: true });
+export const loadLoyaltyReviews = () => callAdminApi(adminApiPath('loyalty'), { action: 'list' }, { retryTransient: true });
+export const verifyLoyaltyOrder = (documentId: string, fingerprint: string) => callAdminApi(adminApiPath('loyalty'), { action: 'verify', documentId, fingerprint, confirmed: true });
+export const revokeLoyaltyOrder = (orderId: string) => callAdminApi(adminApiPath('loyalty'), { action: 'revoke', orderId });
 export const saveAfterSales = (orderId: string, payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { ...payload, action: 'after_sales', orderId }, { retryTransient: true });
 
 export const confirmFixedOrderColor = (orderId: string, productId: number, color: string) => callAdminApi(adminApiPath('orders'), { action: 'confirm_fixed_color', orderId, productId, color });

@@ -1,0 +1,73 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, RefreshCw, ShieldCheck } from 'lucide-react';
+import type { AdminSnapshot } from './adminTypes';
+import { computeLoyaltyProjection, type OrderAssessment } from '../../domain/liveLoyalty';
+import { ACHIEVEMENT_LEVELS } from '../../domain/annualAchievements';
+import { loadLoyaltyReviews, verifyLoyaltyOrder, revokeLoyaltyOrder } from './adminMutations';
+import './liveLoyalty.css';
+
+type Row = OrderAssessment & { documentId: string; fingerprint: string; verified: boolean; stale: boolean; confirmedAt: string | null };
+const euro = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' });
+const money = (cents: number | null) => cents === null ? '—' : euro.format(cents / 100);
+const label = { eligible: 'Pronta para conferência', review: 'A conferir dados', waiting: 'Em espera', excluded: 'Excluída' };
+
+export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnapshot; onOrder: (id: string) => void }) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all');
+  const refresh = useCallback(async () => {
+    setBusy('refresh'); setError('');
+    try { setRows((await loadLoyaltyReviews()).rows as Row[]); }
+    catch (cause) { setRows(null); setError(cause instanceof Error ? cause.message : 'Não foi possível carregar os dados.'); }
+    finally { setBusy(''); }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh, data.orders, data.lots, data.afterSales]);
+  const clients = useMemo(() => data.users.filter(user => !user.isGuest).map(user => {
+    const orders = (rows ?? []).filter(row => row.userId === user.id);
+    return { user, projected: computeLoyaltyProjection(user.tier, orders), verified: computeLoyaltyProjection(user.tier, orders.filter(row => row.verified)),
+      count: orders.filter(row => row.verified).length };
+  }).sort((a, b) => ACHIEVEMENT_LEVELS.indexOf(b.projected.tier) - ACHIEVEMENT_LEVELS.indexOf(a.projected.tier)), [data.users, rows]);
+  const match = (value: string) => value.toLocaleLowerCase('pt').includes(search.trim().toLocaleLowerCase('pt'));
+  const visible = (rows ?? []).filter(row => (filter === 'all' || (filter === 'verified' ? row.verified : filter === 'stale' ? row.stale : row.state === filter && !row.verified))
+    && match(`${row.id} ${clients.find(client => client.user.id === row.userId)?.user.name ?? ''}`));
+  const verify = async (row: Row) => {
+    if (!window.confirm(`Conferir #${row.id}?\nProdutos pagos: ${money(row.paidCents)}\nPortes cobrados: ${money(row.shippingPaidCents)}\nAquisição líquida: ${money(row.productCostCents)}\nTransportadora: ${money(row.freightCents)}\nContribuição: ${money(row.contributionCents)}\n\nConfirma que o pagamento, entrega e custos são reais, e não há reembolso pendente? Não altera moedas nem pontos.`)) return;
+    setBusy(row.documentId); setError('');
+    try { setRows((await verifyLoyaltyOrder(row.documentId, row.fingerprint)).rows as Row[]); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Falha ao confirmar. Atualize os dados.'); }
+    finally { setBusy(''); }
+  };
+  const revoke = async (row: Row) => {
+    if (!window.confirm(`Retirar a conferência de #${row.id}? Não altera a encomenda nem o saldo do cliente.`)) return;
+    setBusy(row.documentId); setError('');
+    try { await revokeLoyaltyOrder(row.id); await refresh(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Falha ao retirar conferência.'); }
+    finally { setBusy(''); }
+  };
+  return <div className="loyalty-live space-y-5">
+    <section className="admin-table-card p-5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold flex items-center gap-2"><ShieldCheck size={23}/> Nova fidelização — dados reais</h2><button className="admin-secondary-button" disabled={!!busy} onClick={() => void refresh()}><RefreshCw size={16}/> Atualizar</button></div>
+      <p className="text-sm opacity-80">Conferência das vendas antes da ativação dos benefícios económicos. Pontos, cupões, níveis atuais e encomendas mantêm-se. Os valores de contribuição são privados e não são lucro contabilístico.</p>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {[["Clientes", clients.length], ["Vendas conferidas", rows?.filter(row => row.verified).length], ["Prontas a conferir", rows?.filter(row => row.state === 'eligible' && !row.verified).length], ["Dados a corrigir", rows?.filter(row => row.state === 'review' || row.stale).length]].map(([title, value]) => <div key={title} className="rounded-xl border border-slate-400/25 p-4"><div className="text-sm opacity-70">{title}</div><div className="text-2xl font-bold">{value ?? '—'}</div></div>)}
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">{ACHIEVEMENT_LEVELS.map(level => <div key={level} className="rounded-lg border border-slate-400/25 p-3"><div className="font-bold">{level}</div><div className="text-sm opacity-80">{rows ? clients.filter(client => client.projected.tier === level).length : '—'} projetados</div></div>)}</div>
+      <p className="text-xs opacity-70">Projeção: Bronze/Prata/Ouro preservados. Os níveis superiores requerem Ouro e contribuição acumulada de 300 €, 600 € e 1.000 €. Os portes de 5,40 € são uma estimativa em algumas encomendas antigas; confirme o valor efetivo.</p>
+      {error && <p role="alert" className="text-red-500 flex items-center gap-2"><AlertTriangle size={18}/>{error}</p>}
+      {busy === 'refresh' && <p>A carregar os registos do servidor…</p>}
+    </section>
+    {rows && <>
+      <section className="admin-table-card p-5 space-y-3">
+        <div className="flex flex-wrap gap-3 justify-between items-center"><h2 className="text-lg font-bold">Progressão dos clientes</h2><input className="rounded-lg border border-slate-400/40 bg-transparent p-2" value={search} onChange={event => setSearch(event.target.value)} placeholder="Pesquisar cliente ou encomenda" aria-label="Pesquisar fidelização" /></div>
+        <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr className="border-b border-slate-400/30"><th className="p-2">Cliente</th><th className="p-2">Nível atual</th><th className="p-2">AllPoints atuais</th><th className="p-2">Nível projetado</th><th className="p-2">Com despesas conferidas</th><th className="p-2">Contribuição projetada</th><th className="p-2">Vendas conferidas</th></tr></thead><tbody>{clients.filter(client => match(`${client.user.name ?? ''} ${client.user.email ?? ''}`)).map(({user, projected, verified, count}) => <tr key={user.id} className="border-b border-slate-400/15"><td className="p-2 font-semibold">{user.name || user.email || user.id}</td><td className="p-2">{user.tier || 'Bronze'}</td><td className="p-2">{user.loyaltyPoints ?? 0}</td><td className="p-2">{projected.tier}</td><td className="p-2">{verified.tier}</td><td className="p-2">{money(projected.projectedContributionCents)}</td><td className="p-2">{count}</td></tr>)}</tbody></table></div>
+      </section>
+      <section className="admin-table-card p-5 space-y-3">
+        <div className="flex flex-wrap justify-between items-center gap-2"><h2 className="text-lg font-bold">Conferência das encomendas</h2><select className="rounded-lg border border-slate-400/40 bg-transparent p-2" value={filter} onChange={event => setFilter(event.target.value)} aria-label="Filtrar encomendas"><option value="all">Todas</option><option value="eligible">Prontas a conferir</option><option value="review">Dados a corrigir</option><option value="waiting">Em espera</option><option value="verified">Conferidas</option><option value="stale">Conferência desatualizada</option><option value="excluded">Excluídas</option></select></div>
+        <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-slate-400/30"><th className="p-2">Encomenda</th><th className="p-2">Produtos pagos</th><th className="p-2">Contribuição</th><th className="p-2">1% potencial*</th><th className="p-2">Estado</th><th className="p-2">Ação</th></tr></thead><tbody>{visible.map(row => <tr key={row.documentId} className="border-b border-slate-400/15"><td className="p-2"><button className="text-blue-500 font-semibold underline" onClick={() => onOrder(row.id)}>#{row.id}</button></td><td className="p-2 whitespace-nowrap">{money(row.paidCents)}</td><td className="p-2 whitespace-nowrap">{money(row.contributionCents)}</td><td className="p-2 whitespace-nowrap">{money(row.commissionCents)}</td><td className="p-2"><strong>{row.verified ? 'Conferida' : row.stale ? 'Requer nova conferência' : label[row.state]}</strong>{row.reasons.map((reason, i) => <div key={i} className="text-xs opacity-75">{reason}</div>)}{row.shippingNeedsConfirmation && !row.verified && <div className="text-xs opacity-75">Conferir portes efetivos.</div>}</td><td className="p-2">{row.verified || row.stale ? <button className="text-red-500 underline" disabled={!!busy} onClick={() => void revoke(row)}>Retirar</button> : row.state === 'eligible' ? <button className="rounded-lg bg-blue-600 text-white px-3 py-2 font-semibold" disabled={!!busy} onClick={() => void verify(row)}>Conferir</button> : '—'}</td></tr>)}</tbody></table>{!visible.length && <p className="p-4 opacity-70">Sem encomendas neste filtro.</p>}</div>
+        <p className="text-xs opacity-70">* Comissão teórica sobre a contribuição, se margem de pelo menos 5%. Não constitui uma comissão a pagar; ainda não foi associada a um convite ou carteira. Uma alteração na venda invalida a conferência.</p>
+      </section>
+    </>}
+  </div>;
+}

@@ -21,6 +21,10 @@ const parseResponse = async (response: Response) => {
   return body;
 };
 
+export const loadMyLoyaltyProgress = async () => parseResponse(await fetch('/api/admin?resource=loyalty', {
+  method: 'POST', headers: await requestHeaders(), body: JSON.stringify({ action: 'my_progress' }), cache: 'no-store',
+}));
+
 export const notifyTicketActivity = async (ticketId: string) => parseResponse(await fetch('/api/admin?resource=push-devices', {
   method: 'POST', headers: await requestHeaders(), body: JSON.stringify({ action: 'ticket_activity', ticketId }),
 }));
