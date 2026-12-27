@@ -8,11 +8,15 @@ Plano da auditoria de 26/12/2026. A numeração segue a auditoria, independentem
 - [x] Compatibilidade de links antigos, redirecionamento HTTP 308 e respostas HTTP 404.
 - [ ] Acompanhar indexação efetiva e relatórios de URL do Search Console; descoberta não equivale a indexação.
 
-## Fase 2 — Melhorar o desempenho (parcial: LCP mobile pendente)
-- [x] Medição inicial mobile/desktop e 135 fontes de imagens com versões WebP 480/1280, incluindo catálogo, banners, logótipos e mascote. Originais preservados. A correspondência exata de URL mantém novas imagens de admin como fallback até regeneração.
-- [x] Imagens de banners ocultos só recebem src quando ativas; imagens secundárias lazy; imagens principais eager/high. ClientArea, LoyaltyPage, carrinho, login e módulos relacionados carregados a pedido. Registo PWA adiado até depois do load; política de atualização manual preservada.
-- [ ] Concluir melhoria do LCP mobile: apesar de logótipo menor/preload, imagens responsivas/prioritárias e menos JavaScript inicial, a execução final mobile não confirmou melhoria (1,33 → 3,24 s). LCP desktop observado 7,77 → 1,50 s, mas o ensaio desktop atingiu tempo limite e é indicativo. Ver relatório.
-- [x] Testes mobile e desktop repetidos e documentados em PERFORMANCE_PHASE_2.md, com avisos e resultados desfavoráveis explicitados. Acompanhar dados reais e estabilizar medição/LCP mobile antes de considerar a fase totalmente concluída.
+## Fase 2 — Melhorar o desempenho (melhorias principais implementadas; medição mobile pendente)
+- [x] 135 fontes de imagens otimizadas em WebP 480/1280: catálogo, banners, logótipos e mascote; originais e fallback para novas imagens preservados.
+- [x] Menos JavaScript inicial: conta, fidelização, login, carrinho e módulos relacionados carregados a pedido. Imagens secundárias diferidas; imagens principais prioritárias.
+- [x] Ecrã global de carregamento removido: loja pública independente da confirmação da sessão; conta e checkout aguardam a identidade quando necessário.
+- [x] Conteúdo HTML inicial dos produtos e categorias preservado até à chegada dos dados, incluindo fotografia/H1/canonical, sem falso 404 durante falhas de ligação.
+- [x] Categorias de navegação incluídas no HTML já na primeira visita, atualizações Firebase em segundo plano, fotografias visíveis antecipadas e sem “Todas” duplicada no mobile.
+- [x] Site normal procura HTML atual no servidor ao abrir, sem aviso nem recarregamento automático de formulários abertos. PWA instalada mantém atualização explícita e fallback offline. Admin e APK mantêm o seu mecanismo próprio.
+- [x] Testes funcionais mobile/desktop e regressões de checkout, PWA e SEO; ensaio de duas versões com service worker real: HTML novo antes de ativar o worker pendente, formulário preservado, atualização explícita só da PWA e abertura offline com categorias.
+- [ ] Confirmar estabilidade do LCP mobile e acompanhar dados reais de Core Web Vitals. As últimas mudanças funcionais não foram seguidas de novas rondas Lighthouse; não afirmar que a pontuação mobile ficou resolvida nem que a fase está completamente concluída.
 
 ## Fase 3 — SEO dos produtos e categorias
 - [x] Metadados individuais e pré-visualizações de partilha coerentes com o catálogo.
@@ -24,4 +28,15 @@ Plano da auditoria de 26/12/2026. A numeração segue a auditoria, independentem
 - [ ] Acompanhar validação externa de resultados enriquecidos e relatórios Search Console. Não há garantia de elegibilidade de todas as fichas: não se inventam identificadores nem dimensões de variante.
 - [ ] Otimização editorial individual adicional quando necessária (descrições/especificações incompletas) sem inventar dados.
 
-Fases 4 e 5 permanecem pendentes. Não confundir compilação ou testes funcionais com medições de desempenho da Fase 2.
+## Fase 4 — Google Shopping (por iniciar nesta auditoria)
+- [ ] Configurar Google Merchant Center e validar elegibilidade da loja.
+- [ ] Criar feed automático do catálogo, sincronizando preços, disponibilidade e variantes.
+- [ ] Validar dados de entrega e devolução e ativar listagens gratuitas, se elegível.
+
+## Fase 5 — Marketing e crescimento (plano por executar nesta auditoria)
+- [ ] Preparar publicidade orgânica nas redes sociais e campanha de lançamento ERYONE.
+- [ ] Preparar propostas de packs e conteúdos sobre impressão 3D.
+- [ ] Planear divulgação pelo programa de embaixadores e pequenos testes de publicidade paga.
+
+## Ponto de situação em 27/12/2026
+Fases 1 e 3 têm a base técnica publicada; indexação, resultados enriquecidos e eventuais melhorias editoriais continuam a ser acompanhados. A última validação do Search Console registada é de 26/12/2026; não foi repetida nesta intervenção. Fase 2 tem as melhorias principais implementadas, com confirmação de desempenho mobile ainda pendente. Fases 4 e 5 mantêm-se adiadas por decisão do Filipe; esta atualização não as inicia nem altera regras comerciais. Não confundir compilação ou testes funcionais com medições de desempenho.

@@ -31,22 +31,12 @@ export default defineConfig({
         registerType: 'prompt',
         injectRegister: false,
         manifest: false,
-        workbox: {
-          cleanupOutdatedCaches: true,
-          navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/admin(?:\/|$)/, /^\/api\//, /^\/(?:p|product)(?:\/|$)/, /^\/(?:filamentos-3d|filamentos|marcas|tv-boxes)(?:\/|$)/, /^\/(?:robots\.txt|sitemap\.xml)$/],
+        strategies: 'injectManifest',
+        srcDir: 'src/pwa',
+        filename: 'sw.ts',
+        injectManifest: {
+          rollupFormat: 'iife',
           globIgnores: ['admin.html', 'admin-sw.js', 'admin-build.json', 'assets/admin-*.js', 'assets/admin-*.css', 'assets/AnnualRecap-*.js', 'assets/AnnualRecap-*.css'],
-          runtimeCaching: [
-            {
-              urlPattern: ({ request }) => request.destination === 'image',
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'allshop-images',
-                expiration: { maxEntries: 80, maxAgeSeconds: 30 * 24 * 60 * 60 },
-                cacheableResponse: { statuses: [0, 200] },
-              },
-            },
-          ],
         },
       })
     ],

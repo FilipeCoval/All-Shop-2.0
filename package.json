@@ -48,7 +48,7 @@
     "test:traffic": "tsx tests/traffic.test.ts",
     "test:reports": "tsx tests/reportTimeline.test.ts && tsx tests/orderProductValuation.test.ts",
     "test:after-sales": "tsx tests/afterSales.test.ts && tsx tests/afterSalesTransaction.test.ts",
-    "test:pwa": "tsx tests/pwaConfig.test.ts && tsx tests/floatingAssistant.test.ts",
+    "test:pwa": "tsx tests/pwaConfig.test.ts && tsx tests/floatingAssistant.test.ts && npm run test:store-updates",
     "test:android": "tsx tests/nativeAndroid.test.ts",
     "test:brand": "tsx tests/brandIdentity.test.ts",
     "test:checkout": "tsx tests/checkoutCore.test.ts",
@@ -62,7 +62,8 @@
     "check": "npm run lint && npm run test:traffic && npm run test:order-address-and-store-reviews && npm run test:order-amendment && npm run test:regression && npm run test:cart-reservations && npm run test:quantity-reservations && npm run test:after-sales && npm run test:android && npm run test:startup-checkout && npm run test:category-startup && npm run build && npm run test:seo && npm run test:seo-runtime && npm run build:admin",
     "test:seo-runtime": "node tests/seoRuntime.test.mjs",
     "test:startup-checkout": "node tests/startupCheckout.test.mjs",
-    "test:category-startup": "node --import tsx tests/categoryStartup.test.ts"
+    "test:category-startup": "node --import tsx tests/categoryStartup.test.ts",
+    "test:store-updates": "node --import tsx tests/storeUpdates.test.ts"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
@@ -102,6 +103,11 @@
     "@vitejs/plugin-react": "^4.3.1",
     "typescript": "^5.5.3",
     "vite": "^5.4.1",
-    "vite-plugin-pwa": "^0.20.0"
+    "vite-plugin-pwa": "^0.20.0",
+    "workbox-precaching": "7.4.0",
+    "workbox-routing": "7.4.0",
+    "workbox-strategies": "7.4.0",
+    "workbox-expiration": "7.4.0",
+    "workbox-cacheable-response": "7.4.0"
   }
 }
