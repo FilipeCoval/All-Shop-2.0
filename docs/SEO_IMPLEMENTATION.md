@@ -8,11 +8,11 @@ Plano da auditoria de 26/12/2026. A numeração segue a auditoria, independentem
 - [x] Compatibilidade de links antigos, redirecionamento HTTP 308 e respostas HTTP 404.
 - [ ] Acompanhar indexação efetiva e relatórios de URL do Search Console; descoberta não equivale a indexação.
 
-## Fase 2 — Melhorar o desempenho
+## Fase 2 — Melhorar o desempenho (parcial: LCP mobile pendente)
 - [x] Medição inicial mobile/desktop e 135 fontes de imagens com versões WebP 480/1280, incluindo catálogo, banners, logótipos e mascote. Originais preservados. A correspondência exata de URL mantém novas imagens de admin como fallback até regeneração.
 - [x] Imagens de banners ocultos só recebem src quando ativas; imagens secundárias lazy; imagens principais eager/high. ClientArea, LoyaltyPage, carrinho, login e módulos relacionados carregados a pedido. Registo PWA adiado até depois do load; política de atualização manual preservada.
-- [x] Redução do logótipo de carregamento (648824 → 26856 bytes), imagem principal responsiva/prioritária e menor trabalho JavaScript na abertura. Validar o efeito medido na versão publicada.
-- [ ] Repetir testes de desempenho mobile e desktop, documentando antes/depois.
+- [ ] Concluir melhoria do LCP mobile: apesar de logótipo menor/preload, imagens responsivas/prioritárias e menos JavaScript inicial, a execução final mobile não confirmou melhoria (1,33 → 3,24 s). LCP desktop observado 7,77 → 1,50 s, mas o ensaio desktop atingiu tempo limite e é indicativo. Ver relatório.
+- [x] Testes mobile e desktop repetidos e documentados em PERFORMANCE_PHASE_2.md, com avisos e resultados desfavoráveis explicitados. Acompanhar dados reais e estabilizar medição/LCP mobile antes de considerar a fase totalmente concluída.
 
 ## Fase 3 — SEO dos produtos e categorias
 - [x] Metadados individuais e pré-visualizações de partilha coerentes com o catálogo.

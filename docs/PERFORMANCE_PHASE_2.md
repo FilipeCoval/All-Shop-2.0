@@ -15,11 +15,20 @@ Lighthouse 12.8.2, Chrome Headless Shell 159, testes mobile e desktop através d
 
 | Perfil | Antes: nota | Antes: LCP | Antes: transferência | Depois |
 |---|---:|---:|---:|---|
-| Mobile | 82 | 1,33 s | 2417864 bytes | A medir após publicação |
-| Desktop | 65 | 7,77 s | 13561663 bytes | A medir após publicação |
+| Mobile | 82 | 1,33 s | 2417864 bytes | Nota 74; LCP 3,24 s; 1267994 bytes (-47,6%) |
+| Desktop | 65 | 7,77 s | 13561663 bytes | Nota 85; LCP 1,50 s; 1544235 bytes (-88,6%); indicativo, ver aviso |
 
 ## Manutenção
 Executar `node --import tsx scripts/optimize-store-images.ts` na raiz do projeto para regenerar derivados a partir do catálogo público (não escreve Firestore). Necessita de curl e Sharp, já presentes no ambiente de desenvolvimento. Novos uploads funcionam com o original mesmo antes de regenerar o manifesto. Categorias, preços, reservas, encomendas e fidelização mantêm a lógica existente.
 
 ## Compatibilidade do servidor
 A primeira publicação revelou uma incompatibilidade de importação JSON no Node ESM da Vercel, com respostas HTTP 500 em rotas dinâmicas. O manifesto passou a módulo TypeScript, e o teste `test:seo-runtime` compila e importa a cadeia de módulos no Node nativo, verificando HTML e sitemap antes das próximas publicações.
+
+## Estado e limites da validação final
+- Fase **parcial**: imagens, redução de recursos e testes concluídos; LCP mobile ainda não resolvido. Não apresentar a fase como totalmente concluída.
+- O LCP mobile final subiu de 1,33 para 3,24 s. Outras execuções intermédias variaram; não houve melhoria consistente confirmada nesse indicador. O bloqueio total mobile caiu de 344,52 para 211 ms.
+- O desktop final terminou com o aviso Lighthouse “The page loaded too slowly to finish within the time limit. Results may be incomplete.”. Pontuação e métricas desktop são indicativas, não validação definitiva. Pedidos em segundo plano persistem; não alterar rotinas de reservas/stock só para eliminar avisos do laboratório.
+- Ícones de pagamentos externos só recebem src quando visíveis, preservando o aspeto e evitando pedidos durante a abertura. Existe um ícone Multibanco externo preexistente com HTTP 404 quando solicitado; requer uma origem de imagem válida, não foi substituído por marca inventada.
+- Logótipo de abertura antecipado no HTML com prioridade alta. O ficheiro principal e imagens foram reduzidos, mas isso não garante melhoria de cada métrica numa execução.
+- Validação pública final: produto e categoria HTTP 200, sitemap 200, produto inexistente 404. Catálogo mobile presente, carrinho carrega a pedido, variante Cinza selecionada e fotografia correta; zero erros JavaScript no teste funcional.
+- Nenhuma alteração a stocks, preços, encomendas, regras de checkout ou fidelização. Fases 4 e 5 continuam pendentes.
