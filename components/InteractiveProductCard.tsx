@@ -1,3 +1,4 @@
+import { storeImage, storeImageSet } from '../src/domain/storeImages';
 
 import React from 'react';
 import { motion } from 'framer-motion';
@@ -101,7 +102,7 @@ const InteractiveProductCard: React.FC<InteractiveProductCardProps> = ({
       {/* Product Image Container */}
       <div className="relative h-56 lg:h-64 flex items-center justify-center p-6 lg:p-8 z-10 transition-transform duration-500 lg:group-hover:scale-110 lg:group-hover:-rotate-6 lg:group-hover:-translate-y-4 lg:group-hover:translate-x-4">
         <img
-          src={product.image}
+          src={storeImage(product.image)} loading="lazy" decoding="async"
           alt={product.name}
           className={`max-w-full max-h-full object-contain drop-shadow-[0_20px_50px_rgba(0,0,0,0.2)] ${isUnavailable && !preorderAvailable ? 'grayscale opacity-50' : ''}`}
         />

@@ -1,3 +1,4 @@
+import { storeImage, storeImageSet } from '../src/domain/storeImages';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import NewYearTeaser from './NewYearTeaser';
@@ -73,7 +74,7 @@ export default function HomeBannerCarousel({ slides, onActivate }: {
         {slides.map((slide, index) => (
           <div key={slide.id} aria-hidden={index !== active} className={`relative col-start-1 row-start-1 flex min-w-0 flex-col overflow-hidden ${index === active ? 'visible' : 'invisible pointer-events-none'}`}>
             {'teaser' in slide ? <NewYearTeaser /> : <>
-              <img src={slide.image} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
+              <img src={index === active ? storeImage(slide.image, true) : undefined} srcSet={index === active ? storeImageSet(slide.image) : undefined} sizes="100vw" decoding="async" fetchPriority={index === active ? "high" : "low"} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
               <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-black/35"/>
               <div className="relative mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-center px-5 py-5 text-center text-white md:px-8 md:py-7">
                 <div className="flex max-w-2xl flex-col items-center gap-2.5 md:gap-4">

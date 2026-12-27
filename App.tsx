@@ -1,5 +1,6 @@
+import { storeImage, storeImageSet } from './src/domain/storeImages';
 
-import React, { useState, useMemo, useEffect, useRef, Component, ErrorInfo, ReactNode } from 'react';
+import React, { useState, useMemo, useEffect, useRef, Suspense, lazy, Component, ErrorInfo, ReactNode } from 'react';
 
 class ErrorBoundary extends Component<{children: ReactNode}, {hasError: boolean, error: Error | null, errorInfo: ErrorInfo | null}> {
   constructor(props: {children: ReactNode}) {
@@ -36,7 +37,7 @@ class ErrorBoundary extends Component<{children: ReactNode}, {hasError: boolean,
 import { Smartphone, Landmark, Banknote, Search, Loader2, Sun, Moon, Bell, X } from 'lucide-react';
 
 import Header from './components/Header';
-import CartDrawer from './components/CartDrawer';
+const CartDrawer = lazy(() => import('./components/CartDrawer'));
 import MobileMenu from './components/MobileMenu'; 
 import AIChat from './components/AIChat';
 import Home from './components/Home';
@@ -49,13 +50,13 @@ import Terms from './components/Terms';
 import Privacy from './components/Privacy';
 import FAQ from './components/FAQ';
 import Returns from './components/Returns';
-import OrderTracker from './components/OrderTracker'; 
-import LoginModal from './components/LoginModal';
-import ResetPasswordModal from './components/ResetPasswordModal'; 
-import ClientArea from './components/ClientArea';
+const OrderTracker = lazy(() => import('./components/OrderTracker'));
+const LoginModal = lazy(() => import('./components/LoginModal'));
+const ResetPasswordModal = lazy(() => import('./components/ResetPasswordModal'));
+const ClientArea = lazy(() => import('./components/ClientArea'));
 import InstallPrompt from './components/InstallPrompt';
 import NativeUpdatePrompt from './components/NativeUpdatePrompt';
-import ProductComparator from './components/ProductComparator';
+const ProductComparator = lazy(() => import('./components/ProductComparator'));
 import { ADMIN_EMAILS, STORE_NAME, LOYALTY_TIERS, LOGO_URL, LOGO_DARK_URL, INITIAL_PRODUCTS } from './constants';
 import { Product, CartItem, User, Order, Review, ProductVariant, UserTier, PointHistory, OrderItem } from './types';
 import {   auth, db, subscribeForegroundPush, showForegroundPush, requestPushPermission, disconnectPushDevice, modularDb } from './services/firebaseConfig';
@@ -63,8 +64,8 @@ import { doc, getDoc, setDoc, updateDoc, collection, getDocs, onSnapshot } from 
 
 import { useStock } from './hooks/useStock'; 
 import { usePublicProducts } from './hooks/usePublicProducts';
-import { supabaseSync } from './services/supabaseSync';
-import LoyaltyPage from './components/LoyaltyPage';
+const loadSupabaseSync = () => import('./services/supabaseSync').then(module => module.supabaseSync);
+const LoyaltyPage = lazy(() => import('./components/LoyaltyPage'));
 import { trackVisit } from './services/analyticsService';
 import { reserveStock, refreshExpiredCartStock, finalizeOrder, saveOrderDraft, syncCurrentUser } from './services/api';
 import { CART_STORAGE_KEY, restoreCart, isCartReservationExpired } from './src/domain/cartReservation';
@@ -76,6 +77,8 @@ import { effectiveProductAvailability } from './src/domain/productAvailability';
 const App: React.FC = () => {
 
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [cartWasOpened, setCartWasOpened] = useState(false);
+  useEffect(() => { if (isCartOpen) setCartWasOpened(true); }, [isCartOpen]);
   const [cartItems, setCartItems] = useState<CartItem[]>(() => {
     try { return restoreCart(localStorage.getItem(CART_STORAGE_KEY)); } catch { return []; }
   });
@@ -377,7 +380,7 @@ const App: React.FC = () => {
     if (user?.uid) {
         try { 
             await updateDoc(doc(modularDb, "users", user.uid), { wishlist: newWishlist }); 
-            supabaseSync.saveUser({ ...user, wishlist: newWishlist });
+            void loadSupabaseSync().then(sync => sync.saveUser({ ...user, wishlist: newWishlist }));
         }
         catch (error) { console.debug("Wishlist update restricted."); }
     }
@@ -583,7 +586,7 @@ const App: React.FC = () => {
         
         // Supabase Backup Sync
         if (updatedUser) {
-            supabaseSync.saveUser(updatedUser);
+            void loadSupabaseSync().then(sync => sync.saveUser(updatedUser));
         }
     }
   };
@@ -624,7 +627,7 @@ const App: React.FC = () => {
 
           // Os avisos são enviados pelo servidor depois de gravar a encomenda.
           try {
-              await supabaseSync.saveOrder(savedOrder);
+              await (await loadSupabaseSync()).saveOrder(savedOrder);
           } catch (backupError) {
               console.error('Falha no backup após guardar a encomenda:', backupError);
           }
@@ -747,7 +750,7 @@ const App: React.FC = () => {
   if (authLoading || productsLoading || (isAdmin && stockLoading)) {
       return (
           <div className="fixed inset-0 bg-white dark:bg-[#020617] flex flex-col items-center justify-center gap-4">
-              <img src={isDarkMode ? LOGO_DARK_URL : LOGO_URL} alt={STORE_NAME} className="w-48 h-auto animate-pulse" />
+              <img src={storeImage(isDarkMode ? LOGO_DARK_URL : LOGO_URL)} loading="eager" decoding="async" alt={STORE_NAME} className="w-48 h-auto animate-pulse" />
               <Loader2 className="animate-spin text-primary" size={32} />
           </div>
       );
@@ -801,14 +804,14 @@ const App: React.FC = () => {
         products={dbProducts}
       />
 
-      <main className="flex-grow w-full flex flex-col">{renderContent()}</main>
+      <main className="flex-grow w-full flex flex-col"><Suspense fallback={<div role="status" className="p-8 text-center">A carregar…</div>}>{renderContent()}</Suspense></main>
       
       <InstallPrompt /> 
       <NativeUpdatePrompt />
 
       <footer className="bg-gray-900 text-gray-400 py-12 border-t border-gray-800 mt-auto pb-[calc(3rem+env(safe-area-inset-bottom))]">
         <div className="container mx-auto px-4 grid grid-cols-1 md:grid-cols-4 gap-8 text-center md:text-left">
-            <div className="flex flex-col items-center md:items-start"><div className="flex items-center gap-2 mb-4">{LOGO_DARK_URL ? <img src={LOGO_DARK_URL} alt={STORE_NAME} className="h-12 w-auto object-contain" /> : <h3 className="text-xl font-bold text-white">{STORE_NAME}</h3>}</div><p className="text-sm max-w-[200px]">A sua loja de confiança para os melhores gadgets e eletrônicos do mercado nacional.</p></div>
+            <div className="flex flex-col items-center md:items-start"><div className="flex items-center gap-2 mb-4">{LOGO_DARK_URL ? <img src={storeImage(LOGO_DARK_URL)} loading="lazy" decoding="async" alt={STORE_NAME} className="h-12 w-auto object-contain" /> : <h3 className="text-xl font-bold text-white">{STORE_NAME}</h3>}</div><p className="text-sm max-w-[200px]">A sua loja de confiança para os melhores gadgets e eletrônicos do mercado nacional.</p></div>
             <div><h4 className="text-white font-bold mb-4">Links Úteis</h4><ul className="space-y-2 text-sm"><li><a href="#about" onClick={(e) => {e.preventDefault(); window.location.hash = 'about';}} className="hover:text-primary">Sobre Nós</a></li><li><a href="#terms" onClick={(e) => {e.preventDefault(); window.location.hash = 'terms';}} className="hover:text-primary">Termos</a></li><li><a href="#privacy" onClick={(e) => {e.preventDefault(); window.location.hash = 'privacy';}} className="hover:text-primary">Privacidade</a></li></ul></div>
             <div><h4 className="text-white font-bold mb-4">Atendimento</h4><ul className="space-y-2 text-sm"><li><a href="#contact" onClick={(e) => {e.preventDefault(); window.location.hash = 'contact';}} className="hover:text-primary">Fale Conosco</a></li>
             {/* LINK CORRIGIDO AQUI: Removido text-white e font-bold */}
@@ -847,18 +850,20 @@ const App: React.FC = () => {
         </div>
       {!isNativeAllShopApp && <nav aria-label="Categorias do catálogo" className="container mx-auto px-4 mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">{activeCatalogPages(dbProducts).map(page=><a key={page.path} href={page.path} className="hover:text-primary">{page.heading}</a>)}</nav>}
       </footer>
-      <CartDrawer isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} cartItems={cartItems} onRemoveItem={removeFromCart} onUpdateQuantity={updateQuantity} onRenewReservation={renewCartReservation} total={cartTotal} onCheckout={handleCheckout} user={user} onOpenLogin={() => { setIsCartOpen(false); setIsLoginOpen(true); }} onAddFreebie={addToCart} publicProducts={dbProducts} />
-      <LoginModal isOpen={isLoginOpen} onClose={() => setIsLoginOpen(false)} onLogin={(u) => { setUser(u); setIsLoginOpen(false); }} />
-      
-      <ProductComparator 
+      <Suspense fallback={null}>
+      {(isCartOpen || cartWasOpened) && <CartDrawer isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} cartItems={cartItems} onRemoveItem={removeFromCart} onUpdateQuantity={updateQuantity} onRenewReservation={renewCartReservation} total={cartTotal} onCheckout={handleCheckout} user={user} onOpenLogin={() => { setIsCartOpen(false); setIsLoginOpen(true); }} onAddFreebie={addToCart} publicProducts={dbProducts} />}
+      {isLoginOpen && <LoginModal isOpen={isLoginOpen} onClose={() => setIsLoginOpen(false)} onLogin={(u) => { setUser(u); setIsLoginOpen(false); }} />}
+
+      {isComparatorOpen && <ProductComparator
           isOpen={isComparatorOpen} 
           onClose={() => setIsComparatorOpen(false)} 
           products={dbProducts.filter(p => compareList.includes(p.id))} 
           onAddToCart={(p) => { addToCart(p); setIsComparatorOpen(false); }}
           onRemoveProduct={(id) => setCompareList(prev => prev.filter(pId => pId !== id))}
-      />
+      />}
 
       {resetCode && <ResetPasswordModal oobCode={resetCode} onClose={() => setResetCode(null)} />}
+      </Suspense>
       {route !== '#dashboard' && (
         <AIChat products={dbProducts} isOpen={isAIChatOpen} onToggle={setIsAIChatOpen} userOrders={orders} />
       )}

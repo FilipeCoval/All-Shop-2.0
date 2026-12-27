@@ -1,3 +1,4 @@
+import { storeImage, storeImageSet } from '../src/domain/storeImages';
 
 import { Product, ProductVariant, Review } from '../types';
 import React, { useState, useMemo } from 'react';
@@ -139,7 +140,7 @@ const Home: React.FC<HomeProps> = ({
               {categoryVisuals.map((cat, idx) => (
                   <div key={idx} onClick={() => handleCategoryClick(cat.name)} className="flex flex-col items-center gap-3 min-w-[100px] md:min-w-[140px] group/item flex-shrink-0 cursor-pointer transition-transform active:scale-95 snap-center">
                       <div className={`w-20 h-20 md:w-32 md:h-32 rounded-full p-1 border-4 transition-all duration-300 overflow-hidden relative shadow-md bg-white dark:bg-[#0f172a] ${selectedCategory === cat.name ? 'border-primary ring-4 ring-primary/20 scale-105 shadow-xl z-10' : 'border-white dark:border-slate-700 md:group-hover/item:border-primary md:group-hover/item:shadow-lg md:group-hover/item:scale-105'}`}>
-                          <img src={cat.image} alt={cat.name} draggable={false} className="w-full h-full object-cover rounded-full transition-transform duration-700 md:group-hover/item:scale-110 bg-gray-50 dark:bg-slate-800 select-none" />
+                          <img src={storeImage(cat.image)} loading="lazy" decoding="async" alt={cat.name} draggable={false} className="w-full h-full object-cover rounded-full transition-transform duration-700 md:group-hover/item:scale-110 bg-gray-50 dark:bg-slate-800 select-none" />
                       </div>
                       <span className={`text-xs md:text-base font-bold transition-colors text-center leading-tight px-1 whitespace-nowrap ${selectedCategory === cat.name ? 'text-primary' : 'text-gray-600 dark:text-slate-300 md:group-hover/item:text-primary'}`}>{cat.name}</span>
                   </div>

@@ -1,3 +1,4 @@
+import { storeImage, storeImageSet } from '../src/domain/storeImages';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { Product, Review, User, ProductVariant, PointHistory, Order } from '../types';
@@ -335,7 +336,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                 aria-label="Ampliar fotografia do produto"
               >
                 <img
-                  src={selectedImage}
+                  src={storeImage(selectedImage, true)} srcSet={storeImageSet(selectedImage)} sizes="(max-width: 640px) 90vw, 600px" fetchPriority="high" decoding="async"
                   alt={product.name}
                   className={`h-full w-full object-contain p-6 transition duration-500 group-hover:scale-[1.035] sm:p-10 ${isUnavailable && !canPreorder ? 'grayscale-[35%] opacity-70' : ''}`}
                 />
@@ -427,7 +428,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                     className={`h-20 w-20 flex-shrink-0 overflow-hidden rounded-2xl border-2 bg-white p-1.5 transition-all dark:bg-slate-900 sm:h-24 sm:w-24 ${selectedImage === image ? 'border-orange-500 shadow-md ring-4 ring-orange-500/10' : 'border-slate-200 hover:border-slate-400 dark:border-slate-700'}`}
                     aria-label={`Ver fotografia ${index + 1}`}
                   >
-                    <img src={image} alt={`${product.name}, fotografia ${index + 1}`} className="h-full w-full object-contain" />
+                    <img src={storeImage(image)} loading="lazy" decoding="async" alt={`${product.name}, fotografia ${index + 1}`} className="h-full w-full object-contain" />
                   </button>
                 ))}
               </div>
@@ -648,7 +649,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                 return (
                   <a href={`/p/${related.id}`} onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); window.location.hash = `product/${related.id}`; } }} key={related.id} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all hover:-translate-y-1 hover:border-orange-200 hover:shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:hover:border-orange-900">
                     <div className="relative aspect-square overflow-hidden bg-slate-50 dark:bg-slate-800">
-                      <img src={related.image} alt={related.name} className="h-full w-full object-contain p-4 transition-transform duration-500 group-hover:scale-105" />
+                      <img src={storeImage(related.image)} loading="lazy" decoding="async" alt={related.name} className="h-full w-full object-contain p-4 transition-transform duration-500 group-hover:scale-105" />
                       <span className={`absolute bottom-3 left-3 rounded-full px-2.5 py-1 text-[10px] font-extrabold ${relatedAvailability === 'AVAILABLE' ? 'bg-emerald-100 text-emerald-700' : relatedAvailability === 'COMING_SOON' ? 'bg-violet-100 text-violet-700' : 'bg-red-100 text-red-700'}`}>{relatedAvailability === 'AVAILABLE' ? 'EM STOCK' : relatedAvailability === 'COMING_SOON' ? 'EM BREVE' : 'ESGOTADO'}</span>
                     </div>
                     <div className="p-4">

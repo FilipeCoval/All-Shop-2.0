@@ -8,7 +8,11 @@ import { registerAllShopPwa } from './src/pwa/pwaClient';
 import { initializeNativeRuntime, isNativeAllShopApp, notifyNativeAppReady } from './src/native/nativeRuntime';
 
 initializeNativeRuntime();
-if (!isNativeAllShopApp) registerAllShopPwa();
+if (!isNativeAllShopApp) {
+  const registerOffline = () => window.setTimeout(registerAllShopPwa, 1500);
+  if (document.readyState === 'complete') registerOffline();
+  else window.addEventListener('load', registerOffline, { once: true });
+}
 
 // A aplicação de administração tem uma instalação PWA independente.
 // Se um sistema operativo reutilizar por engano a janela da loja, enviamo-lo

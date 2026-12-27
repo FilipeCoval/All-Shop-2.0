@@ -1,3 +1,4 @@
+import { storeImage, storeImageSet } from '../src/domain/storeImages';
 import { readStoreRoute } from '../src/domain/storeRoutes';
 import React from 'react';
 import { catalogSuggestions } from '../src/domain/catalogSearch';
@@ -145,7 +146,7 @@ const Header: React.FC<HeaderProps> = ({
                                 onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); window.location.hash = `product/${product.id}`; setShowResults(false); setIsMobileSearchOpen(false); onSearchChange(''); }}
                                 className="flex items-center gap-4 p-4 border-b border-gray-100 dark:border-slate-800 active:bg-gray-50 dark:active:bg-slate-800"
                             >
-                                <img src={product.image} alt={product.name} className="w-12 h-12 object-contain bg-white rounded-lg p-1 border border-gray-100 dark:border-slate-700" />
+                                <img src={storeImage(product.image)} loading="lazy" decoding="async" alt={product.name} className="w-12 h-12 object-contain bg-white rounded-lg p-1 border border-gray-100 dark:border-slate-700" />
                                 <div className="flex-1">
                                     <p className="font-bold text-sm text-gray-900 dark:text-white line-clamp-1">{product.name}</p>
                                     <p className="text-primary font-bold text-sm">{product.variants?.length ? 'Desde ' : ''}{new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(productStartingPrice(product))}</p>
@@ -187,7 +188,7 @@ const Header: React.FC<HeaderProps> = ({
                     <a href="#/" onClick={(e) => { e.preventDefault(); onResetHome(); }} className="hidden md:block group mr-4">
                         {LOGO_URL ? (
                             <img 
-                            src={isDarkMode ? LOGO_DARK_URL : LOGO_URL}
+                            src={storeImage(isDarkMode ? LOGO_DARK_URL : LOGO_URL)} loading="eager" decoding="async"
                             alt={STORE_NAME} 
                             className="h-[65px] w-auto object-contain transition-transform duration-300 group-hover:scale-105" 
                             />
@@ -214,7 +215,7 @@ const Header: React.FC<HeaderProps> = ({
                     <a href="#/" onClick={(e) => { e.preventDefault(); onResetHome(); }} className="block">
                         {LOGO_URL ? (
                             <img 
-                            src={isDarkMode ? LOGO_DARK_URL : LOGO_URL}
+                            src={storeImage(isDarkMode ? LOGO_DARK_URL : LOGO_URL)} loading="eager" decoding="async"
                             alt={STORE_NAME} 
                             className="h-[65px] w-auto object-contain" 
                             />
@@ -268,7 +269,7 @@ const Header: React.FC<HeaderProps> = ({
                                             className="flex items-center gap-3 p-3 hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors border-b border-gray-50 dark:border-slate-800 last:border-0 group/item"
                                         >
                                             <div className="w-12 h-12 bg-white rounded-lg p-1 flex items-center justify-center border border-gray-100 dark:border-slate-700 shrink-0">
-                                                <img src={product.image} alt={product.name} className="max-w-full max-h-full object-contain" />
+                                                <img src={storeImage(product.image)} loading="lazy" decoding="async" alt={product.name} className="max-w-full max-h-full object-contain" />
                                             </div>
                                             <div className="flex-1 min-w-0 text-left">
                                                 <p className="font-bold text-sm text-gray-900 dark:text-white truncate group-hover/item:text-primary transition-colors">{product.name}</p>

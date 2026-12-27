@@ -8,10 +8,10 @@ Plano da auditoria de 26/12/2026. A numeração segue a auditoria, independentem
 - [x] Compatibilidade de links antigos, redirecionamento HTTP 308 e respostas HTTP 404.
 - [ ] Acompanhar indexação efetiva e relatórios de URL do Search Console; descoberta não equivale a indexação.
 
-## Fase 2 — Melhorar o desempenho (pendente)
-- [ ] Medição inicial e otimização das imagens do catálogo e banners.
-- [ ] Reduzir volume de recursos transferidos.
-- [ ] Melhorar LCP.
+## Fase 2 — Melhorar o desempenho
+- [x] Medição inicial mobile/desktop e 135 fontes de imagens com versões WebP 480/1280, incluindo catálogo, banners, logótipos e mascote. Originais preservados. A correspondência exata de URL mantém novas imagens de admin como fallback até regeneração.
+- [x] Imagens de banners ocultos só recebem src quando ativas; imagens secundárias lazy; imagens principais eager/high. ClientArea, LoyaltyPage, carrinho, login e módulos relacionados carregados a pedido. Registo PWA adiado até depois do load; política de atualização manual preservada.
+- [x] Redução do logótipo de carregamento (648824 → 26856 bytes), imagem principal responsiva/prioritária e menor trabalho JavaScript na abertura. Validar o efeito medido na versão publicada.
 - [ ] Repetir testes de desempenho mobile e desktop, documentando antes/depois.
 
 ## Fase 3 — SEO dos produtos e categorias

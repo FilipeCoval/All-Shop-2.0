@@ -1,3 +1,5 @@
+import { withFilamentImageCutout } from '../domain/filamentImageOverrides.js';
+import { storeImage, storeImageSet } from '../domain/storeImages.js';
 import { STORE_ORIGIN, productPath, validProductId } from '../domain/storeRoutes.js';
 import { activeCatalogPages, catalogProducts, productCatalogPages, type CatalogPage } from '../domain/catalogSeo.js';
 import { SHARE_IMAGE } from '../domain/productSeo.js';
@@ -69,6 +71,7 @@ export function sitemapXml(entries: Awaited<ReturnType<typeof fetchPublicCatalog
       (updatedTime && /^\d{4}-\d{2}-\d{2}T/.test(updatedTime) ? '<lastmod>' + escapeHtml(updatedTime) + '</lastmod>' : '') + '</url>').join('\n') + '\n</urlset>\n';
 }
 export function renderProductHtml(template: string, product: Product, variantName?: string) {
+  product = withFilamentImageCutout(product);
   const selected = findSeoVariant(product, variantName);
   const { title, description, canonical, image } = productMetadata(product, selected);
   const variants = product.variants ?? [];
@@ -82,7 +85,9 @@ export function renderProductHtml(template: string, product: Product, variantNam
     Object.entries({'og:type':'product','og:site_name':'All-Shop','og:url':canonical,'og:title':title,'og:description':description,'og:image':image,'og:image:secure_url':image,'og:image:alt':product.name,'twitter:card':'summary_large_image','twitter:title':title,'twitter:description':description,'twitter:image':image})
       .map(([key,val]) => '<meta ' + (key.startsWith('twitter:') ? 'name' : 'property') + '="' + key + '" content="' + escapeHtml(val) + '">').join('') +
     '<script type="application/ld+json" id="server-product-schema">' + safeJson(schema) + '</script>';
-  const content = '<main class="max-w-6xl mx-auto p-6"><a href="/">All-Shop</a><h1 class="text-2xl font-bold">' + escapeHtml(product.name) + '</h1><img class="max-w-xs" src="' + escapeHtml(image) + '" alt="' + escapeHtml(product.name) + '"><p>' + escapeHtml(priceDisplay) + '</p><p>' + escapeHtml(summary) + '</p>' +
+  const renderImage = storeImage(image, true);
+  const imageSet = storeImageSet(image);
+  const content = '<main class="max-w-6xl mx-auto p-6"><a href="/">All-Shop</a><h1 class="text-2xl font-bold">' + escapeHtml(product.name) + '</h1><img class="max-w-xs" src="' + escapeHtml(renderImage) + '" fetchpriority="high" decoding="async"' + (imageSet ? ' srcset="' + escapeHtml(imageSet) + '" sizes="(max-width: 640px) 90vw, 600px"' : '') + ' alt="' + escapeHtml(product.name) + '"><p>' + escapeHtml(priceDisplay) + '</p><p>' + escapeHtml(summary) + '</p>' +
     (selected ? '<p>' + escapeHtml(selected.name + ' — ' + availability(selected.stock ?? 0)) + '</p>' : !variants.length ? '<p>' + escapeHtml(availability(product.stock)) + '</p>' : '') +
     (variants.length ? '<ul>' + variants.map(v => '<li><a href="' + escapeHtml(variantUrl(product, v.name)) + '">' + escapeHtml(v.name) + '</a> — ' + escapeHtml(currency(v.price)) + ' — ' + escapeHtml(availability(v.stock ?? 0)) + '</li>').join('') + '</ul>' : '') +
     '<p>Envio normal: ' + escapeHtml(currency(STANDARD_SHIPPING_COST)) + '; portes grátis para clientes registados a partir de ' + escapeHtml(currency(FREE_SHIPPING_THRESHOLD)) + '. <a href="/#terms">Condições de envio</a> · <a href="/#returns">Trocas e devoluções</a>.</p><nav aria-label="Categorias relacionadas">' + productCatalogPages(product).map(page=>'<a href="'+page.path+'">'+escapeHtml(page.heading)+'</a> ').join('') + '</nav><noscript>Ative JavaScript para escolher opções e utilizar o carrinho.</noscript></main>';
