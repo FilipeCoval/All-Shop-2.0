@@ -64,6 +64,7 @@ const ReservationBanner: React.FC<{ items: CartItem[] }> = ({ items }) => {
 
 interface CartDrawerProps {
   isOpen: boolean;
+  sessionLoading?: boolean;
   onClose: () => void;
   cartItems: CartItem[];
   onRemoveItem: (id: string) => void;
@@ -78,7 +79,7 @@ interface CartDrawerProps {
 }
 
 const CartDrawer: React.FC<CartDrawerProps> = ({ 
-  isOpen, onClose, cartItems, onRemoveItem, onUpdateQuantity, onRenewReservation, total, onCheckout, user, onOpenLogin, onAddFreebie, publicProducts
+  sessionLoading = false, isOpen, onClose, cartItems, onRemoveItem, onUpdateQuantity, onRenewReservation, total, onCheckout, user, onOpenLogin, onAddFreebie, publicProducts
 }) => {
   const [checkoutStep, setCheckoutStep] = useState<'cart' | 'info' | 'platform' | 'tutorial' | 'success'>('cart');
   const [isFinalizing, setIsFinalizing] = useState(false);
@@ -302,6 +303,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
   const finalTotal = Math.max(0, total - discountAmount + shippingCost);
 
   const handleProceed = () => {
+    if (sessionLoading) return;
     if (!ensureReservationsActive()) return;
     if (checkoutStep === 'cart') setCheckoutStep('info');
     else if (checkoutStep === 'info') {
@@ -381,7 +383,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
     msg += `Cliente: ${userInfo.name} (${userInfo.phone})\n`;
     msg += `Itens:\n${cartItems.map(i => `• ${i.quantity}x ${i.name} ${i.selectedVariant ? `(${i.selectedVariant})` : ''}`).join('\n')}\n`;
     if (discountAmount > 0) msg += `Desconto (${appliedCoupon?.code}): -${formatCurrency(discountAmount)}\n`;
-    msg += `Portes: ${shippingCost === 0 ? 'Grátis' : formatCurrency(shippingCost)}\n`;
+    msg += `Portes: ${sessionLoading ? 'A confirmar' : shippingCost === 0 ? 'Grátis' : formatCurrency(shippingCost)}\n`;
     msg += `Total Final: *${formatCurrency(finalTotal)}*`;
     
     // Regista primeiro a intenção de compra. Assim uma mensagem enviada para o
@@ -764,9 +766,9 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
             {discountAmount > 0 && (
                 <div className="flex justify-between text-green-600 dark:text-green-400 text-sm mb-2 font-medium"><span>Desconto</span><span>-{formatCurrency(discountAmount)}</span></div>
             )}
-            <div className="flex justify-between text-gray-500 dark:text-gray-400 text-sm mb-4"><span>Portes</span><span>{shippingCost === 0 ? 'Grátis' : formatCurrency(shippingCost)}</span></div>
-            <div className="flex justify-between text-xl font-black text-gray-900 dark:text-white mb-6 border-t dark:border-slate-800 pt-4"><span>Total</span><span>{formatCurrency(finalTotal)}</span></div>
-            <button disabled={expiredItems.length > 0 || renewing !== null} onClick={handleProceed} className="w-full bg-primary text-white font-bold py-4 rounded-xl text-lg shadow-xl shadow-blue-100 dark:shadow-none hover:scale-[1.02] transition-transform disabled:bg-gray-400 disabled:shadow-none disabled:cursor-not-allowed">{expiredItems.length ? 'Renove as reservas para continuar' : 'Continuar Compra'}</button>
+            <div className="flex justify-between text-gray-500 dark:text-gray-400 text-sm mb-4"><span>Portes</span><span>{sessionLoading ? 'A confirmar' : shippingCost === 0 ? 'Grátis' : formatCurrency(shippingCost)}</span></div>
+            <div className="flex justify-between text-xl font-black text-gray-900 dark:text-white mb-6 border-t dark:border-slate-800 pt-4"><span>Total</span><span>{sessionLoading ? 'A confirmar' : formatCurrency(finalTotal)}</span></div>
+            <button disabled={sessionLoading || expiredItems.length > 0 || renewing !== null} onClick={handleProceed} className="w-full bg-primary text-white font-bold py-4 rounded-xl text-lg shadow-xl shadow-blue-100 dark:shadow-none hover:scale-[1.02] transition-transform disabled:bg-gray-400 disabled:shadow-none disabled:cursor-not-allowed">{sessionLoading ? 'A verificar sessão…' : expiredItems.length ? 'Renove as reservas para continuar' : 'Continuar Compra'}</button>
           </div>
         )}
       </div>

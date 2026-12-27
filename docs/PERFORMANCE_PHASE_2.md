@@ -32,3 +32,11 @@ A primeira publicação revelou uma incompatibilidade de importação JSON no No
 - Logótipo de abertura antecipado no HTML com prioridade alta. O ficheiro principal e imagens foram reduzidos, mas isso não garante melhoria de cada métrica numa execução.
 - Validação pública final: produto e categoria HTTP 200, sitemap 200, produto inexistente 404. Catálogo mobile presente, carrinho carrega a pedido, variante Cinza selecionada e fotografia correta; zero erros JavaScript no teste funcional.
 - Nenhuma alteração a stocks, preços, encomendas, regras de checkout ou fidelização. Fases 4 e 5 continuam pendentes.
+
+## Entrada direta na loja — 27/12/2026
+- Removido o ecrã global de logótipo que aguardava autenticação, catálogo e stock administrativo. Cabeçalho, navegação e banners aparecem enquanto a sessão é restaurada em segundo plano.
+- Nas entradas diretas em produtos/categorias, conserva-se o elemento HTML original do servidor (incluindo H1 e fotografia) até chegar o catálogo. Canonical e metadados mantêm-se durante falhas de ligação. Só se conserva conteúdo cujo marcador e canonical correspondam à rota atual.
+- Cache offline vazio não é tratado como catálogo vazio. Uma ligação lenta mostra texto apenas após 3 s; timeout/erro permite tentar novamente, sem transformar um produto existente num falso 404.
+- A conta aguarda confirmação da sessão; a continuação do checkout e o callback de encomenda também aguardam. Cálculos existentes mantidos e verificados com carrinho de teste (20 € + 4,99 € = 24,99 €).
+- Validação: regressões completas, TypeScript, builds loja/admin, SEO e importação Node nativa; teste adicional do checkout com sessão pendente/resolvida. Navegador mobile verifica loja com Firestore bloqueado, persistência do mesmo H1, canonical, recuperação do catálogo, variante e abertura do carrinho.
+- Comparação Lighthouse anterior à publicação recolhida de novo com a mesma configuração: mobile 89 / LCP 1,55 s; desktop 82 / LCP 1,83 s, com aviso de tempo limite no desktop. Comparação posterior pendente; valores de laboratório não substituem dados de utilizadores reais.

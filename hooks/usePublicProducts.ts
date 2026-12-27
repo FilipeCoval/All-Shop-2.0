@@ -7,6 +7,7 @@ import { withFilamentImageCutout } from '../src/domain/filamentImageOverrides';
 export const usePublicProducts = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let isActive = true;
@@ -16,7 +17,7 @@ export const usePublicProducts = () => {
     loadingTimeout = setTimeout(() => {
         if (isActive && loading) {
             console.warn("Timeout ao carregar produtos do Firebase.");
-            setProducts([]);
+            setError('O carregamento dos produtos está a demorar mais do que o esperado.');
             setLoading(false);
         }
     }, 5000);
@@ -24,8 +25,11 @@ export const usePublicProducts = () => {
     // Acede à coleção pública 'products_public'
     const unsubscribe = onSnapshot(
       collection(modularDb, 'products_public'),
+      { includeMetadataChanges: true },
       (snapshot) => {
         if (!isActive) return;
+        // An empty offline cache is not proof of an empty public catalog.
+        if (snapshot.empty && snapshot.metadata.fromCache) return;
         clearTimeout(loadingTimeout);
         
         const items: Product[] = [];
@@ -51,13 +55,14 @@ export const usePublicProducts = () => {
             items.sort((a, b) => b.id - a.id);
             setProducts(items);
         }
+        setError(null);
         setLoading(false);
       },
       (err) => {
         console.warn("A usar produtos de fallback devido a erro:", err);
         clearTimeout(loadingTimeout);
         if (isActive) {
-            setProducts([]);
+            setError('Não foi possível atualizar o catálogo. Verifique a ligação e tente novamente.');
             setLoading(false);
         }
       }
@@ -70,5 +75,5 @@ export const usePublicProducts = () => {
     };
   }, []);
 
-  return { products, loading };
+  return { products, loading, error };
 };

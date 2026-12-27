@@ -3,7 +3,8 @@ import React, { Component, ReactNode, ErrorInfo } from 'react';
 import ReactDOM from 'react-dom/client';
 import './src/index.css';
 import App from './App';
-import { normalizedStoreUrl } from './src/domain/storeRoutes';
+import { captureInitialStoreContent } from './src/components/InitialStoreContent';
+import { normalizedStoreUrl, readStoreRoute } from './src/domain/storeRoutes';
 import { registerAllShopPwa } from './src/pwa/pwaClient';
 import { initializeNativeRuntime, isNativeAllShopApp, notifyNativeAppReady } from './src/native/nativeRuntime';
 
@@ -83,7 +84,7 @@ if (!rootElement) {
   throw new Error("Could not find root element to mount to");
 }
 
-rootElement.innerHTML = ''; 
+captureInitialStoreContent(rootElement, readStoreRoute(window.location));
 
 const root = ReactDOM.createRoot(rootElement);
 root.render(

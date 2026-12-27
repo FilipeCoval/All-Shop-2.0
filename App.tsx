@@ -1,3 +1,5 @@
+import { InitialStoreContent } from './src/components/InitialStoreContent';
+import { LoadingNotice } from './src/components/LoadingNotice';
 import { DeferredImage } from './src/components/DeferredImage';
 import { storeImage, storeImageSet } from './src/domain/storeImages';
 
@@ -186,7 +188,7 @@ const App: React.FC = () => {
 
   // --- LÓGICA DE STOCK ---
   const { loading: stockLoading } = useStock(isAdmin);
-  const { products: dbProducts, loading: productsLoading } = usePublicProducts();
+  const { products: dbProducts, loading: productsLoading, error: productsError } = usePublicProducts();
   const catalogProductIdsKey = dbProducts.map(product => product.id).sort().join(',');
 
   const sessionId = useMemo(() => {
@@ -598,6 +600,7 @@ const App: React.FC = () => {
   };
 
   const handleCheckout = async (newOrder: Order, isAutoSave: boolean = false): Promise<boolean> => {
+      if (authLoading) return false;
       try {
           const cleanOrder = JSON.parse(JSON.stringify({
               ...newOrder,
@@ -666,7 +669,7 @@ const App: React.FC = () => {
   useEffect(() => {
     const id = route.match(/^#product\/(\d+)(?:\?|$)/)?.[1];
     const product = id ? dbProducts.find(p => p.id === Number(id) && (!p.isPrivate || isAdmin)) : undefined;
-    if ((id || route.startsWith('#catalog/')) && productsLoading) return;
+    if ((id || route.startsWith('#catalog/')) && (productsLoading || productsError)) return;
     const variant = product ? findSeoVariant(product, new URLSearchParams(window.location.search).get('variant')) : undefined;
     const metadata = product && !product.isPrivate ? productMetadata(product, variant) : undefined;
     const collection = route.startsWith('#catalog/') ? catalogPage(route.slice(8)) : undefined;
@@ -696,7 +699,7 @@ const App: React.FC = () => {
       tag.setAttribute('name','robots'); tag.setAttribute('content','noindex,follow');
       if (!robots) document.head.appendChild(tag);
     } else if (robots?.getAttribute('content') === 'noindex,follow') robots.remove();
-  }, [route, dbProducts, productsLoading, isAdmin]);
+  }, [route, dbProducts, productsLoading, productsError, isAdmin]);
 
   const renderContent = () => {
     // A administração moderna vive num bundle isolado. Assim, os estilos e a
@@ -709,8 +712,12 @@ const App: React.FC = () => {
     }
     
     if (route.startsWith('#account')) {
+      if (authLoading) return <LoadingNotice pending message="Estamos a verificar a sua sessão…" />;
       if (!user) { setTimeout(() => { window.location.hash = '/'; setIsLoginOpen(true); }, 0); return null; }
       return <>{ordersError && <div role="alert" className="mx-auto max-w-6xl rounded-xl bg-amber-50 p-4 text-amber-900">{ordersError} <button type="button" className="font-bold underline" onClick={() => window.dispatchEvent(new Event('allshop:orders-changed'))}>Voltar a tentar</button></div>}<ClientArea user={user} orders={orders} onLogout={handleLogout} onUpdateUser={handleUpdateUser} wishlist={wishlist} onToggleWishlist={toggleWishlist} onAddToCart={addToCart} publicProducts={dbProducts} onOpenSupportChat={() => setIsAIChatOpen(true)} onCheckout={handleCheckout} /></>;
+    }
+    if ((route.startsWith('#product/') || route.startsWith('#catalog/')) && (productsLoading || productsError)) {
+        return <><InitialStoreContent key={route} route={route} /><LoadingNotice pending={productsLoading} error={productsError} /></>;
     }
     if (route.startsWith('#catalog/')) {
         const page = catalogPage(route.slice(8));
@@ -744,18 +751,10 @@ const App: React.FC = () => {
         case '#returns': return <Returns />;
         case '#tracking': return <OrderTracker />; 
         case '#allpoints': return <LoyaltyPage user={user} onUpdateUser={handleUpdateUser} onOpenLogin={() => setIsLoginOpen(true)} />; // NOVA ROTA
-        default: return <Home products={dbProducts} reviews={reviews} onAddToCart={addToCart} getStock={getStockForProduct} wishlist={wishlist} onToggleWishlist={toggleWishlist} searchTerm={searchTerm} selectedCategory={selectedCategory} onCategoryChange={category => { setSelectedCategory(category); setSearchTerm(''); }} processingProductIds={processingProductIds} compareList={compareList} onToggleCompare={toggleCompare} onOpenComparator={() => setIsComparatorOpen(true)} isAdmin={isAdmin} />;
+        default: return <Home productsLoading={productsLoading} productsError={productsError} products={dbProducts} reviews={reviews} onAddToCart={addToCart} getStock={getStockForProduct} wishlist={wishlist} onToggleWishlist={toggleWishlist} searchTerm={searchTerm} selectedCategory={selectedCategory} onCategoryChange={category => { setSelectedCategory(category); setSearchTerm(''); }} processingProductIds={processingProductIds} compareList={compareList} onToggleCompare={toggleCompare} onOpenComparator={() => setIsComparatorOpen(true)} isAdmin={isAdmin} />;
     }
   };
 
-  if (authLoading || productsLoading || (isAdmin && stockLoading)) {
-      return (
-          <div className="fixed inset-0 bg-white dark:bg-[#020617] flex flex-col items-center justify-center gap-4">
-              <img src={storeImage(isDarkMode ? LOGO_DARK_URL : LOGO_URL)} fetchPriority="high" loading="eager" decoding="async" alt={STORE_NAME} className="w-48 h-auto animate-pulse" />
-              <Loader2 className="animate-spin text-primary" size={32} />
-          </div>
-      );
-  }
 
   return (
     <div className="flex flex-col min-h-screen font-sans text-gray-900 dark:text-gray-100 bg-gray-50 dark:bg-[#020617] transition-colors duration-300">
@@ -852,7 +851,7 @@ const App: React.FC = () => {
       {!isNativeAllShopApp && <nav aria-label="Categorias do catálogo" className="container mx-auto px-4 mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">{activeCatalogPages(dbProducts).map(page=><a key={page.path} href={page.path} className="hover:text-primary">{page.heading}</a>)}</nav>}
       </footer>
       <Suspense fallback={null}>
-      {(isCartOpen || cartWasOpened) && <CartDrawer isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} cartItems={cartItems} onRemoveItem={removeFromCart} onUpdateQuantity={updateQuantity} onRenewReservation={renewCartReservation} total={cartTotal} onCheckout={handleCheckout} user={user} onOpenLogin={() => { setIsCartOpen(false); setIsLoginOpen(true); }} onAddFreebie={addToCart} publicProducts={dbProducts} />}
+      {(isCartOpen || cartWasOpened) && <CartDrawer sessionLoading={authLoading} isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} cartItems={cartItems} onRemoveItem={removeFromCart} onUpdateQuantity={updateQuantity} onRenewReservation={renewCartReservation} total={cartTotal} onCheckout={handleCheckout} user={user} onOpenLogin={() => { setIsCartOpen(false); setIsLoginOpen(true); }} onAddFreebie={addToCart} publicProducts={dbProducts} />}
       {isLoginOpen && <LoginModal isOpen={isLoginOpen} onClose={() => setIsLoginOpen(false)} onLogin={(u) => { setUser(u); setIsLoginOpen(false); }} />}
 
       {isComparatorOpen && <ProductComparator

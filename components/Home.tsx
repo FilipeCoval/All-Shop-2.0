@@ -12,6 +12,8 @@ import HomeBannerCarousel, { type HomeBannerSlide } from './HomeBannerCarousel';
 
 interface HomeProps {
   products: Product[];
+  productsLoading?: boolean;
+  productsError?: string | null;
   onAddToCart: (product: Product, variant?: ProductVariant) => void;
   getStock: (productId: number) => number;
   wishlist: number[];
@@ -28,7 +30,9 @@ interface HomeProps {
 }
 
 const Home: React.FC<HomeProps> = ({ 
-    products, 
+    products,
+    productsLoading = false,
+    productsError = null,
     onAddToCart, 
     getStock, 
     wishlist, 
@@ -169,7 +173,9 @@ const Home: React.FC<HomeProps> = ({
       </section>
 
       <ProductList 
-        products={products} 
+        products={products}
+        loading={productsLoading}
+        loadError={productsError}
         onAddToCart={onAddToCart} 
         getStock={getStock} 
         wishlist={wishlist} 

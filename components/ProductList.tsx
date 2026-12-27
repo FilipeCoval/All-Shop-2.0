@@ -1,3 +1,4 @@
+import { LoadingNotice } from '../src/components/LoadingNotice';
 import { storeImage, storeImageSet } from '../src/domain/storeImages';
 
 import React, { useState, useMemo, useEffect } from 'react';
@@ -14,6 +15,8 @@ import { filamentFacets, FILAMENT_MATERIALS, matchesCatalogSearch, normalizeCata
 
 interface ProductListProps {
   products: Product[];
+  loading?: boolean;
+  loadError?: string | null;
   onAddToCart: (product: Product, variant?: ProductVariant) => void;
   getStock: (productId: number, variant?: string) => number;
   wishlist: number[];
@@ -30,7 +33,9 @@ interface ProductListProps {
 }
 
 const ProductList: React.FC<ProductListProps> = ({ 
-    products = [], 
+    products = [],
+    loading = false,
+    loadError = null,
     onAddToCart, 
     getStock, 
     wishlist = [], 
@@ -319,7 +324,7 @@ const ProductList: React.FC<ProductListProps> = ({
             </button>
         )}
 
-        {filteredAndSortedProducts.length === 0 ? (
+        {loading || loadError ? <LoadingNotice pending={loading} error={loadError} /> : filteredAndSortedProducts.length === 0 ? (
             <div className="text-center py-16 bg-white dark:bg-[#0f172a] rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm max-w-4xl mx-auto transition-colors">
                 <Search size={48} className="text-gray-400 mx-auto mb-4" />
                 <h3 className="text-xl font-bold text-gray-900 dark:text-white">Sem resultados</h3>
