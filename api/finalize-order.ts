@@ -122,6 +122,12 @@ return async function handler(req: Request, res: Response) {
         }
       }
 
+      // A server-owned snapshot proves checkout provenance, not payment or delivery.
+      // Never recreate one for an existing legacy order or reuse a finalized reference.
+      const receiptRef = firestore.collection('loyalty_checkout_receipts_v1').doc(orderId);
+      const existingReceipt = await transaction.get(receiptRef);
+      if (existingReceipt.exists) throw new Error('Este número de encomenda já está em utilização. Volte ao carrinho e tente novamente.');
+
       const productContexts = new Map<number, any>();
       for (const productId of [...new Set(requestedItems.map((item) => item.productId))]) {
         const inventoryQuery = firestore.collection('products_inventory').where('publicProductId', '==', productId);
@@ -322,6 +328,21 @@ return async function handler(req: Request, res: Response) {
         ...responseOrder,
         createdAt: existingDraft?.createdAt ?? FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
+      });
+      transaction.set(receiptRef, {
+        version: 1,
+        orderId,
+        userId: identity.userId || null,
+        recordedAt: FieldValue.serverTimestamp(),
+        productsCents: Math.round(responseOrder.subtotal * 100),
+        shippingCents: Math.round(shippingCost * 100),
+        totalCents: Math.round(total * 100),
+        discountCents: Math.round(discountValue * 100),
+        deliveryMethod: shippingInfo.deliveryMethod,
+        items: canonicalItems.map(item => ({
+          productId: item.productId, selectedVariant: item.selectedVariant,
+          quantity: item.quantity, unitPriceCents: Math.round(item.price * 100),
+        })),
       });
       transaction.set(firestore.collection('admin_audit_log').doc(), adminAuditEntry({
         action: 'checkout_order_confirmed',

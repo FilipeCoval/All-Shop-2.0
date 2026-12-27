@@ -47,6 +47,7 @@ export const loadAfterSales = () => callAdminApi(adminApiPath('orders'), { actio
 export const loadTrafficSummary = () => callAdminApi(adminApiPath('traffic'), { action: 'summary' }, { retryTransient: true });
 export const loadLoyaltyReviews = () => callAdminApi(adminApiPath('loyalty'), { action: 'list' }, { retryTransient: true });
 export const verifyLoyaltyOrder = (documentId: string, fingerprint: string) => callAdminApi(adminApiPath('loyalty'), { action: 'verify', documentId, fingerprint, confirmed: true });
+export const recordLoyaltyFreight = (documentId: string, fingerprint: string, cents: number) => callAdminApi(adminApiPath('loyalty'), { action: 'record_freight', documentId, fingerprint, cents, confirmed: true });
 export const revokeLoyaltyOrder = (orderId: string) => callAdminApi(adminApiPath('loyalty'), { action: 'revoke', orderId });
 export const saveAfterSales = (orderId: string, payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { ...payload, action: 'after_sales', orderId }, { retryTransient: true });
 

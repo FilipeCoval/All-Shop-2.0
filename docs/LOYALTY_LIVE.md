@@ -7,6 +7,9 @@
 - Cliente → AllPoints: consulta autenticada apenas das próprias encomendas conferidas, por UID verificado no servidor. Apresenta a progressão prevista sem disponibilizar custos, margens ou movimentos de terceiros. O programa atual, com os seus três níveis e saldo de pontos, permanece em vigor.
 - Administração → Cupões: simulador com preços e variedades do catálogo real, lotes recebidos ou em trânsito selecionados explicitamente, cashback recebido, custo de transporte a introduzir, desconto e impacto das recompensas previstas. Não altera cupões ou stock.
 
+- Portes reais: na conferência de encomendas entregues, o administrador pode registar/corrigir o custo comprovado de transporte numa coleção privada separada (`loyalty_actual_freight_v1`). A contribuição é recalculada; alteração de valor invalida a conferência anterior. O custo estimado do pedido não é sobrescrito. Levantamento em loja tem portes zero.
+- Novas encomendas feitas no checkout normal recebem um recibo de origem privado e transacional (`loyalty_checkout_receipts_v1`) com UID autenticado, artigos, preços calculados no servidor, desconto e portes cobrados. O número não pode ser reutilizado; não são criados recibos para encomendas pré-existentes. Não prova pagamento/entrega, não autoriza créditos, não abrange pedidos manuais e pré-reservas.
+
 ## Limites e próximos passos
 
 A coleção `loyalty_verified_orders_v1` não é uma carteira. A leitura/escrita é administrativa pelas regras atuais do repositório, e a API de cliente só devolve a projeção mínima autenticada. Não foram efetuadas escritas na base real durante os testes. Não enviar custos pela API de cliente nem considerar a projeção um direito a desconto.

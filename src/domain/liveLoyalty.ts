@@ -28,11 +28,12 @@ export type OrderAssessment = {
   commissionCents: number | null; confirmedAfter: string | null; state: 'excluded' | 'waiting' | 'review' | 'eligible';
   reasons: string[]; shippingNeedsConfirmation: boolean; lotIds: string[];
   shippingPaidCents: number | null; freightCents: number | null; productCostCents: number | null;
+  recordedFreight?: boolean;
 };
 
 /** Read model only. Historical amounts have not been independently verified by an administrator.
  * The actual recorded total already includes discounts; never subtract a coupon a second time. */
-export function assessLoyaltyOrder(order: LoyaltyOrder, lots: LoyaltyLot[], cases: AfterSalesCase[], now: number): OrderAssessment {
+export function assessLoyaltyOrder(order: LoyaltyOrder, lots: LoyaltyLot[], cases: AfterSalesCase[], now: number, confirmedFreightCents?: number): OrderAssessment {
   const reasons: string[] = [];
   const result: OrderAssessment = { id: order.id, userId: order.userId || null, paidCents: null, contributionCents: null,
     commissionCents: null, confirmedAfter: null, state: 'review', reasons, shippingNeedsConfirmation: false, lotIds: [],
@@ -49,9 +50,11 @@ export function assessLoyaltyOrder(order: LoyaltyOrder, lots: LoyaltyLot[], case
   else result.confirmedAfter = new Date(deliveredAt + CONFIRMATION_DAYS * 86400000).toISOString();
   const pickup = order.shippingInfo?.deliveryMethod === 'Pickup';
   const total = toCents(order.total), shipping = pickup ? 0 : toCents(order.shippingCost);
-  const freight = pickup ? 0 : toCents(order.storeShippingCost);
+  const hasConfirmedFreight = !pickup && Number.isSafeInteger(confirmedFreightCents) && confirmedFreightCents! >= 0;
+  const freight = pickup ? 0 : hasConfirmedFreight ? confirmedFreightCents! : toCents(order.storeShippingCost);
+  if (hasConfirmedFreight) result.recordedFreight = true;
   result.shippingPaidCents = shipping; result.freightCents = freight;
-  result.shippingNeedsConfirmation = !pickup;
+  result.shippingNeedsConfirmation = !pickup && !hasConfirmedFreight;
   if (!pickup && freight === null) reasons.push('Falta o custo de transporte.');
   if (total === null || shipping === null || total < shipping) reasons.push('Receita ou portes cobrados incompletos.');
   else result.paidCents = total - shipping;
@@ -115,7 +118,7 @@ export function computeLoyaltyProjection(legacyTier: unknown, assessments: Order
 }
 
 /** Explicit UID association only. Duplicate order references are excluded rather than counted twice. */
-export function assessLoyaltyOrders(orders: LoyaltyOrder[], lots: LoyaltyLot[], cases: AfterSalesCase[], now = Date.now()) {
+export function assessLoyaltyOrders(orders: LoyaltyOrder[], lots: LoyaltyLot[], cases: AfterSalesCase[], now = Date.now(), freightByOrder = new Map<string, number>()) {
   const counts = new Map<string, number>();
   for (const order of orders) {
     const key = order.id.replace(/^#+/, '');
@@ -123,7 +126,7 @@ export function assessLoyaltyOrders(orders: LoyaltyOrder[], lots: LoyaltyLot[], 
   }
   return orders.map(order => {
     let assessed: OrderAssessment;
-    try { assessed = assessLoyaltyOrder(order, lots, cases, now); }
+    try { assessed = assessLoyaltyOrder(order, lots, cases, now, freightByOrder.get(order.id.replace(/^#+/, ''))); }
     catch { return { id: order.id, userId: typeof order.userId === 'string' ? order.userId : null, paidCents: null, contributionCents: null,
       commissionCents: null, confirmedAfter: null, state: 'review' as const, reasons: ['Registo inválido: conferir os dados da encomenda ou do inventário.'], shippingNeedsConfirmation: false, lotIds: [],
       shippingPaidCents: null, freightCents: null, productCostCents: null }; }

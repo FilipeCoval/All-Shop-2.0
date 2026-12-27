@@ -8,6 +8,7 @@ import { assessLoyaltyOrders, assessLoyaltyOrder, publicLoyaltyProgress, type Lo
 import type { AfterSalesCase } from '../../domain/afterSales.js';
 
 const COLLECTION = 'loyalty_verified_orders_v1';
+const FREIGHT_COLLECTION = 'loyalty_actual_freight_v1';
 const cleanId = (id: unknown) => String(id ?? '').trim().replace(/^#+/, '');
 const orderFrom = (doc: DocumentSnapshot) => ({ ...doc.data(), id: cleanId(doc.data()?.id || doc.id) }) as LoyaltyOrder;
 const lotFrom = (doc: DocumentSnapshot) => ({ ...doc.data(), id: doc.id }) as LoyaltyLot;
@@ -18,19 +19,32 @@ const fingerprint = (doc: DocumentSnapshot, assessment: OrderAssessment) => crea
   updateNanos: doc.updateTime?.nanoseconds, assessment,
 })).digest('hex');
 
+type Freight = { orderId: string; documentId: string; cents: number; recordedAt: string; recordedBy: string };
+function actualFreight(doc: DocumentSnapshot, saved?: Freight) {
+  return saved && saved.orderId === orderFrom(doc).id && saved.documentId === doc.id &&
+    Number.isSafeInteger(saved.cents) && saved.cents >= 0 ? saved.cents : undefined;
+}
 type Review = { orderId: string; orderDocumentId: string; userId: string; fingerprint: string; lotIds: string[]; confirmedAt: string; confirmedBy: string };
 
 // Review records are separate from customer-editable users/orders. They attest the
 // current financial sources, not spendable rewards. No balance is created here.
-function buildRows(docs: QueryDocumentSnapshot[], lots: LoyaltyLot[], cases: AfterSalesCase[], reviews: Map<string, Review>, now: number) {
-  const evaluations = assessLoyaltyOrders(docs.map(orderFrom), lots, cases, now);
+function buildRows(docs: QueryDocumentSnapshot[], lots: LoyaltyLot[], cases: AfterSalesCase[], reviews: Map<string, Review>, freight: Map<string, Freight>, now: number) {
+  const costs = new Map<string, number>();
+  for (const doc of docs) {
+    const id = orderFrom(doc).id;
+    const value = actualFreight(doc, freight.get(reviewKey(id)));
+    if (value !== undefined) costs.set(id, value);
+  }
+  const evaluations = assessLoyaltyOrders(docs.map(orderFrom), lots, cases, now, costs);
   return docs.map((doc, index) => {
     const evaluation = evaluations[index];
     const hash = fingerprint(doc, evaluation);
     const previous = reviews.get(reviewKey(evaluation.id));
     const verified = !!previous && evaluation.state === 'eligible' && previous.fingerprint === hash && previous.userId === evaluation.userId;
     return { ...evaluation, documentId: doc.id, fingerprint: hash, verified,
-      confirmedAt: verified ? previous.confirmedAt : null, stale: !!previous && !verified };
+      confirmedAt: verified ? previous.confirmedAt : null, stale: !!previous && !verified,
+      canRecordFreight: orderFrom(doc).status === 'Entregue' && orderFrom(doc).shippingInfo?.deliveryMethod !== 'Pickup'
+        && !evaluation.reasons.includes('Referência duplicada.') };
   });
 }
 
@@ -55,10 +69,11 @@ export default async function handler(request: VercelRequest, response: VercelRe
       for (const saved of reviews.docs) {
         const review = saved.data() as Review;
         if (saved.id !== reviewKey(review.orderId) || !review.orderDocumentId || review.orderDocumentId.includes('/')) continue;
-        const [orderDoc, cases, matching] = await Promise.all([
+        const [orderDoc, cases, matching, freightDoc] = await Promise.all([
           tx.get(db.collection('orders').doc(review.orderDocumentId)),
           tx.get(db.collection('order_after_sales').where('orderId', 'in', [review.orderId, `#${review.orderId}`])),
           tx.get(db.collection('orders').where('id', 'in', [review.orderId, `#${review.orderId}`])),
+          tx.get(db.collection(FREIGHT_COLLECTION).doc(reviewKey(review.orderId))),
         ]);
         if (!orderDoc.exists || orderDoc.data()?.userId !== uid || orderFrom(orderDoc).id !== review.orderId || !cases.empty || matching.docs.some(doc => doc.id !== orderDoc.id)) continue;
         const alternativeIds = [review.orderId, `#${review.orderId}`].filter(id => id !== orderDoc.id);
@@ -67,7 +82,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
         const lots = await Promise.all(review.lotIds.map(id => tx.get(db.collection('products_inventory').doc(id))));
         if (lots.some(lot => !lot.exists)) continue;
         let assessment: OrderAssessment;
-        try { assessment = assessLoyaltyOrder(orderFrom(orderDoc), lots.map(lotFrom), [], now()); } catch { continue; }
+        try { assessment = assessLoyaltyOrder(orderFrom(orderDoc), lots.map(lotFrom), [], now(), actualFreight(orderDoc, freightDoc.data() as Freight | undefined)); } catch { continue; }
         if (assessment.state === 'eligible' && fingerprint(orderDoc, assessment) === review.fingerprint) verified.push(assessment);
       }
       return publicLoyaltyProgress(verified, profile.data()?.tier);
@@ -76,7 +91,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
   }
 
   const admin = await (dependencies.authenticateAdmin ?? requireAdmin)(request);
-  if (action !== 'list' && action !== 'verify' && action !== 'revoke') throw new ApiError(400, 'Operação desconhecida.');
+  if (action !== 'list' && action !== 'verify' && action !== 'revoke' && action !== 'record_freight') throw new ApiError(400, 'Operação desconhecida.');
   if (action === 'revoke') {
     const id = cleanId(request.body?.orderId);
     if (!id) throw new ApiError(400, 'Encomenda inválida.');
@@ -87,15 +102,29 @@ export default async function handler(request: VercelRequest, response: VercelRe
   // Reads and write are atomic for approval. Recompute everything on the server;
   // the browser provides only a reference, a displayed fingerprint and confirmation.
   const rows = await db.runTransaction(async tx => {
-    const [orders, lots, cases, reviewed] = await Promise.all([
+    const [orders, lots, cases, reviewed, freightDocs] = await Promise.all([
       tx.get(db.collection('orders')), tx.get(db.collection('products_inventory')),
-      tx.get(db.collection('order_after_sales')), tx.get(db.collection(COLLECTION)),
+      tx.get(db.collection('order_after_sales')), tx.get(db.collection(COLLECTION)), tx.get(db.collection(FREIGHT_COLLECTION)),
     ]);
     const reviews = new Map(reviewed.docs.map(doc => [doc.id, doc.data() as Review]));
-    const rows = buildRows(orders.docs, lots.docs.map(lotFrom), cases.docs.map(caseFrom), reviews, now());
+    const freight = new Map(freightDocs.docs.map(doc => [doc.id, doc.data() as Freight]));
+    const rebuild = () => buildRows(orders.docs, lots.docs.map(lotFrom), cases.docs.map(caseFrom), reviews, freight, now());
+    const rows = rebuild();
     if (action === 'list') return rows;
     const row = rows.find(row => row.documentId === request.body?.documentId);
+    if (action === 'record_freight') {
+      if (!row || !row.canRecordFreight || row.fingerprint !== request.body?.fingerprint) throw new ApiError(409, 'Os dados mudaram. Atualize e confira os portes.');
+      const cents = request.body?.cents;
+      if (!Number.isSafeInteger(cents) || cents < 0 || cents > 1000000 || request.body?.confirmed !== true) throw new ApiError(400, 'Indique o custo comprovado dos portes em cêntimos.');
+      const key = reviewKey(row.id);
+      if (actualFreight(orders.docs.find(doc => doc.id === row.documentId)!, freight.get(key)) === cents) return rows;
+      const record: Freight = { orderId: row.id, documentId: row.documentId, cents, recordedAt: new Date(now()).toISOString(), recordedBy: admin.uid };
+      tx.set(db.collection(FREIGHT_COLLECTION).doc(key), record);
+      freight.set(key, record);
+      return rebuild();
+    }
     if (!row || row.state !== 'eligible' || !row.userId || row.fingerprint !== request.body?.fingerprint) throw new ApiError(409, 'Os dados mudaram ou não estão completos. Atualize e confira a encomenda.');
+    if (row.shippingNeedsConfirmation) throw new ApiError(409, 'Registe primeiro o custo real dos portes.');
     if (request.body?.confirmed !== true) throw new ApiError(400, 'Confirme o pagamento, a entrega e os custos reais.');
     const user = await tx.get(db.collection('users').doc(row.userId));
     if (!user.exists || user.data()?.isGuest || user.data()?.isMerged) throw new ApiError(409, 'Não existe uma conta de cliente ativa associada por UID.');
