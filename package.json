@@ -59,9 +59,10 @@
     "test:seo": "tsx tests/publicSeo.test.ts",
     "test:admin-audit": "tsx tests/adminAudit.test.ts",
     "test:regression": "npm run test:checkout && npm run test:fulfillment && npm run test:cancellation && npm run test:stock && npm run test:identity && npm run test:admin-request && npm run test:admin-error && npm run test:admin-routing && npm run test:inventory-identity && npm run test:availability && npm run test:presentation && npm run test:pricing && npm run test:filament-request && npm run test:catalog-content && npm run test:cashback && npm run test:support && npm run test:clients && npm run test:reports && npm run test:pwa && npm run test:brand && npm run test:preorder && npm run test:cancelled-order-deletion && npm run test:shipping-label && npm run test:admin-audit",
-    "check": "npm run lint && npm run test:traffic && npm run test:order-address-and-store-reviews && npm run test:order-amendment && npm run test:regression && npm run test:cart-reservations && npm run test:quantity-reservations && npm run test:after-sales && npm run test:android && npm run test:startup-checkout && npm run build && npm run test:seo && npm run test:seo-runtime && npm run build:admin",
+    "check": "npm run lint && npm run test:traffic && npm run test:order-address-and-store-reviews && npm run test:order-amendment && npm run test:regression && npm run test:cart-reservations && npm run test:quantity-reservations && npm run test:after-sales && npm run test:android && npm run test:startup-checkout && npm run test:category-startup && npm run build && npm run test:seo && npm run test:seo-runtime && npm run build:admin",
     "test:seo-runtime": "node tests/seoRuntime.test.mjs",
-    "test:startup-checkout": "node tests/startupCheckout.test.mjs"
+    "test:startup-checkout": "node tests/startupCheckout.test.mjs",
+    "test:category-startup": "node --import tsx tests/categoryStartup.test.ts"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",

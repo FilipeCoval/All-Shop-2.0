@@ -85,7 +85,7 @@ const ProductList: React.FC<ProductListProps> = ({
     setBrand('');
   }, [searchTerm, selectedCategory]);
 
-  const { categories: storeCategories } = useStoreCategories();
+  const { categories: storeCategories } = useStoreCategories(true);
 
   const visibleProducts = useMemo(() => products.filter(product => !product.isPrivate || isAdmin), [products, isAdmin]);
 

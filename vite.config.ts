@@ -3,6 +3,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { storeCategoryBootstrap } from './scripts/storeCategoryBootstrap';
 
 const adminBuildVersion = process.env.VERCEL_DEPLOYMENT_ID || `${Date.now()}`;
 
@@ -22,6 +23,7 @@ export default defineConfig({
       tailwindcss(),
       react(),
       adminBuildMetadata(),
+      storeCategoryBootstrap(),
       VitePWA({
         // Uma atualização automática a meio de um formulário administrativo
         // pode apagar trabalho ainda não guardado. O utilizador escolhe quando

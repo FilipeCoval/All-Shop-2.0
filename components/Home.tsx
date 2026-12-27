@@ -9,6 +9,7 @@ import { collection, addDoc } from 'firebase/firestore';
 import { useStoreCategories } from '../hooks/useStoreCategories';
 import StoreReviews from './StoreReviews';
 import HomeBannerCarousel, { type HomeBannerSlide } from './HomeBannerCarousel';
+import { categoryCarouselItems } from '../src/domain/initialStoreCategories';
 
 interface HomeProps {
   products: Product[];
@@ -47,7 +48,7 @@ const Home: React.FC<HomeProps> = ({
     reviews = [],
     isAdmin
 }) => {
-  const { categories: storeCategories, loading: catsLoading } = useStoreCategories();
+  const { categories: storeCategories, loading: catsLoading } = useStoreCategories(true);
   const [email, setEmail] = useState('');
   const [subStatus, setSubStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   
@@ -106,12 +107,7 @@ const Home: React.FC<HomeProps> = ({
   };
 
   const categoryVisuals = useMemo(() => {
-      const allCats = [{ name: 'Todas', image: "https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&q=80" }];
-      
-      const mappedCats = storeCategories.map(cat => ({ name: cat.name, image: cat.image }));
-      
-      const finalCats = [...allCats, ...mappedCats];
-      return [...finalCats, ...finalCats]; // Duplicado para o efeito marquee
+      return categoryCarouselItems(storeCategories);
   }, [storeCategories]);
 
 
@@ -136,15 +132,15 @@ const Home: React.FC<HomeProps> = ({
       <HomeBannerCarousel slides={slides} onActivate={handleBannerClick} />
 
       {/* MARQUEE CAROUSEL (CATEGORIAS) */}
-      <section className="py-8 bg-gray-50 dark:bg-[#020617] border-b border-gray-100 dark:border-slate-800 select-none overflow-hidden group transition-colors duration-300">
+      <section aria-label="Categorias da loja" className="py-8 bg-gray-50 dark:bg-[#020617] border-b border-gray-100 dark:border-slate-800 select-none overflow-hidden group transition-colors duration-300">
           <div 
             className="flex gap-4 md:gap-8 md:animate-marquee md:group-hover:[animation-play-state:paused] overflow-x-auto md:overflow-visible snap-x snap-mandatory no-scrollbar px-4 md:px-0"
             style={{ willChange: 'transform' }}
           >
               {categoryVisuals.map((cat, idx) => (
-                  <div key={idx} onClick={() => handleCategoryClick(cat.name)} className="flex flex-col items-center gap-3 min-w-[100px] md:min-w-[140px] group/item flex-shrink-0 cursor-pointer transition-transform active:scale-95 snap-center">
+                  <div key={idx} onClick={() => handleCategoryClick(cat.name)} className={`${cat.duplicate ? 'hidden md:flex' : 'flex'} flex-col items-center gap-3 min-w-[100px] md:min-w-[140px] group/item flex-shrink-0 cursor-pointer transition-transform active:scale-95 snap-center`}>
                       <div className={`w-20 h-20 md:w-32 md:h-32 rounded-full p-1 border-4 transition-all duration-300 overflow-hidden relative shadow-md bg-white dark:bg-[#0f172a] ${selectedCategory === cat.name ? 'border-primary ring-4 ring-primary/20 scale-105 shadow-xl z-10' : 'border-white dark:border-slate-700 md:group-hover/item:border-primary md:group-hover/item:shadow-lg md:group-hover/item:scale-105'}`}>
-                          <img src={storeImage(cat.image)} loading="lazy" decoding="async" alt={cat.name} draggable={false} className="w-full h-full object-cover rounded-full transition-transform duration-700 md:group-hover/item:scale-110 bg-gray-50 dark:bg-slate-800 select-none" />
+                          <img src={storeImage(cat.image)} loading={!cat.duplicate && idx < 4 ? 'eager' : 'lazy'} decoding="async" alt={cat.name} draggable={false} className="w-full h-full object-cover rounded-full transition-transform duration-700 md:group-hover/item:scale-110 bg-gray-50 dark:bg-slate-800 select-none" />
                       </div>
                       <span className={`text-xs md:text-base font-bold transition-colors text-center leading-tight px-1 whitespace-nowrap ${selectedCategory === cat.name ? 'text-primary' : 'text-gray-600 dark:text-slate-300 md:group-hover/item:text-primary'}`}>{cat.name}</span>
                   </div>
