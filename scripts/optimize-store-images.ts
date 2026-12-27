@@ -48,5 +48,5 @@ for (const item of Object.values(mapping)) {
  item.smallWidth=(await sharp('public'+item.small).metadata()).width;
  item.largeWidth=(await sharp('public'+item.large).metadata()).width;
 }
-await writeFile('src/domain/optimizedImages.json',JSON.stringify(mapping,null,2)+'\n');
+await writeFile('src/domain/optimizedImages.ts','const images = '+JSON.stringify(mapping,null,2)+';\nexport default images;\n');
 console.log(JSON.stringify({images:Object.keys(mapping).length,sourceBytes,smallBytes,largeBytes,failures},null,2));

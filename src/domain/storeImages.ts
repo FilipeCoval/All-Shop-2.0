@@ -1,4 +1,4 @@
-import images from './optimizedImages.json';
+import images from './optimizedImages.js';
 type Derivative = {small:string;large:string;smallWidth?:number;largeWidth?:number};
 const manifest: Record<string,Derivative> = images;
 const lookup = (source:string) => manifest[source] ?? manifest[source.replace(/^https:\/\/www\.all-shop\.net/, '')];
