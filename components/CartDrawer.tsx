@@ -1,4 +1,6 @@
 
+import { excludedCampaignProduct } from '../src/domain/loyaltyCampaign';
+import { loyaltyProfileRequest } from '../services/api';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { CartItem, UserCheckoutInfo, Order, Coupon, User, Product, ProductVariant } from '../types';
 import { X, Trash2, Check, Loader2, ChevronLeft, User as UserIcon, Clock, Tag, AlertCircle, Store, Truck, MapPin, Smartphone, Landmark, Banknote, Sparkles, PartyPopper, Info, Gift } from 'lucide-react';
@@ -235,6 +237,15 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
           const coupon = snapshot.docs[0].data() as Coupon;
           coupon.id = snapshot.docs[0].id; // Ensure ID is captured
 
+          if(coupon.userId&&coupon.userId!==user?.uid){setCouponError('Este cupão é exclusivo de outro cliente.');return;}
+          if(coupon.loyaltyCampaign){
+            if(!user){setCouponError('Inicia sessão para usar esta campanha.');return;}
+            const {campaigns}=await loyaltyProfileRequest('check_campaign',{code:coupon.code});
+            if(!campaigns?.length){setCouponError('Esta campanha não está disponível para o teu escalão ou já atingiste o limite.');return;}
+            const eligibleTotal=cartItems.filter(item=>(!coupon.validProductId||item.id===coupon.validProductId)&&!excludedCampaignProduct(coupon.loyaltyCampaign!,item)).reduce((sum,item)=>sum+item.price*item.quantity,0);
+            if(eligibleTotal<=0){setCouponError('Não existem artigos elegíveis para esta campanha no carrinho.');return;}
+            if(eligibleTotal<Number(coupon.minPurchase||0)){setCouponError('Mínimo em artigos elegíveis: '+formatCurrency(coupon.minPurchase));return;}
+          }
           if (!coupon.isActive) {
               setCouponError('Este cupão expirou.');
               setIsCheckingCoupon(false);
@@ -275,6 +286,12 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
   // Cálculo do desconto
   const discountAmount = useMemo(() => {
       if (!appliedCoupon) return 0;
+      if(appliedCoupon.loyaltyCampaign){
+        const eligibleTotal=cartItems.filter(item=>(!appliedCoupon.validProductId||item.id===appliedCoupon.validProductId)&&!excludedCampaignProduct(appliedCoupon.loyaltyCampaign!,item)).reduce((sum,item)=>sum+item.price*item.quantity,0);
+        if(eligibleTotal<Number(appliedCoupon.minPurchase||0))return 0;
+        const discount=appliedCoupon.type==='PERCENTAGE'?eligibleTotal*appliedCoupon.value/100:appliedCoupon.value;
+        return Math.max(0,Math.min(discount,eligibleTotal,appliedCoupon.maxDiscount||Infinity));
+      }
       let amount = 0;
       if (appliedCoupon.validProductId) {
           const eligibleItems = cartItems.filter(item => item.id === appliedCoupon.validProductId);

@@ -1,3 +1,5 @@
+import NotificationPreferences from './NotificationPreferences';
+import LiveAchievementCollection from '../src/features/achievements/LiveAchievementCollection';
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { User, Order, Address, Product, ProductVariant, PointHistory, UserTier, Coupon, OrderItem, UserCheckoutInfo, ProductStatus, StatusHistory, SupportTicket } from '../types';
 import { 
@@ -90,7 +92,7 @@ const CircularProgress: React.FC<{ progress: number; size: number; strokeWidth: 
 };
 
 const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdateUser, wishlist, onToggleWishlist, onAddToCart, publicProducts, onOpenSupportChat, onCheckout }) => {
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() => window.location.hash.includes('tab=orders') ? 'orders' : 'overview');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => window.location.hash.includes('tab=orders') ? 'orders' : window.location.hash.includes('tab=support') ? 'support' : 'overview');
   
   const [profileForm, setProfileForm] = useState({ 
     name: user?.name || '', 
@@ -123,6 +125,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
 
   // Notifications State
   const [notifLoading, setNotifLoading] = useState(false);
+  useEffect(()=>{const navigate=()=>{if(window.location.hash.includes('tab=support'))setActiveTab('support');else if(window.location.hash.includes('tab=orders'))setActiveTab('orders');};window.addEventListener('hashchange',navigate);return()=>window.removeEventListener('hashchange',navigate);},[]);
   const [isPushEnabled, setIsPushEnabled] = useState(user.notificationsEnabled || false);
   const [currentToken, setCurrentToken] = useState<string | null>(null);
 
@@ -1138,6 +1141,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                       </form>
                   </div>
 
+                  <LiveAchievementCollection user={user}/>
                   {/* Configurações de Notificação */}
                   <div className="bg-white dark:bg-[#0f172a] rounded-2xl shadow-sm border border-gray-100 dark:border-slate-800 overflow-hidden">
                       <div className="p-6 border-b border-gray-100 dark:border-slate-800">
@@ -1167,6 +1171,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                               {notifLoading ? <Loader2 size={16} className="animate-spin"/> : isPushEnabled ? <><BellOff size={16}/> Desativar</> : <><Bell size={16}/> Ativar Agora</>}
                           </button>
                       </div>
+                      <NotificationPreferences user={user}/>
                   </div>
 
                   {/* ADDRESSES (Moved inside Profile) */}

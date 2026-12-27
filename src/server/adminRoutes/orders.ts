@@ -88,7 +88,7 @@ async function notifyFulfillment(database: ReturnType<typeof getAdminDb>, order:
   return sendPushToUsers(database, [userSnapshot], {
       title: pickup ? 'Encomenda pronta para levantamento' : 'Encomenda enviada',
       body: pickup ? `A encomenda #${order.id} foi preparada e está pronta.` : `A encomenda #${order.id} já foi expedida.${order.trackingNumber ? ` Rastreio: ${order.trackingNumber}` : ''}`,
-      link: `https://www.all-shop.net/#order/${order.id}`, data: { type: 'order_fulfilled', orderId: String(order.id) },
+      link: `https://www.all-shop.net/#order/${order.id}`, data: { type: order.preorder?'preorder_fulfilled':'order_fulfilled', orderId: String(order.id) },
   });
 }
 

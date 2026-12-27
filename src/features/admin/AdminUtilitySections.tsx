@@ -87,7 +87,7 @@ export function StockWaitlistSection({ alerts, groups, onChanged }: { alerts: St
       <div className="waitlist-actions"><button className="secondary-button" type="button" onClick={() => void copyEmails(group)}><ClipboardCopy /> Copiar BCC</button><button className="save-button" type="button" onClick={() => expanded === group.key ? setExpanded(null) : openComposer(group)}><Mail /> Preparar aviso</button></div>
       {expanded === group.key && <div className="waitlist-composer">
         <label className="editor-field"><span>Título do aviso</span><input maxLength={120} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
-        <label className="editor-field"><span>Mensagem</span><textarea rows={3} maxLength={500} value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} /></label>
+      <label className="editor-field"><span>Mensagem</span><textarea rows={3} maxLength={500} value={draft.body} onChange={(event) => setDraft({ ...draft, body: event.target.value })} /></label>
         <label className="editor-field"><span>Destino ao abrir</span><input type="url" value={draft.link} onChange={(event) => setDraft({ ...draft, link: event.target.value })} /></label>
         <p className="safe-action-note">O push só chega a quem tem a app e autorizou notificações. Para email, copie os contactos para BCC e marque como avisados quando terminar.</p>
         <div><button className="secondary-button" type="button" disabled={!adminMutationsAvailable || busy !== null} onClick={() => void sendPush(group)}><Send /> {busy === 'push' ? 'A enviar…' : 'Enviar push'}</button><button className="save-button" type="button" disabled={!adminMutationsAvailable || busy !== null} onClick={() => void close(group)}><CheckCircle2 /> {busy === 'close' ? 'A fechar…' : 'Marcar como avisados'}</button></div>
@@ -146,12 +146,12 @@ export function BackupsSection({ data }: { data: AdminSnapshot }) {
 }
 
 export function MarketingSection({ users, onSent }: { users: AdminUser[]; onSent: () => Promise<void> }) {
-  const [form, setForm] = useState({ title: '', body: '', image: '', link: 'https://www.all-shop.net', target: 'admins' });
+  const [form, setForm] = useState({ title: '', body: '', image: '', link: 'https://www.all-shop.net', target: 'admins', notificationKind:'campaigns' });
   const [busy, setBusy] = useState(false); const [result, setResult] = useState<string | null>(null); const [error, setError] = useState<string | null>(null);
   const devices = useMemo(() => new Set(users.flatMap((user) => [...(user.deviceTokens ?? []), ...(user.fcmToken ? [user.fcmToken] : [])])).size, [users]);
   const preview = async () => {
     setBusy(true); setError(null); setResult(null);
-    try { const response = await sendMarketingPush({ action: 'preview_push', target: form.target }); setResult(String(response.message)); }
+    try { const response = await sendMarketingPush({ action: 'preview_push', target: form.target, notificationKind: form.notificationKind }); setResult(String(response.message)); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível verificar os destinatários.'); }
     finally { setBusy(false); }
   };
@@ -178,6 +178,7 @@ export function MarketingSection({ users, onSent }: { users: AdminUser[]; onSent
     <article className="marketing-hero"><div><p className="eyebrow">Comunicação</p><h2><Megaphone /> Central de campanhas</h2><p>Envie notificações para os clientes que aceitaram recebê-las.</p></div><div><strong>{devices}</strong><span>dispositivos registados</span></div></article>
     <form className="admin-panel marketing-form" onSubmit={submit}><header><BellRing /><div><h3>Nova notificação</h3><p>Comece por um teste só para administradores, nos vários aparelhos.</p></div></header>
       <label className="editor-field"><span>Título</span><input maxLength={120} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="Ex.: Novidades acabaram de chegar" required /></label>
+      <label className="editor-field"><span>Categoria da notificação</span><select value={form.notificationKind} onChange={event=>setForm({...form,notificationKind:event.target.value})}><option value="campaigns">Campanhas e recompensas</option><option value="news">Novidades da loja</option><option value="stock">Alertas de stock</option></select></label>
       <label className="editor-field"><span>Mensagem</span><textarea rows={4} maxLength={500} value={form.body} onChange={(event) => setForm({ ...form, body: event.target.value })} required /></label>
       <div className="form-grid"><label className="editor-field"><span>Público</span><select value={form.target} onChange={(event) => setForm({ ...form, target: event.target.value })}><option value="admins">Só administradores (teste)</option><option value="all">Clientes com notificações autorizadas</option></select></label><label className="editor-field"><span>Destino ao abrir</span><input type="url" value={form.link} onChange={(event) => setForm({ ...form, link: event.target.value })} required /></label></div>
       <label className="editor-field"><span>Imagem HTTPS (opcional)</span><input type="url" value={form.image} onChange={(event) => setForm({ ...form, image: event.target.value })} placeholder="https://…" /></label>

@@ -23,6 +23,7 @@ export interface User {
   wishlist?: number[];
   fcmToken?: string; // Mantido para retrocompatibilidade
   deviceTokens?: string[]; // NOVO: Lista de dispositivos ativos
+  notificationPreferences?: import('./src/domain/customerNotifications').CustomerNotificationPreferences;
   notificationsEnabled?: boolean; // NOVO: Preferência de notificações
   lastShareDate?: string; // Data da última partilha premiada (ISO Date string)
   birthday?: string; // Data de nascimento (ISO Date string ou YYYY-MM-DD)
@@ -410,6 +411,7 @@ export interface SaleRecord {
 }
 
 export interface Coupon {
+  loyaltyCampaign?: import('./src/domain/loyaltyCampaign').LoyaltyCampaign | null;
   id?: string;
   code: string;
   type: 'PERCENTAGE' | 'FIXED';

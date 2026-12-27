@@ -9,6 +9,7 @@ const handlers = {
   misc: () => import('../src/server/adminRoutes/misc.js'),
   orders: () => import('../src/server/adminRoutes/orders.js'),
   loyalty: () => import('../src/server/adminRoutes/loyalty.js'),
+  'loyalty-profile': () => import('../src/server/adminRoutes/loyaltyProfile.js'),
 };
 
 export default async function handler(request: VercelRequest, response: VercelResponse) {

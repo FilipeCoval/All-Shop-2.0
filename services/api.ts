@@ -215,3 +215,18 @@ export async function submitStoreReview(input: { orderId: string; overall: numbe
     method: 'POST', headers: await requestHeaders(), body: JSON.stringify({ action: 'submit_store_review', ...input }),
   }));
 }
+
+export async function loyaltyProfileRequest(action: string, input: Record<string, unknown> = {}) {
+  return parseResponse(await fetch('/api/admin?resource=loyalty-profile', {
+    method: 'POST', headers: await requestHeaders(), body: JSON.stringify({ action, ...input }), cache: 'no-store',
+  }));
+}
+export async function loadReviewMedals(ids: string[]) {
+  const result: Record<string, import('../src/domain/annualAchievements').AnnualAchievement[]> = {};
+  for (let offset=0; offset<ids.length; offset+=100) {
+    const response=await fetch('/api/admin?resource=loyalty-profile', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'review_badges',reviewIds:ids.slice(offset,offset+100)}),cache:'no-store'});
+    const data=await parseResponse(response);
+    Object.assign(result,data.badges);
+  }
+  return result;
+}

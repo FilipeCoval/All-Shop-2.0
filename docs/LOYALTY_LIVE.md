@@ -16,3 +16,12 @@ Não foram migrados pontos, alterados saldos, atribuídos escalões novos, nem c
 A coleção `loyalty_verified_orders_v1` não é uma carteira. A ativação monetária exige fonte de pagamento e entrega autorizada pelo servidor, regras de acesso, ledger, reservas, reversões e testes de concorrência. Não importar perfis fictícios da preview para produção, nem tratar projeções como direitos a desconto.
 
 Testes específicos: `node --import tsx tests/liveLoyalty.test.ts`, `node --import tsx tests/liveLoyaltyTransaction.test.ts`, `node --import tsx tests/loyalty2027Presentation.test.tsx`. Reutilizar os testes de checkout, inventário, expedição, cancelamentos, pós-venda e SEO.
+
+## Recuperação da apresentação e benefícios aprovados
+
+- Área pública com a apresentação do clube, carteira informativa, percurso de seis escalões, conquistas anuais, campanhas, atendimento e pré-reservas. Sem dados fictícios ou histórico inventado.
+- Conquistas: perfil privado, confirmação administrativa individual de anos já encerrados, registo de auditoria, visibilidade opcional e medalhas confirmadas nas avaliações (nunca projeções). A medalha de 2026 só pode ser atribuída depois do fecho do ano. A confirmação não modifica pontos nem escalões.
+- Campanhas: configuração em Cupões, segmentação por escalão mínimo ou exato, janela de acesso antecipado, período, limite pessoal, produto específico e exclusão de filamentos por defeito. Verificação de elegibilidade e consumo no servidor durante o checkout; campanhas apenas em 2027, sem criação automática de descontos. As novas campanhas exigem escalão confirmado em registo privado, não uma projeção ou um valor modificável pelo cliente. A utilização conta ao registar a encomenda; ainda não foi ligada à devolução automática da utilização em cancelamentos.
+- Suporte: ordenação de pedidos em aberto, urgência manual primeiro, escalão Ouro ou superior como prioridade adicional. Pré-reservas: ordenação e etiqueta de Diamante/Mestre sem retirar reservas existentes. Não atribui automaticamente novos escalões.
+- Notificações: preferências na conta, respeitadas no envio de notificações atuais por categoria. Preferências relativas ao novo programa ficam guardadas; os respetivos eventos ainda não são emitidos.
+- AllCoins e embaixadores continuam informativos até à integração segura do ledger, da associação vitalícia e da utilização/reversão. Não se alteram os pontos, os escalões nem os saldos existentes.

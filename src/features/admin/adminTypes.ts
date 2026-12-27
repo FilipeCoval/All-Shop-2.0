@@ -210,6 +210,7 @@ export interface AdminAuditEntry {
 }
 
 export interface AdminCoupon {
+  loyaltyCampaign?: import('../../domain/loyaltyCampaign').LoyaltyCampaign | null;
   id: string;
   code?: string;
   type?: 'PERCENTAGE' | 'FIXED';

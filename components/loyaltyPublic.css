@@ -6,7 +6,7 @@
 @media(max-width:730px){.lp-page-title{flex-wrap:wrap;align-items:flex-start;gap:12px}.lp-page-title h1{font-size:27px}.lp-page-title>.lp-btn{min-height:37px;font-size:12px;padding:8px 12px}.lp-hero{grid-template-columns:1fr;padding:20px;gap:20px;border-radius:16px}.lp-hero-main{gap:13px}.lp-emblem{width:63px;height:63px;border-radius:15px}.lp-emblem svg{width:35px}.lp-hero h2{font-size:30px}.lp-hero p{font-size:12px}.lp-hero-stats{gap:16px;justify-content:space-between;padding-top:13px}.lp-hero-stats>div{flex:1;min-width:100px}.lp-hero-stats strong{font-size:17px}.lp-wallets{grid-template-columns:1fr;gap:12px}.lp-card{padding:17px;border-radius:13px}.lp-wallet-number{font-size:31px}.lp-level-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.lp-level-card{padding:12px}.lp-level-card.current{padding:11px}.lp-reward-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.lp-reward{padding:11px}.lp-reward-bottom{gap:5px}.lp-section-title{align-items:flex-start;flex-wrap:wrap;gap:8px}.lp-section-title h2,.lp-ambassador h2{font-size:17px}.lp-section-title p{font-size:12px}.lp-ambassador-header{align-items:flex-start}.lp-ambassador-header p{font-size:12px}}
 @media(max-width:360px){.lp-reward-grid{grid-template-columns:1fr}.lp-active-tag{font-size:9px}.lp-level-card h3{font-size:15px}.lp-wallet-top .lp-chip{font-size:9px}}
 .lp-app{min-height:0;width:100%;display:flex;flex-direction:column;gap:18px}
-.lp-store:not(.lp-compact){width:min(1280px,100%);margin:0 auto;padding:24px 24px 48px}
+.lp-store:not(.lp-compact){width:min(1588px,100%);margin:0 auto;padding:24px 24px 48px}
 .lp-compact{padding:0;width:100%}
 .lp-store .lp-club-title{display:inline-flex;align-items:center;gap:8px;color:#b48618;text-transform:uppercase;font-size:12px;font-weight:800;letter-spacing:.55px;margin-bottom:8px}
 .lp-store .lp-hero{background:radial-gradient(ellipse at 92% 10%,#facc1522,transparent 58%),linear-gradient(100deg,#111827,#1f2937);border-radius:24px;box-shadow:0 14px 28px #11182720}
@@ -68,3 +68,6 @@ html.dark .lp-app .lp-level-card li,html.dark .lp-app .lp-level-card p,html.dark
 html.dark .lp-app .lp-error{color:#fca5a5}
 @container loyalty (max-width:670px){.lp-app .lp-benefits-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container loyalty (max-width:375px){.lp-app .lp-benefits-grid{grid-template-columns:1fr}}
+
+.lp-level-labels{display:flex;justify-content:space-between;font-size:11px;gap:4px;color:#e2e8f0;margin-top:8px}.lp-benefit-tabs{display:flex;flex-wrap:wrap;gap:9px;margin:20px 0}.lp-campaign-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:15px 0 0}.lp-level-medals{border-top:1px solid var(--border);padding-top:12px;margin-top:8px}.lp-muted{color:var(--muted);font-size:13px;margin:12px 0!important}.lp-campaign-grid .lp-reward{align-items:flex-start}.lp-campaign-grid .lp-btn{margin-top:5px}.lp-empty .lp-btn{margin-top:12px}.lp-app.lp-compact{min-height:0}
+@media(max-width:600px){.lp-campaign-grid{grid-template-columns:1fr}.lp-level-labels{font-size:9px;overflow-wrap:anywhere;gap:2px}.lp-benefit-tabs .lp-btn{white-space:normal;flex:1 1 124px}}

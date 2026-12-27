@@ -1,5 +1,8 @@
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { loadReviewMedals } from '../services/api';
+import { AchievementBadges } from '../src/features/achievements/AchievementBadge';
+import type { AnnualAchievement } from '../src/domain/annualAchievements';
 import { Star, Upload, Image as ImageIcon, X, ThumbsUp, CheckCircle, Loader2, Coins } from 'lucide-react';
 import { Review, User, PointHistory } from '../types';
 import {  storage, db , modularDb } from '../services/firebaseConfig';
@@ -29,6 +32,9 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({ productId, reviews = [], 
   // Filtra reviews apenas deste produto
   const productReviews = (reviews || []).filter(r => r.productId === productId).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   
+  const reviewIds=JSON.stringify(productReviews.map(review=>review.id));
+  const [badgeResult,setBadgeResult]=useState<{key:string;medals:Record<string,AnnualAchievement[]>}|null>(null);
+  useEffect(()=>{let active=true;const ids=JSON.parse(reviewIds) as string[];if(ids.length)loadReviewMedals(ids).then(medals=>{if(active)setBadgeResult({key:reviewIds,medals});}).catch(()=>{if(active)setBadgeResult(null);});return()=>{active=false;};},[reviewIds]);
   // Verifica se o utilizador já fez review deste produto
   const alreadyReviewed = currentUser ? productReviews.some(r => r.userId === currentUser.uid) : false;
 
@@ -352,7 +358,7 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({ productId, reviews = [], 
                         </div>
                         <div>
                             <h4 className="font-bold text-gray-900 dark:text-white leading-tight">
-                                {formatDisplayName(review.userName)}
+                                {formatDisplayName(review.userName)} {badgeResult?.key===reviewIds&&!!badgeResult.medals[review.id]?.length&&<AchievementBadges medals={badgeResult.medals[review.id]}/>}
                             </h4>
                             <div className="flex items-center gap-2">
                                 <div className="flex text-yellow-400 text-xs">

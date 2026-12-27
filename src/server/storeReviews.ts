@@ -3,6 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { db } from '../../services/firebase-admin.js';
 import { getRequestIdentity } from '../../services/server/request-identity.js';
 import { normaliseEmail } from '../../services/server/stock-utils.js';
+import { LOYALTY_PROFILE_COLLECTION, publicMedals } from '../domain/loyaltyProfile.js';
 import { canReviewStoreOrder, storeReviewRating } from '../domain/storeReview.js';
 
 const clean = (value: unknown, max: number) => typeof value === 'string'
@@ -18,8 +19,11 @@ export default async function handler(req: Request, res: Response) {
   try {
     if (req.method === 'GET') {
       const snapshot = await db.collection('store_reviews').orderBy('date', 'desc').limit(100).get();
-      res.setHeader('Cache-Control', 'public, max-age=60');
-      return res.status(200).json({ success: true, reviews: snapshot.docs.map((doc) => publicReview(doc.data())) });
+      const users = [...new Set(snapshot.docs.map(doc=>doc.data().userId).filter((uid):uid is string=>typeof uid==='string'&&uid.length>0&&uid.length<=180&&!uid.includes('/')))];
+      const records = users.length ? await db.getAll(...users.map(uid=>db!.collection(LOYALTY_PROFILE_COLLECTION).doc(uid))).catch(()=>[]) : [];
+      const medals = new Map(records.map(record=>[record.id,publicMedals(record.data())]));
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json({ success: true, reviews: snapshot.docs.map(doc=>({...publicReview(doc.data()),medals:medals.get(doc.data().userId)??[]})) });
     }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido.' });
     const identity = await getRequestIdentity(req);

@@ -3,7 +3,10 @@ import { ArrowRight, Award, Calendar, Check, CircleHelp, Coins, Copy, Crown, Gem
 import type { User, Coupon } from '../types';
 import { modularDb } from '../services/firebaseConfig';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { redeemLoyaltyReward, loadMyLoyaltyProgress } from '../services/api';
+import { AchievementCollection, useAchievementProfile } from '../src/features/achievements/LiveAchievementCollection';
+import { AchievementBadges } from '../src/features/achievements/AchievementBadge';
+import type { AnnualAchievement } from '../src/domain/annualAchievements';
+import { redeemLoyaltyReward, loadMyLoyaltyProgress, loyaltyProfileRequest } from '../services/api';
 import { LOYALTY_TIERS, SHARE_URL } from '../constants';
 import { ACHIEVEMENT_LEVELS, type AchievementLevel } from '../src/domain/annualAchievements';
 import './loyaltyPublic.css';
@@ -35,7 +38,7 @@ function Heading({ title, detail }: { title: string; detail?: string }) {
   return <div className="lp-section-title"><div><h2>{title}</h2>{detail && <p>{detail}</p>}</div></div>;
 }
 type VerifiedProgress = { projectedTier: AchievementLevel; nextTier: AchievementLevel | null; progress: number; confirmedOrders: number };
-function TierCards({ user, verified }: { user: User | null; verified?: VerifiedProgress }) {
+function TierCards({ user, verified, medals }: { user: User | null; verified?: VerifiedProgress; medals: AnnualAchievement[] }) {
   const level = currentTier(user);
   const index = user ? ACHIEVEMENT_LEVELS.indexOf(level) : -1;
   const spend = Math.max(0, user?.totalSpent || 0);
@@ -52,7 +55,7 @@ function TierCards({ user, verified }: { user: User | null; verified?: VerifiedP
         <h3>{tier}</h3><div className="lp-level-mult">{multiplier(tier)}× <small>AllPoints</small></div>
         <div className="lp-tier-requirement"><span>Como atingir</span><strong>{info.requirement}</strong><p>{info.detail}</p></div>
         {user && <div className="lp-tier-progress"><div><span>{active ? 'Nível atingido' : achieved ? 'Conquistado' : i >= 3 ? projected ? 'Projeção conferida' : 'Programa 2027' : next ? 'Próximo nível' : 'Por desbloquear'}</span><strong>{progress}%</strong></div><div className="lp-tier-track" role="progressbar" aria-label={`Progresso ${tier}`} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><i style={{width: `${progress}%`}}/></div>{next && i < 3 && <small>Faltam {money(Math.max(0, threshold - spend))} em compras.</small>}{i >= 3 && <small>{projected ? 'Projeção, não atribuição de nível.' : 'Novas compras a partir de 01/01/2027; ainda não disponível.'}</small>}</div>}
-        <ul>{info.benefits.map(benefit => <li key={benefit}><Check size={14}/>{benefit}</li>)}</ul>
+        <ul>{info.benefits.map(benefit => <li key={benefit}><Check size={14}/>{benefit}</li>)}</ul>{medals.some(medal=>medal.level===tier)&&<div className="lp-level-medals"><AchievementBadges medals={medals.filter(medal=>medal.level===tier)}/></div>}
       </article>;
     })}</div>
     <p className="lp-disclosure"><CircleHelp size={15}/> Até Ouro, conta o valor acumulado em compras. Os níveis conquistados em 2026 mantêm-se. A progressão para Platina, Diamante e Mestre começa apenas com novas compras elegíveis de 2027; o valor gasto, por si só, não determina o escalão.</p>
@@ -72,6 +75,11 @@ export default function LoyaltyPage({ user, onUpdateUser, onOpenLogin, isEmbedde
   const [coupons, setCoupons] = useState<{ uid: string; items: Coupon[] } | null>(null);
   const [copied, setCopied] = useState('');
   const uid = user?.uid;
+  const achievements = useAchievementProfile(uid);
+  const [campaignRecord,setCampaignRecord]=useState<{uid:string;items:(Coupon&{access:string;remaining:number})[];error?:boolean}|null>(null);
+  const campaigns=campaignRecord?.uid===uid?campaignRecord?.items??[]:[];
+  useEffect(()=>{let active=true;setCampaignRecord(null);if(uid)loyaltyProfileRequest('my_campaigns').then(data=>{if(active)setCampaignRecord({uid,items:data.campaigns||[]});}).catch(()=>{if(active)setCampaignRecord({uid,items:[],error:true});});return()=>{active=false;};},[uid]);
+  const [benefitTab,setBenefitTab] = useState<'campaigns'|'support'|'preorders'>('campaigns');
   const [verified, setVerified] = useState<{ uid: string; progress: VerifiedProgress } | null>(null);
   useEffect(() => {
     setVerified(null);
@@ -92,7 +100,8 @@ export default function LoyaltyPage({ user, onUpdateUser, onOpenLogin, isEmbedde
   const myCoupons = coupons?.uid === uid ? coupons?.items || [] : [];
   const level = currentTier(user), Icon = tierIcons[level], points = Math.max(0, user?.loyaltyPoints || 0), spend = Math.max(0, user?.totalSpent || 0);
   const nextTier = level === 'Bronze' ? LOYALTY_TIERS.SILVER : level === 'Prata' ? LOYALTY_TIERS.GOLD : null;
-  const progress = nextTier ? Math.min(100, Math.floor(spend / nextTier.threshold * 100)) : 0;
+  const confirmed = verified?.uid===uid?verified?.progress:undefined;
+  const progress = nextTier ? Math.min(100, Math.floor(spend / nextTier.threshold * 100)) : confirmed?.progress ?? 0;
   async function handleRedeem(reward: typeof REWARDS[number]) {
     if (!user || loading || points < reward.points) return;
     setLoading(true); setError(null); setGeneratedCoupon(null);
@@ -114,23 +123,28 @@ export default function LoyaltyPage({ user, onUpdateUser, onOpenLogin, isEmbedde
     } else await copy(url);
   }
   return <div className={`lp-app lp-store ${isEmbedded ? 'lp-compact' : ''}`}>
-    <div className="lp-page-title"><div><div className="lp-club-title"><Coins size={22}/> Clube AllPoints</div><h1>{user ? `Olá, ${(user.name || 'Cliente').split(' ')[0]}.` : 'A tua fidelidade conta.'}</h1><p>Mais vantagens em cada compra.</p></div>{!user && <button className="lp-btn primary" onClick={onOpenLogin}>Entrar <ArrowRight size={18}/></button>}</div>
+    <div className="lp-page-title"><div><div className="lp-club-title"><Coins size={22}/> Clube AllPoints</div><h1>{user ? `Olá, ${(user.name || 'Cliente').split(' ')[0]}.` : 'A tua fidelidade conta.'}</h1><p>Mais vantagens em cada compra. A tua fidelidade conta.</p></div>{!user && <button className="lp-btn primary" onClick={onOpenLogin}>Entrar <ArrowRight size={18}/></button>}</div>
     {user && <section className="lp-hero" style={tierStyle(level)}>
       <div className="lp-hero-main"><div className="lp-emblem"><Icon size={45} strokeWidth={1.7}/></div><div><div className="lp-hero-kicker">O teu nível atual</div><h2>{level}</h2><p>Já és membro {level}. As tuas vantagens atuais mantêm-se.</p></div></div>
-      <div className="lp-hero-progress"><div><strong>{nextTier ? `Próximo nível: ${nextTier.label}` : 'Próximo nível: Platina · 2027'}</strong><span>{progress}%</span></div><div className="lp-progress" role="progressbar" aria-label="Progresso para o próximo nível" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><i style={{width:`${progress}%`}}/></div><p>{nextTier ? `Faltam ${money(Math.max(0, nextTier.threshold - spend))} em compras.` : 'O novo percurso começa com encomendas de 2027.'}</p></div>
+      <div className="lp-hero-progress"><div><strong>{nextTier ? `Próximo nível: ${nextTier.label}` : confirmed?.confirmedOrders ? (confirmed.nextTier ? 'Projeção: '+confirmed.nextTier : 'Objetivo Mestre conferido') : 'Próximo nível: Platina · 2027'}</strong><span>{progress}%</span></div><div className="lp-progress" role="progressbar" aria-label="Progresso para o próximo nível" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><i style={{width:`${progress}%`}}/></div><div className="lp-level-labels">{ACHIEVEMENT_LEVELS.map(tier=><span key={tier}>{tier}</span>)}</div><p>{nextTier ? `Faltam ${money(Math.max(0, nextTier.threshold - spend))} em compras.` : confirmed?.confirmedOrders ? 'Projeção de compras de 2027 conferidas; ainda não atribui novo escalão.' : 'O novo percurso começa com encomendas de 2027.'}</p></div>
       <div className="lp-hero-stats"><div><small>Total de compras acumuladas</small><strong>{money(spend)}</strong></div><div><small>Multiplicador AllPoints</small><strong>{multiplier(level)}×</strong></div></div>
     </section>}
     <div className="lp-wallets">
       <section className="lp-card lp-wallet points"><div className="lp-wallet-top"><div className="lp-round-icon amber"><Gift size={25}/></div><span>ALLPOINTS</span></div><p className="lp-wallet-number">{user ? integer(points) : '—'}<small>pontos</small></p><p>Pontos para trocar por vouchers e benefícios.</p><button className="lp-inline-link" onClick={() => document.getElementById('recompensas')?.scrollIntoView({behavior: 'smooth'})}>Ver recompensas <ArrowRight size={16}/></button></section>
-      <section className="lp-card lp-wallet coin"><div className="lp-wallet-top"><div className="lp-round-icon blue"><Coins size={25}/></div><span>ALLCOINS</span><span className="lp-chip">Benefício Mestre</span></div><p className="lp-wallet-number">—<small>AllCoins</small></p><p>Previstos para compras elegíveis de 2027. 1 AllCoin = 1 € de desconto.</p><div className="lp-inline-link"><Lock size={16}/> Ainda não disponível</div></section>
+      <section className="lp-card lp-wallet coin"><div className="lp-wallet-top"><div className="lp-round-icon blue"><Coins size={25}/></div><span>ALLCOINS</span><span className="lp-chip">Benefício Mestre</span></div><p className="lp-wallet-number">0,00<small>AllCoins</small></p><p>Previstos para compras elegíveis de 2027. 1 AllCoin = 1 € de desconto.</p><div className="lp-inline-link"><Lock size={16}/> Ainda não disponível</div></section>
     </div>
-    <TierCards user={user} verified={verified?.uid === uid ? verified?.progress : undefined}/>
-    <section className="lp-card"><Heading title="Os teus benefícios" detail="As vantagens de 2027 estão a ser preparadas; os benefícios atuais mantêm-se."/>
-      <div className="lp-benefits-grid">
-        <article className="lp-reward"><Gift size={22}/><h3>Campanhas e recompensas</h3><p>Ofertas exclusivas Prata+, acesso antecipado Ouro+ e novas campanhas Platina+.</p></article>
-        <article className="lp-reward"><ShieldCheck size={22}/><h3>Atendimento prioritário</h3><p>Ouro ou superior; a prioridade não garante um prazo de resposta.</p></article>
-        <article className="lp-reward"><Lock size={22}/><h3>Pré-reservas prioritárias</h3><p>Diamante ou superior, quando o novo benefício estiver ativo.</p></article>
-        <article className="lp-reward"><Medal size={22}/><h3>Conquistas anuais</h3><p>2026 encerra com Bronze, Prata ou Ouro. As medalhas são atribuídas após o fecho do ano.</p></article>
+    <TierCards user={user} medals={achievements.profile?.medals??[]} verified={verified?.uid === uid ? verified?.progress : undefined}/>
+    {user&&<AchievementCollection user={user} state={achievements}/>}
+    <section className="lp-card"><Heading title="Os teus benefícios" detail="Usa as ofertas, pede ajuda e participa nas pré-reservas do teu escalão."/>
+      <div className="lp-benefit-tabs" role="tablist" aria-label="Benefícios">
+        {([{id:'campaigns',label:'Campanhas e recompensas',icon:Ticket},{id:'support',label:'Atendimento',icon:ShieldCheck},{id:'preorders',label:'Pré-reservas',icon:Gift}] as const).map(tab=><button type="button" key={tab.id} role="tab" aria-selected={benefitTab===tab.id} className={'lp-btn '+(benefitTab===tab.id?'primary':'secondary')} onClick={()=>setBenefitTab(tab.id)}><tab.icon size={18}/>{tab.label}</button>)}
+      </div>
+      <div role="tabpanel">
+        {benefitTab==='campaigns'&&<><p className="lp-muted">As campanhas aparecem conforme o teu escalão confirmado. Se tiveres acesso antecipado, podes comprar antes da abertura geral.</p>
+          {uid&&(!campaignRecord||campaignRecord.uid!==uid)?<p role="status">A carregar campanhas…</p>:campaignRecord?.error?<p role="alert" className="lp-error">Não foi possível carregar as campanhas. Atualiza a página para tentar novamente.</p>:null}
+          {[...campaigns,...myCoupons.filter(coupon=>coupon.isActive&&!coupon.loyaltyCampaign)].length?<div className="lp-campaign-grid">{[...campaigns,...myCoupons.filter(coupon=>coupon.isActive&&!coupon.loyaltyCampaign)].map(coupon=><article className="lp-reward" key={coupon.id}><h3>{coupon.loyaltyCampaign?.title||coupon.code}</h3><p>{coupon.type==='PERCENTAGE'?`${coupon.value}% de desconto`:money(coupon.value)+' de desconto'}{coupon.maxDiscount?` · até ${money(coupon.maxDiscount)}`:''}</p><p>{'access' in coupon&&coupon.access==='early'?'Acesso antecipado · ':''}Mínimo {money(coupon.minPurchase||0)}{coupon.loyaltyCampaign?.excludeFilaments?' · Exclui filamentos':''}</p>{coupon.loyaltyCampaign&&<p>Até {new Date(coupon.loyaltyCampaign.endsAt).toLocaleDateString('pt-PT')}</p>}<button className="lp-btn primary small" onClick={()=>void copy(coupon.code)}>{copied===coupon.code?'Copiado':'Copiar cupão'}</button></article>)}</div>:<div className="lp-empty"><Gift size={24}/><p>{!uid?'Inicia sessão para consultar as tuas campanhas.':campaignRecord?.error?'Os vouchers que já tens continuam disponíveis na tua conta.':!campaignRecord?'A carregar as tuas campanhas…':'Não tens campanhas ou vouchers disponíveis neste momento.'}</p><button className="lp-btn secondary" onClick={()=>document.getElementById('recompensas')?.scrollIntoView({behavior:'smooth'})}>Ver recompensas</button></div>}</>}
+        {benefitTab==='support'&&<div className="lp-reward"><h3>Atendimento</h3><p>Pede ajuda à nossa equipa. Os pedidos de atendimento ficam na tua conta.</p><p>{level==='Ouro'?'Tens atendimento prioritário.':'Desbloqueia atendimento prioritário ao atingir Ouro.'}</p><button className="lp-btn primary small" onClick={()=>{if(!user)onOpenLogin();else window.location.hash='account?tab=support';}}>Abrir suporte <ArrowRight size={16}/></button></div>}
+        {benefitTab==='preorders'&&<div className="lp-reward"><h3>Pré-reservas</h3><p>Consulta os produtos disponíveis para pré-reserva. A prioridade será desbloqueada quando atingires Diamante.</p><button className="lp-btn primary small" onClick={()=>{window.location.hash='/';setTimeout(()=>document.getElementById('products')?.scrollIntoView({behavior:'smooth'}),150);}}>Ver produtos <ArrowRight size={16}/></button></div>}
       </div>
     </section>
     <section id="recompensas" className="lp-card lp-stack">

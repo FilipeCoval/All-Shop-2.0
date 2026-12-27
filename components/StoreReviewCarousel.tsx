@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Star } from 'lucide-react';
+import { AchievementBadges } from '../src/features/achievements/AchievementBadge';
+import type { AnnualAchievement } from '../src/domain/annualAchievements';
 
-export type StoreReview = { name: string; overall: number; response: number; shipping: number; comment: string; date: string };
+export type StoreReview = { name: string; overall: number; response: number; shipping: number; comment: string; date: string; medals?: AnnualAchievement[] };
 type Position = { first: number; visible: number };
 export function reviewWindow(count: number, width: number, cardWidth: number, gap: number, scrollLeft: number): Position {
   const step = cardWidth + gap;
@@ -54,7 +56,7 @@ export default function StoreReviewCarousel({ reviews }: { reviews: StoreReview[
       {reviews.map((review, index) => <article key={`${review.date}-${index}`} aria-label={`Avaliação ${index + 1} de ${reviews.length}`} className="flex min-w-0 snap-start flex-col rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
         <div className="mb-2 flex text-amber-500" aria-label={`${review.overall} de 5 estrelas`}>{[1, 2, 3, 4, 5].map(score => <Star key={score} size={16} fill={score <= review.overall ? 'currentColor' : 'none'} />)}</div>
         <p className="mb-3 break-words text-sm text-slate-700 dark:text-slate-200">{review.comment || 'Avaliação sem comentário escrito.'}</p>
-        <small className="mt-auto break-words font-semibold text-slate-500 dark:text-slate-400">{review.name} · compra verificada</small>
+        <small className="mt-auto break-words font-semibold text-slate-500 dark:text-slate-400">{review.name} · compra verificada</small>{!!review.medals?.length&&<AchievementBadges medals={review.medals}/>}
       </article>)}
     </div>
     <div className="mt-4 flex min-w-0 items-center justify-center gap-4">

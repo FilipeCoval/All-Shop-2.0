@@ -1,3 +1,4 @@
+import { normalizeLoyaltyCampaign } from '../../domain/loyaltyCampaign.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { sendPushToUsers } from '../../../services/server/push-delivery.js';
 import { testOperationsTelegram } from '../../../services/server/order-telegram.js';
@@ -106,7 +107,10 @@ export default async function handler(request: VercelRequest, response: VercelRe
       if (type === 'PERCENTAGE' && number(input.value) > 100) throw new ApiError(400, 'A percentagem não pode ultrapassar 100%.');
       const ref = database.collection('coupons').doc(targetId);
       const current = await ref.get();
-      const savedCoupon = { code, type, value: number(input.value), minPurchase: Math.max(0, number(input.minPurchase)), maxDiscount: input.maxDiscount ? Math.max(0, number(input.maxDiscount)) : null, maxUsages: input.maxUsages ? Math.max(1, Math.floor(number(input.maxUsages))) : null, validProductId: input.validProductId ? Number(input.validProductId) : null, isActive: input.isActive !== false, usageCount: current.exists ? Math.max(0, number(current.data()?.usageCount)) : 0 };
+      let loyaltyCampaign;
+      try { loyaltyCampaign=normalizeLoyaltyCampaign(input.loyaltyCampaign===undefined?current.data()?.loyaltyCampaign:input.loyaltyCampaign); }
+      catch(cause){throw new ApiError(400,cause instanceof Error?cause.message:'Campanha inválida.');}
+      const savedCoupon = { loyaltyCampaign, code, type, value: number(input.value), minPurchase: Math.max(0, number(input.minPurchase)), maxDiscount: input.maxDiscount ? Math.max(0, number(input.maxDiscount)) : null, maxUsages: input.maxUsages ? Math.max(1, Math.floor(number(input.maxUsages))) : null, validProductId: input.validProductId ? Number(input.validProductId) : null, isActive: input.isActive !== false, usageCount: current.exists ? Math.max(0, number(current.data()?.usageCount)) : 0 };
       await ref.set({ ...savedCoupon, updatedAt: FieldValue.serverTimestamp(), updatedBy: admin.uid }, { merge: true });
       auditTargetType = 'Cupão'; auditTargetLabel = code; auditBefore = current.data() ?? null; auditAfter = { ...(current.data() ?? {}), ...savedCoupon }; auditSummary = current.exists ? 'Cupão atualizado.' : 'Novo cupão criado.';
     } else if (action === 'update_ticket') {

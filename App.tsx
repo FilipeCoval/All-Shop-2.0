@@ -260,7 +260,7 @@ const App: React.FC = () => {
         try {
             const snapshot = await getDocs(collection(modularDb, 'reviews'));
             const loadedReviews: Review[] = [];
-            snapshot.forEach(doc => { loadedReviews.push(doc.data() as Review); });
+            snapshot.forEach(doc => { loadedReviews.push({ ...doc.data(), id: doc.id } as Review); });
             loadedReviews.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
             setReviews(loadedReviews);
         } catch (error) { 

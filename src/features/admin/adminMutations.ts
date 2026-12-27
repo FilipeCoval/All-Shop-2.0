@@ -3,7 +3,7 @@ import type { OrderStatus } from './adminTypes';
 import { adminApiErrorMessage, isRetryableAdminResponse, parseAdminApiPayload } from './adminRequestPolicy';
 
 const pause = (milliseconds: number) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
-const adminApiPath = (resource: 'catalog' | 'inventory' | 'marketing' | 'misc' | 'orders' | 'traffic' | 'loyalty') => `/api/admin?resource=${resource}`;
+const adminApiPath = (resource: 'catalog' | 'inventory' | 'marketing' | 'misc' | 'orders' | 'traffic' | 'loyalty' | 'loyalty-profile') => `/api/admin?resource=${resource}`;
 
 async function callAdminApi(path: string, body: Record<string, unknown>, options: { retryTransient?: boolean } = {}) {
   const user = auth?.currentUser;
@@ -45,6 +45,8 @@ export const adminMutationsAvailable = import.meta.env.PROD || import.meta.env.V
 
 export const loadAfterSales = () => callAdminApi(adminApiPath('orders'), { action: 'after_sales_list' }, { retryTransient: true });
 export const loadTrafficSummary = () => callAdminApi(adminApiPath('traffic'), { action: 'summary' }, { retryTransient: true });
+export const loadAnnualMedals = () => callAdminApi(adminApiPath('loyalty-profile'), {action:'admin_medals'}, {retryTransient:true});
+export const confirmAnnualMedal = (userId:string,year:number,level:string) => callAdminApi(adminApiPath('loyalty-profile'), {action:'confirm_medal',userId,year,level});
 export const loadLoyaltyReviews = () => callAdminApi(adminApiPath('loyalty'), { action: 'list' }, { retryTransient: true });
 export const verifyLoyaltyOrder = (documentId: string, fingerprint: string) => callAdminApi(adminApiPath('loyalty'), { action: 'verify', documentId, fingerprint, confirmed: true });
 export const recordLoyaltyFreight = (documentId: string, fingerprint: string, cents: number) => callAdminApi(adminApiPath('loyalty'), { action: 'record_freight', documentId, fingerprint, cents, confirmed: true });

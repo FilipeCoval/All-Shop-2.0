@@ -5,6 +5,7 @@ import { computeLoyaltyProjection, type OrderAssessment } from '../../domain/liv
 import { ACHIEVEMENT_LEVELS } from '../../domain/annualAchievements';
 import { loadLoyaltyReviews, verifyLoyaltyOrder, revokeLoyaltyOrder, recordLoyaltyFreight } from './adminMutations';
 import './liveLoyalty.css';
+import AnnualAchievementsAdmin from './AnnualAchievementsAdmin';
 
 type Row = OrderAssessment & { documentId: string; fingerprint: string; verified: boolean; stale: boolean; confirmedAt: string | null; canRecordFreight: boolean };
 const euro = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' });
@@ -70,6 +71,7 @@ export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnaps
       {error && <p role="alert" className="text-red-500 flex items-center gap-2"><AlertTriangle size={18}/>{error}</p>}
       {busy === 'refresh' && <p>A carregar os registos do servidor…</p>}
     </section>
+    <AnnualAchievementsAdmin users={data.users}/>
     {rows && <>
       <section className="admin-table-card p-5 space-y-3">
         <div className="flex flex-wrap gap-3 justify-between items-center"><h2 className="text-lg font-bold">Progressão dos clientes</h2><input className="rounded-lg border border-slate-400/40 bg-transparent p-2" value={search} onChange={event => setSearch(event.target.value)} placeholder="Pesquisar cliente ou encomenda" aria-label="Pesquisar fidelização" /></div>

@@ -1,3 +1,5 @@
+import { checkCampaign } from '../src/server/loyaltyCampaigns.js';
+import { excludedCampaignProduct } from '../src/domain/loyaltyCampaign.js';
 import type { Request, Response } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { db } from '../services/firebase-admin.js';
@@ -263,15 +265,21 @@ return async function handler(req: Request, res: Response) {
         if (coupon.userId && coupon.userId !== identity.userId) throw new Error('Este cupão é exclusivo de outro cliente.');
         if (subtotal < Number(coupon.minPurchase || 0)) throw new Error('O valor mínimo do cupão deixou de ser atingido.');
 
-        const couponBase = coupon.validProductId
-          ? canonicalItems.filter((item) => Number(item.productId) === Number(coupon.validProductId)).reduce((sum, item) => sum + item.price * item.quantity, 0)
-          : subtotal;
-        if (coupon.validProductId && couponBase <= 0) throw new Error('O cupão não se aplica aos produtos deste carrinho.');
+        let campaignCheck: Awaited<ReturnType<typeof checkCampaign>> = null;
+        if(coupon.loyaltyCampaign){
+          if(!identity.userId)throw new Error('Esta campanha exige uma conta de cliente.');
+          campaignCheck=await checkCampaign(firestore,couponDoc.id,coupon,identity.userId,transaction);
+          if(!campaignCheck?.access)throw new Error('Esta campanha não está disponível para o teu escalão ou já atingiste o limite.');
+        }
+        const couponBase = !campaignCheck&&!coupon.validProductId ? subtotal : canonicalItems.filter(item=>(!coupon.validProductId||Number(item.productId)===Number(coupon.validProductId))&&(!campaignCheck||!excludedCampaignProduct(campaignCheck.campaign,productContexts.get(item.productId).publicSnapshot.data()||{}))).reduce((sum,item)=>sum+item.price*item.quantity,0);
+        if(campaignCheck&&couponBase<Number(coupon.minPurchase||0))throw new Error('O valor mínimo de artigos elegíveis da campanha deixou de ser atingido.');
+        if ((coupon.validProductId||campaignCheck) && couponBase <= 0) throw new Error('O cupão não se aplica aos produtos deste carrinho.');
         discountValue = coupon.type === 'PERCENTAGE' ? couponBase * (Number(coupon.value || 0) / 100) : Number(coupon.value || 0);
         if (coupon.maxDiscount) discountValue = Math.min(discountValue, Number(coupon.maxDiscount));
         discountValue = roundMoney(Math.max(0, Math.min(discountValue, couponBase)));
         couponCode = requestedCouponCode;
         const nextUsageCount = Number(coupon.usageCount || 0) + 1;
+        if(campaignCheck)transaction.set(campaignCheck.usage,{count:campaignCheck.used+1},{merge:true});
         transaction.update(couponDoc.ref, {
           usageCount: nextUsageCount,
           ...(coupon.maxUsages && nextUsageCount >= Number(coupon.maxUsages) ? { isActive: false } : {}),
