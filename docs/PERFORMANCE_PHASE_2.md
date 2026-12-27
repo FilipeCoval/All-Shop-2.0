@@ -20,3 +20,6 @@ Lighthouse 12.8.2, Chrome Headless Shell 159, testes mobile e desktop através d
 
 ## Manutenção
 Executar `node --import tsx scripts/optimize-store-images.ts` na raiz do projeto para regenerar derivados a partir do catálogo público (não escreve Firestore). Necessita de curl e Sharp, já presentes no ambiente de desenvolvimento. Novos uploads funcionam com o original mesmo antes de regenerar o manifesto. Categorias, preços, reservas, encomendas e fidelização mantêm a lógica existente.
+
+## Compatibilidade do servidor
+A primeira publicação revelou uma incompatibilidade de importação JSON no Node ESM da Vercel, com respostas HTTP 500 em rotas dinâmicas. O manifesto passou a módulo TypeScript, e o teste `test:seo-runtime` compila e importa a cadeia de módulos no Node nativo, verificando HTML e sitemap antes das próximas publicações.
