@@ -39,4 +39,17 @@ A primeira publicação revelou uma incompatibilidade de importação JSON no No
 - Cache offline vazio não é tratado como catálogo vazio. Uma ligação lenta mostra texto apenas após 3 s; timeout/erro permite tentar novamente, sem transformar um produto existente num falso 404.
 - A conta aguarda confirmação da sessão; a continuação do checkout e o callback de encomenda também aguardam. Cálculos existentes mantidos e verificados com carrinho de teste (20 € + 4,99 € = 24,99 €).
 - Validação: regressões completas, TypeScript, builds loja/admin, SEO e importação Node nativa; teste adicional do checkout com sessão pendente/resolvida. Navegador mobile verifica loja com Firestore bloqueado, persistência do mesmo H1, canonical, recuperação do catálogo, variante e abertura do carrinho.
-- Comparação Lighthouse anterior à publicação recolhida de novo com a mesma configuração: mobile 89 / LCP 1,55 s; desktop 82 / LCP 1,83 s, com aviso de tempo limite no desktop. Comparação posterior pendente; valores de laboratório não substituem dados de utilizadores reais.
+- Comparação Lighthouse anterior à publicação recolhida de novo com a mesma configuração: mobile 89 / LCP 1,55 s; desktop 82 / LCP 1,83 s, com aviso de tempo limite no desktop. Resultados posteriores abaixo; valores de laboratório não substituem dados de utilizadores reais.
+
+### Resultado público desta alteração
+- Publicação Vercel concluída: commit `32f669b8f4a7296438fe8d0e1d16b478d6696e1d`. Teste mobile público passou com Firestore bloqueado e novamente com catálogo disponível: cabeçalho/banner, mesmo H1 inicial, canonical, variante e carrinho; zero erros JavaScript.
+- HTTP 200 na home, produto, categoria PETG, sitemap e robots; HTTP 404 para produto e página inexistentes. Confirmado que o bundle público contém a nova implementação.
+- Lighthouse, mesma configuração da comparação anterior à alteração:
+
+| Perfil | Antes | Depois | LCP antes | LCP depois | Limitação |
+|---|---:|---:|---:|---:|---|
+| Mobile | 89 | 66 | 1,55 s | 6,59 s | LCP posterior identifica uma imagem do carrossel apresentada mais tarde; sem melhoria confirmada |
+| Desktop | 82 | 85 | 1,83 s | 1,48 s | Ambas as execuções têm aviso de tempo limite; valores indicativos |
+
+- A ausência do bloqueio visual está confirmada funcionalmente; a meta de desempenho mobile continua pendente. Não atribuir toda a variação de nota a esta alteração: conteúdo eleito como LCP, carrossel, catálogo remoto e rede variam entre execuções. Não foram alterados tempos de rotação, design, stock ou regras comerciais para melhorar o resultado do laboratório.
+- Repetição mobile com configuração idêntica: nota 75, LCP 4.60 s, FCP 1.73 s. Avisos: nenhum. A repetição é registada juntamente com a primeira execução, sem substituir o resultado desfavorável.
