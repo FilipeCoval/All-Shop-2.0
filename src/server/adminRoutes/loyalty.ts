@@ -1,6 +1,6 @@
 import { loyaltyWritesEnabled } from '../loyaltyActivation.js';
 import { sendPushToUsers } from '../../../services/server/push-delivery.js';
-import { prepareSaleSettlement, prepareLoyaltyReversal } from '../loyaltyWallet.js';
+import { prepareSaleSettlement, prepareLoyaltyReversal, hasLoyaltyEligibility } from '../loyaltyWallet.js';
 import { rewardProgress } from '../../domain/loyaltyRewards.js';
 import { LOYALTY_PROFILE_COLLECTION } from '../../domain/loyaltyProfile.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -21,7 +21,7 @@ function hasNewCheckoutProof(order: LoyaltyOrder, doc: DocumentSnapshot | undefi
   const data = doc?.data();
   const created = data?.recordedAt?.toMillis?.();
   return doc?.exists === true && doc.id === order.id && data?.orderId === order.id &&
-    data?.userId === order.userId && Number.isFinite(created) &&
+    hasLoyaltyEligibility(data, order.userId) && Number.isFinite(created) &&
     created >= LOYALTY_2027_START && created <= now;
 }
 const cleanId = (id: unknown) => String(id ?? '').trim().replace(/^#+/, '');
@@ -161,6 +161,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
     if (!row.verified) {
       const currentReceipt=receipts.get(row.id)?.data();
       const settlement=await prepareSaleSettlement(db,tx,row,currentReceipt,user.data()?.tier,now());
+      if(!settlement.changed)throw new ApiError(409, 'Comprovativo de elegibilidade inválido. Nenhuma recompensa foi atribuída.');
       settlement.apply();
       if(settlement.changed&&settlement.level)notification={uid:row.userId,level:settlement.level,previousLevel:settlement.previousLevel!,personal:settlement.personal!,referral:settlement.referral!,referrerUid:settlement.referrerUid||null,qualification:!!settlement.qualification};
       const review: Review = { orderId: row.id, orderDocumentId: row.documentId, userId: row.userId,

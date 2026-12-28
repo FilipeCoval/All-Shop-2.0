@@ -33,12 +33,7 @@ service cloud.firestore {
     // Produtos públicos
     match /products_public/{productId} {
       allow read: if true;
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin()
-        || (
-          // O cliente/guest pode atualizar o stock ao finalizar compras
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'variants'])
-        );
+      allow write: if isAdmin();
     }
 
     match /store_categories/{categoryId} {
@@ -158,18 +153,13 @@ service cloud.firestore {
 
     // Reservas de stock/carrinho
     match /stock_reservations/{reservationId} {
-      allow read, create, update, delete: if true;
+      allow read, write: if isAdmin();
     }
 
     // Área privada/admin
     match /products_inventory/{itemId} {
-      allow read: if true; // Permite ao checkout consultar o lote/variante correspondente
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin()
-        || (
-          // O cliente pode atualizar as quantidades vendidas e reservadas no checkout
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantitySold', 'reserved'])
-        );
+      // Catalog stock is projected by authenticated server endpoints; costs stay private.
+      allow read, write: if isAdmin();
     }
 
     match /import_shipments/{itemId} {

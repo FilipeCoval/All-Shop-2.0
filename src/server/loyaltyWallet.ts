@@ -17,6 +17,12 @@ const movement=(db:Firestore,tx:Transaction,uid:string,id:string,kind:string,cen
 const add=(p:WalletProfile,key:keyof WalletProfile,delta:number)=>safeCents(p[key])+delta;
 type CheckoutEligibility={buyerMestre:boolean;referrerUid:string|null;referrerMestre:boolean;alreadyQualified:boolean};
 type CheckoutReceipt={loyaltyVersion?:number;userId?:string;eligibility?:CheckoutEligibility;coinsUsedCents?:number;couponUse?:{id:string;campaign:boolean;points:number};released?:boolean};
+export function hasLoyaltyEligibility(receipt:CheckoutReceipt|undefined,uid:string|null|undefined):boolean{
+  const e=receipt?.eligibility;
+  return !!uid&&receipt?.loyaltyVersion===2&&receipt.userId===uid&&receipt.released!==true&&!!e
+    &&typeof e.buyerMestre==='boolean'&&typeof e.referrerMestre==='boolean'&&typeof e.alreadyQualified==='boolean'
+    &&(e.referrerUid===null||isUid(e.referrerUid)&&e.referrerUid!==uid);
+}
 export async function prepareLoyaltyCheckout(db:Firestore,tx:Transaction,uid:string|null|undefined,requestCoins:unknown,referralCode:unknown,subtotalCents:number,hasCoupon:boolean,now:number,orderId:string){
   const disabled={coins:0,eligibility:null,apply:()=>{}};
   if(!loyaltyWritesEnabled()){if(requestCoins||referralCode)throw Error('O programa AllCoins ainda não está ativo.');return disabled;}
@@ -67,20 +73,20 @@ export async function prepareRegisteredSaleProof(db:Firestore,tx:Transaction,uid
 type Award={userId:string;personal:number;referrerUid:string|null;referral:number;paid:number;contribution:number;qualification:boolean;revision:number;active:boolean;at:string};
 export async function prepareSaleSettlement(db:Firestore,tx:Transaction,row:OrderAssessment,receipt:CheckoutReceipt|undefined,legacy:unknown,now:number){
   if(!loyaltyWritesEnabled())throw Error('A atribuição de novas recompensas está desativada.');
-  if(!row.userId||row.state!=='eligible'||receipt?.loyaltyVersion!==2||receipt.userId!==row.userId)return {apply:()=>{},changed:false};
+  if(!row.userId||row.state!=='eligible'||!hasLoyaltyEligibility(receipt,row.userId))return {apply:()=>{},changed:false};
   const uid=row.userId, id=row.id, ref=profileRef(db,uid);
   const [priorDoc,profileDoc,userDoc]=await Promise.all([tx.get(settlementRef(db,id)),tx.get(ref),tx.get(db.collection('users').doc(uid))]);
   const prior=priorDoc.data() as Award|undefined;
   if(prior?.active)throw Error('Retira primeiro a conferência anterior para reverter as recompensas antes de confirmar os novos valores.');
   if(!userDoc.exists||userDoc.data()?.isGuest||userDoc.data()?.isMerged)throw Error('Conta inválida para recompensas.');
   const p=(profileDoc.data()||{}) as WalletProfile;
-  const e=receipt.eligibility;
+  const e=receipt!.eligibility;
   const target=e?.referrerUid&&e.referrerUid===p.referrerUid&&e.referrerUid!==uid&&isUid(e.referrerUid)?e.referrerUid:null;
   const [aDoc,aUser]=target?await Promise.all([tx.get(profileRef(db,target)),tx.get(db.collection('users').doc(target))]):[null,null];
   const a=(aDoc?.data()||{}) as WalletProfile;
   const paid=safeCents(row.paidCents),contribution=safeCents(row.contributionCents);
-  const qualification=!!target&&e?.referrerMestre===true&&!p.qualifiedOrderId&&qualifiesReferral(paid,contribution)&&!!aUser?.exists&&!aUser.data()?.isMerged;
-  const commissionEligible=!!target&&e?.referrerMestre===true&&(e.alreadyQualified===true&&!!p.qualifiedOrderId||qualification)&&!!aUser?.exists&&!aUser.data()?.isMerged;
+  const qualification=!!target&&e?.referrerMestre===true&&!p.qualifiedOrderId&&qualifiesReferral(paid,contribution)&&!!aUser?.exists&&!aUser.data()?.isMerged&&!aUser.data()?.isGuest;
+  const commissionEligible=!!target&&e?.referrerMestre===true&&(!!p.qualifiedOrderId||qualification)&&!!aUser?.exists&&!aUser.data()?.isMerged&&!aUser.data()?.isGuest;
   const coins=saleRewards(paid,contribution,e?.buyerMestre===true,commissionEligible);
   const revision=(prior?.revision||0)+1;
   const next:WalletProfile={...p,legacyTier:greaterTier(legacyLevel(p.legacyTier),legacyLevel(legacy)),balanceCents:add(p,'balanceCents',coins.personal),contributionCents:add(p,'contributionCents',contribution),confirmedPaidCents:add(p,'confirmedPaidCents',paid),confirmedOrders:add(p,'confirmedOrders',1),...(qualification?{qualifiedOrderId:id}:{})};
@@ -112,19 +118,26 @@ export async function prepareLoyaltyReversal(db:Firestore,tx:Transaction,id:stri
     restore&&receipt?.couponUse?.campaign?tx.get(campaignUsageRef(db,receipt.couponUse.id,uid)):Promise.resolve(null),
   ]);
   const p=(profile.data()||{}) as WalletProfile,a=(ambassador?.data()||{}) as WalletProfile;
+  // The qualifying purchase can be replaced by another confirmed eligible sale.
+  // Keep the one-time bonus and association when the customer still qualifies.
+  const wasQualification=!!award?.active&&award.qualification&&p.qualifiedOrderId===id;
+  const alternative=wasQualification?(await tx.get(db.collection('loyalty_sale_rewards_v1').where('userId','==',uid))).docs
+    .filter(d=>{const x=d.data() as Award;return d.id!==id&&x.active&&x.referrerUid===award!.referrerUid&&qualifiesReferral(x.paid,x.contribution);})
+    .sort((a,b)=>String(a.data().at).localeCompare(String(b.data().at))||a.id.localeCompare(b.id))[0]:undefined;
+  const revokeQualification=wasQualification&&!alternative;
   const used=restore?safeCents(receipt?.coinsUsedCents):0,points=restore?safeCents(receipt?.couponUse?.points):0;
   return ()=>{
     const patch:WalletProfile={balanceCents:add(p,'balanceCents',used)-(award?.active?award.personal:0)};
     if(award?.active){
       patch.contributionCents=add(p,'contributionCents',-award.contribution);patch.confirmedPaidCents=add(p,'confirmedPaidCents',-award.paid);patch.confirmedOrders=Math.max(0,add(p,'confirmedOrders',-1));
-      if(award.qualification&&p.qualifiedOrderId===id)patch.qualifiedOrderId=null;
+      if(wasQualification){patch.qualifiedOrderId=alternative?.id??null;if(alternative)tx.set(alternative.ref,{qualification:true},{merge:true});}
       patch.activeTier=earnedTier({...p,...patch},now);patch.activeTierConfirmed=true;patch.yearTiers={...p.yearTiers,[String(loyaltyYear(now))]:patch.activeTier};
       tx.set(settlementRef(db,id),{active:false,reversedAt:new Date(now).toISOString()},{merge:true});
       movement(db,tx,uid,id,'reversao-compra-'+award.revision,-award.personal,now);
-      if(award.referrerUid){tx.set(profileRef(db,award.referrerUid),{balanceCents:add(a,'balanceCents',-award.referral),referredCoinsCents:add(a,'referredCoinsCents',-award.referral),referredPaidCents:add(a,'referredPaidCents',-award.paid),...(award.qualification?{referredCustomers:Math.max(0,add(a,'referredCustomers',-1)),pendingReferrals:add(a,'pendingReferrals',1)}:{})},{merge:true});movement(db,tx,award.referrerUid,id,'reversao-recomendacao-'+award.revision,-award.referral,now);}
+      if(award.referrerUid){tx.set(profileRef(db,award.referrerUid),{balanceCents:add(a,'balanceCents',-award.referral),referredCoinsCents:add(a,'referredCoinsCents',-award.referral),referredPaidCents:add(a,'referredPaidCents',-award.paid),...(revokeQualification?{referredCustomers:Math.max(0,add(a,'referredCustomers',-1)),pendingReferrals:add(a,'pendingReferrals',1)}:{})},{merge:true});movement(db,tx,award.referrerUid,id,'reversao-recomendacao-'+award.revision,-award.referral,now);}
     }
     tx.set(profileRef(db,uid),patch,{merge:true});
-    const pointDelta=points-(award?.active&&award.qualification?INVITE_POINTS:0);
+    const pointDelta=points-(revokeQualification?INVITE_POINTS:0);
     if(user.exists&&(pointDelta||patch.activeTier))tx.set(db.collection('users').doc(uid),{...(patch.activeTier?{tier:patch.activeTier}:{}),...(pointDelta?{loyaltyPoints:FieldValue.increment(pointDelta),pointsHistory:FieldValue.arrayUnion({id:'reversal-'+id+'-'+(award?.revision||0),date:new Date(now).toISOString(),amount:pointDelta,reason:'Reposição de recompensas / cancelamento'})}:{})},{merge:true});
     if(restore){tx.set(receiptRef(db,id),{released:true},{merge:true});movement(db,tx,uid,id,'reposicao',used,now);if(coupon?.exists){const data=coupon.data()!,count=Math.max(0,safeCents(data.usageCount)-1);tx.set(coupon.ref,{usageCount:count,...(data.loyaltyAutoExhausted&&(!data.maxUsages||count<data.maxUsages)?{isActive:true,loyaltyAutoExhausted:false}:{})},{merge:true});}if(usage?.exists)tx.set(usage.ref,{count:Math.max(0,safeCents(usage.data()?.count)-1)},{merge:true});}
   };
