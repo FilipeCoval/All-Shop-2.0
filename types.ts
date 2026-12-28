@@ -52,6 +52,8 @@ export interface OrderPackage {
 }
 
 export interface Order {
+  allCoinsUsedCents?: number;
+  referralCode?: string;
   storeReviewedAt?: string;
   amendmentRevision?: number;
   amendmentPayment?: import('./src/domain/orderAmendment').OrderAmendmentPayment;
@@ -529,4 +531,4 @@ export interface ProductRequest {
   notificationsEnabled: boolean;
 }
 
-export type UserTier = 'Bronze' | 'Prata' | 'Ouro';
+export type UserTier = 'Bronze' | 'Prata' | 'Ouro' | 'Platina' | 'Diamante' | 'Mestre';

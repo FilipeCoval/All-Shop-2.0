@@ -3,7 +3,7 @@ import { closedMedals } from './loyaltyProfile.js';
 import { LOYALTY_2027_START } from './liveLoyalty.js';
 export type LoyaltyCampaign = {
   title: string; minLevel: AchievementLevel; exactLevel: boolean; startsAt: string; endsAt: string;
-  earlyDays: number; perCustomerLimit: number; excludeFilaments: boolean;
+  earlyDays: number; perCustomerLimit: number; excludeFilaments: boolean; pointsCost?: number; category?: string;
 };
 export function normalizeLoyaltyCampaign(value: unknown): LoyaltyCampaign | null {
   if(value===null||value===undefined)return null;
@@ -11,9 +11,9 @@ export function normalizeLoyaltyCampaign(value: unknown): LoyaltyCampaign | null
   const raw=value as Record<string,unknown>, minLevel=achievementLevel(raw.minLevel);
   const title=typeof raw.title==='string'?raw.title.trim().slice(0,100):'';
   const start=Date.parse(String(raw.startsAt||'')),end=Date.parse(String(raw.endsAt||''));
-  const earlyDays=Number(raw.earlyDays),perCustomerLimit=Number(raw.perCustomerLimit);
-  if(!minLevel||!title||!Number.isFinite(start)||!Number.isFinite(end)||start<LOYALTY_2027_START||end<=start||!Number.isInteger(earlyDays)||earlyDays<0||earlyDays>30||!Number.isInteger(perCustomerLimit)||perCustomerLimit<1||perCustomerLimit>100)throw new Error('Configura os requisitos, datas e limite por cliente. O programa começa em 01/01/2027.');
-  return {title,minLevel,exactLevel:raw.exactLevel===true,startsAt:new Date(start).toISOString(),endsAt:new Date(end).toISOString(),earlyDays,perCustomerLimit,excludeFilaments:raw.excludeFilaments!==false};
+  const earlyDays=Number(raw.earlyDays),perCustomerLimit=Number(raw.perCustomerLimit),pointsCost=Number(raw.pointsCost||0);
+  if(!minLevel||!title||!Number.isFinite(start)||!Number.isFinite(end)||start<LOYALTY_2027_START||end<=start||!Number.isInteger(earlyDays)||earlyDays<0||earlyDays>30||!Number.isInteger(perCustomerLimit)||perCustomerLimit<1||perCustomerLimit>100||!Number.isSafeInteger(pointsCost)||pointsCost<0||pointsCost>100000)throw new Error('Configura os requisitos, datas e limite por cliente. O programa começa em 01/01/2027.');
+  return {title,minLevel,exactLevel:raw.exactLevel===true,startsAt:new Date(start).toISOString(),endsAt:new Date(end).toISOString(),earlyDays,perCustomerLimit,pointsCost,...(typeof raw.category==='string'&&raw.category.trim()?{category:raw.category.trim().slice(0,100)}:{}),excludeFilaments:raw.excludeFilaments!==false};
 }
 export function verifiedCampaignTier(profile: Record<string,any>|undefined, currentTier: unknown, now=Date.now()): AchievementLevel {
   const active=achievementLevel(profile?.activeTier);
@@ -30,4 +30,4 @@ export function campaignAccess(campaign:LoyaltyCampaign,level:AchievementLevel,u
   if(now>=start)return 'available';
   return rank>=2&&now>=start-campaign.earlyDays*86400000?'early':null;
 }
-export const excludedCampaignProduct=(campaign:LoyaltyCampaign,product:{name?:unknown;category?:unknown})=>campaign.excludeFilaments&&/filament/i.test(String(product.name||'')+' '+String(product.category||''));
+export const excludedCampaignProduct=(campaign:LoyaltyCampaign,product:{name?:unknown;category?:unknown})=>(campaign.excludeFilaments&&/filament/i.test(String(product.name||'')+' '+String(product.category||'')))||!!(campaign.category&&String(product.category||'').trim().toLowerCase()!==campaign.category.toLowerCase());

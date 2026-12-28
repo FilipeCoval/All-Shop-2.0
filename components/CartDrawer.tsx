@@ -194,11 +194,17 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
       }
   }, [user]);
 
+  const [wallet,setWallet]=useState<{active:boolean;balanceCents:number;associated:boolean;pendingInvite:boolean}|null>(null);
+  const [coinInput,setCoinInput]=useState('');
+  const [referralCode,setReferralCode]=useState('');
+  useEffect(()=>{let alive=true;setWallet(null);setCoinInput('');setReferralCode('');if(isOpen&&user?.uid){loyaltyProfileRequest('my_wallet').then(d=>{if(alive){setWallet(d.wallet);const code=localStorage.getItem('allshop_referrer')||'';if(!d.wallet?.associated&&!d.wallet?.pendingInvite&&/^AS[A-Z0-9]{10}$/.test(code))setReferralCode(code);}}).catch(()=>{});}return()=>{alive=false;};},[isOpen,user?.uid]);
   // Coupon State
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [couponError, setCouponError] = useState('');
   const [isCheckingCoupon, setIsCheckingCoupon] = useState(false);
+  useEffect(()=>{if(isOpen){const code=localStorage.getItem('allshop_campaign');if(code){setCouponCode(code);localStorage.removeItem('allshop_campaign');}}},[isOpen]);
+  const usedCoins=appliedCoupon||!wallet?.active?0:Math.min(wallet.balanceCents,Math.round(total*100),Math.max(0,Math.round((Number(coinInput)||0)*100)));
 
   useEffect(() => {
     if (!isOpen) {
@@ -274,7 +280,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
               }
           }
 
-          setAppliedCoupon(coupon);
+          setCoinInput('');setAppliedCoupon(coupon);
       } catch (error) {
           console.error("Erro cupão:", error);
           setCouponError('Erro ao validar cupão.');
@@ -285,7 +291,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
 
   // Cálculo do desconto
   const discountAmount = useMemo(() => {
-      if (!appliedCoupon) return 0;
+      if (!appliedCoupon) return usedCoins/100;
       if(appliedCoupon.loyaltyCampaign){
         const eligibleTotal=cartItems.filter(item=>(!appliedCoupon.validProductId||item.id===appliedCoupon.validProductId)&&!excludedCampaignProduct(appliedCoupon.loyaltyCampaign!,item)).reduce((sum,item)=>sum+item.price*item.quantity,0);
         if(eligibleTotal<Number(appliedCoupon.minPurchase||0))return 0;
@@ -309,7 +315,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
           }
       }
       return Math.min(amount, total); 
-  }, [appliedCoupon, total, cartItems]);
+  }, [appliedCoupon, total, cartItems,usedCoins]);
 
   // Grátis a partir de 65 € apenas para clientes autenticados.
   const shippingCost = useMemo(() => {
@@ -387,6 +393,8 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
         newOrder.guestToken = gt;
     }
 
+    if(usedCoins>0)newOrder.allCoinsUsedCents=usedCoins;
+    if(wallet?.active&&referralCode.trim()&&!wallet.associated&&!wallet.pendingInvite)newOrder.referralCode=referralCode.trim().toUpperCase();
     if (discountAmount > 0) {
         newOrder.discountValue = discountAmount;
     }
@@ -399,7 +407,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
     msg += `Pagamento: ${userInfo.paymentMethod}\n`;
     msg += `Cliente: ${userInfo.name} (${userInfo.phone})\n`;
     msg += `Itens:\n${cartItems.map(i => `• ${i.quantity}x ${i.name} ${i.selectedVariant ? `(${i.selectedVariant})` : ''}`).join('\n')}\n`;
-    if (discountAmount > 0) msg += `Desconto (${appliedCoupon?.code}): -${formatCurrency(discountAmount)}\n`;
+    if (discountAmount > 0) msg += `Desconto (${appliedCoupon?.code||'AllCoins'}): -${formatCurrency(discountAmount)}\n`;
     msg += `Portes: ${sessionLoading ? 'A confirmar' : shippingCost === 0 ? 'Grátis' : formatCurrency(shippingCost)}\n`;
     msg += `Total Final: *${formatCurrency(finalTotal)}*`;
     
@@ -603,6 +611,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
                               <button onClick={() => { setAppliedCoupon(null); setCouponCode(''); }} className="text-red-500 hover:text-red-700"><X size={16}/></button>
                           </div>
                       )}
+                      {wallet?.active&&<div className="space-y-3 mt-4 border-t border-slate-400/30 pt-3">
+                        {wallet.balanceCents>0&&<div><label className="block text-sm font-bold dark:text-white">AllCoins ({(wallet.balanceCents/100).toFixed(2).replace('.',',')} disponíveis)</label><div className="flex gap-2"><input className="min-w-0 flex-1 p-2 rounded-lg border dark:bg-slate-700 dark:text-white" type="number" min="0" max={Math.min(wallet.balanceCents/100,total)} step=".01" disabled={!!appliedCoupon} value={coinInput} onChange={e=>setCoinInput(e.target.value)}/><button className="text-sm font-bold px-2" disabled={!!appliedCoupon} onClick={()=>setCoinInput(String(Math.min(wallet.balanceCents/100,total)))}>Usar máximo</button></div><small>Não acumula com cupões. Serão usados {(usedCoins/100).toFixed(2)} AllCoins.</small></div>}
+                        {!wallet.associated&&!wallet.pendingInvite&&<label className="block text-sm font-bold dark:text-white">Código de recomendação (opcional)<input className="block w-full p-2 rounded-lg border dark:bg-slate-700 dark:text-white" value={referralCode} maxLength={12} onChange={e=>setReferralCode(e.target.value.toUpperCase())} placeholder="Código de embaixador"/><small className="font-normal">Novos clientes: 100 AllPoints na primeira compra elegível de pelo menos 50 €.</small></label>}
+                      </div>}
                       {couponError && <p className="text-xs text-red-500 mt-2 flex items-center gap-1"><AlertCircle size={12}/> {couponError}</p>}
                   </div>
               )}

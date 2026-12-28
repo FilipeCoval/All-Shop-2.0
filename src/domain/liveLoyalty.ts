@@ -1,3 +1,4 @@
+import { progressBetween } from './loyaltyJourney.js';
 import { ambassadorContribution } from './ambassadorContribution.js';
 import { resolveOrderInventoryUnits, receivedCashbackPerUnit } from './orderProductValuation.js';
 import { afterSalesImpact, type AfterSalesCase } from './afterSales.js';
@@ -152,6 +153,7 @@ export function publicLoyaltyProgress(confirmed: OrderAssessment[], legacyTier: 
   const target = next === 'Prata' ? 25000 : next === 'Ouro' ? 60000 : next ? CONTRIBUTION_TARGETS[next as keyof typeof CONTRIBUTION_TARGETS] : 0;
   const current = next === 'Prata' || next === 'Ouro' ? projection.paidCents : projection.projectedContributionCents;
   // Upper tiers use private margins. Never send the actual euro amounts, even indirectly at cent precision.
-  const progress = target > 0 ? Math.min(100, Math.max(0, Math.floor(current / target * 10) * 10)) : 100;
+  const from = next === 'Ouro' ? 25000 : next === 'Diamante' ? CONTRIBUTION_TARGETS.Platina : next === 'Mestre' ? CONTRIBUTION_TARGETS.Diamante : 0;
+  const progress = target > 0 ? Math.floor(progressBetween(current, from, target) / 10) * 10 : 100;
   return { projectedTier: projection.tier, nextTier: next, progress, confirmedOrders: projection.eligibleOrders };
 }

@@ -1,3 +1,8 @@
+import { loyaltyWritesEnabled } from '../loyaltyActivation.js';
+import { sendPushToUsers } from '../../../services/server/push-delivery.js';
+import { prepareSaleSettlement, prepareLoyaltyReversal } from '../loyaltyWallet.js';
+import { rewardProgress } from '../../domain/loyaltyRewards.js';
+import { LOYALTY_PROFILE_COLLECTION } from '../../domain/loyaltyProfile.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { DocumentSnapshot, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
@@ -79,8 +84,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
         const profile = await tx.get(db.collection('users').doc(uid));
         return publicLoyaltyProgress([], profile.data()?.tier);
       }
-      const [profile, reviews] = await Promise.all([
-        tx.get(db.collection('users').doc(uid)), tx.get(db.collection(COLLECTION).where('userId', '==', uid)),
+      const [profile, reviews, wallet] = await Promise.all([
+        tx.get(db.collection('users').doc(uid)), tx.get(db.collection(COLLECTION).where('userId', '==', uid)), tx.get(db.collection(LOYALTY_PROFILE_COLLECTION).doc(uid)),
       ]);
       const verified: OrderAssessment[] = [];
       for (const saved of reviews.docs) {
@@ -103,7 +108,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
         try { assessment = assessLoyaltyOrder(orderFrom(orderDoc), lots.map(lotFrom), [], now(), actualFreight(orderDoc, freightDoc.data() as Freight | undefined)); } catch { continue; }
         if (assessment.state === 'eligible' && fingerprint(orderDoc, assessment) === review.fingerprint) verified.push(assessment);
       }
-      return publicLoyaltyProgress(verified, profile.data()?.tier);
+      return wallet.data()?.activeTierConfirmed?rewardProgress(wallet.data()!,now()):publicLoyaltyProgress(verified, profile.data()?.tier);
     }, { readOnly: true });
     return response.status(200).json({ success: true, progress });
   }
@@ -111,16 +116,19 @@ export default async function handler(request: VercelRequest, response: VercelRe
   const admin = await (dependencies.authenticateAdmin ?? requireAdmin)(request);
   if (action !== 'list' && action !== 'verify' && action !== 'revoke' && action !== 'record_freight') throw new ApiError(400, 'Operação desconhecida.');
   if (now() < LOYALTY_2027_START && action !== 'list' && action !== 'revoke') throw new ApiError(409, 'O programa só abrange encomendas criadas a partir de 1 de janeiro de 2027.');
+  if (action === 'verify' && !loyaltyWritesEnabled()) throw new ApiError(409, 'A atribuição de novas recompensas ainda não está ativa.');
   if (action === 'revoke') {
     const id = cleanId(request.body?.orderId);
     if (!id) throw new ApiError(400, 'Encomenda inválida.');
-    await db.collection(COLLECTION).doc(reviewKey(id)).delete();
+    await db.runTransaction(async tx=>{const restore=await prepareLoyaltyReversal(db,tx,id,now());restore();tx.delete(db.collection(COLLECTION).doc(reviewKey(id)));});
     return response.status(200).json({ success: true });
   }
 
   // Reads and write are atomic for approval. Recompute everything on the server;
   // the browser provides only a reference, a displayed fingerprint and confirmation.
+  let notification:{uid:string;level:string;previousLevel:string;personal:number;referral:number;referrerUid:string|null;qualification:boolean}|null=null;
   const rows = await db.runTransaction(async tx => {
+    notification=null;
     const [orders, lots, cases, reviewed, freightDocs, receiptDocs] = await Promise.all([
       tx.get(db.collection('orders')), tx.get(db.collection('products_inventory')),
       tx.get(db.collection('order_after_sales')), tx.get(db.collection(COLLECTION)), tx.get(db.collection(FREIGHT_COLLECTION)), tx.get(db.collection(RECEIPT_COLLECTION)),
@@ -138,6 +146,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
       if (!Number.isSafeInteger(cents) || cents < 0 || cents > 1000000 || request.body?.confirmed !== true) throw new ApiError(400, 'Indique o custo comprovado dos portes em cêntimos.');
       const key = reviewKey(row.id);
       if (actualFreight(orders.docs.find(doc => doc.id === row.documentId)!, freight.get(key)) === cents) return rows;
+      const reverse=await prepareLoyaltyReversal(db,tx,row.id,now());
+      reverse();
       const record: Freight = { orderId: row.id, documentId: row.documentId, cents, recordedAt: new Date(now()).toISOString(), recordedBy: admin.uid };
       tx.set(db.collection(FREIGHT_COLLECTION).doc(key), record);
       freight.set(key, record);
@@ -149,6 +159,10 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const user = await tx.get(db.collection('users').doc(row.userId));
     if (!user.exists || user.data()?.isGuest || user.data()?.isMerged) throw new ApiError(409, 'Não existe uma conta de cliente ativa associada por UID.');
     if (!row.verified) {
+      const currentReceipt=receipts.get(row.id)?.data();
+      const settlement=await prepareSaleSettlement(db,tx,row,currentReceipt,user.data()?.tier,now());
+      settlement.apply();
+      if(settlement.changed&&settlement.level)notification={uid:row.userId,level:settlement.level,previousLevel:settlement.previousLevel!,personal:settlement.personal!,referral:settlement.referral!,referrerUid:settlement.referrerUid||null,qualification:!!settlement.qualification};
       const review: Review = { orderId: row.id, orderDocumentId: row.documentId, userId: row.userId,
         fingerprint: row.fingerprint, lotIds: row.lotIds, confirmedAt: new Date(now()).toISOString(), confirmedBy: admin.uid };
       tx.set(db.collection(COLLECTION).doc(reviewKey(row.id)), review);
@@ -156,5 +170,12 @@ export default async function handler(request: VercelRequest, response: VercelRe
     }
     return rows;
   }, action === 'list' ? { readOnly: true } : undefined);
+  const event=notification as {uid:string;level:string;previousLevel:string;personal:number;referral:number;referrerUid:string|null;qualification:boolean}|null;
+  if(event){try{const buyer=await db.collection('users').doc(event.uid).get();const link='https://www.all-shop.net/#allpoints';
+    if(event.level!==event.previousLevel)await sendPushToUsers(db,[buyer],{title:'Novo escalão All-Shop',body:'O teu escalão foi atualizado para '+event.level+'.',link,data:{type:'loyalty_level'}});
+    if(event.personal>0)await sendPushToUsers(db,[buyer],{title:'Recebeste AllCoins',body:(event.personal/100).toFixed(2).replace('.',',')+' AllCoins na tua carteira.',link,data:{type:'allcoins'}});
+    if(event.qualification)await sendPushToUsers(db,[buyer],{title:'Convite confirmado',body:'Recebeste 100 AllPoints pela primeira compra elegível.',link,data:{type:'referral'}});
+    if(event.referrerUid&&event.referral>0){const ambassador=await db.collection('users').doc(event.referrerUid).get();await sendPushToUsers(db,[ambassador],{title:'Recompensa de recomendação',body:'Tens novos AllCoins na tua carteira.',link,data:{type:'referral'}});}
+  }catch{console.warn('[loyalty] Não foi possível enviar a notificação após confirmação.');}}
   return response.status(200).json({ success: true, rows });
 }

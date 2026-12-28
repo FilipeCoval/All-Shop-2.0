@@ -71,3 +71,16 @@ html.dark .lp-app .lp-error{color:#fca5a5}
 
 .lp-level-labels{display:flex;justify-content:space-between;font-size:11px;gap:4px;color:#e2e8f0;margin-top:8px}.lp-benefit-tabs{display:flex;flex-wrap:wrap;gap:9px;margin:20px 0}.lp-campaign-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:15px 0 0}.lp-level-medals{border-top:1px solid var(--border);padding-top:12px;margin-top:8px}.lp-muted{color:var(--muted);font-size:13px;margin:12px 0!important}.lp-campaign-grid .lp-reward{align-items:flex-start}.lp-campaign-grid .lp-btn{margin-top:5px}.lp-empty .lp-btn{margin-top:12px}.lp-app.lp-compact{min-height:0}
 @media(max-width:600px){.lp-campaign-grid{grid-template-columns:1fr}.lp-level-labels{font-size:9px;overflow-wrap:anywhere;gap:2px}.lp-benefit-tabs .lp-btn{white-space:normal;flex:1 1 124px}}
+
+/* Milestones share the same horizontal coordinates as the cumulative track. */
+.lp-journey-track{position:relative;overflow:visible;margin:0 2px}
+.lp-journey-track b{position:absolute;top:50%;width:11px;height:11px;border:2px solid #536173;background:#536173;border-radius:50%;transform:translate(-50%,-50%)}
+.lp-journey-track b.reached{background:#ffe5a7;border-color:#e4b54d}
+.lp-journey-labels{position:relative;display:block;height:19px;margin:9px 2px 0}
+.lp-journey-labels span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
+.lp-journey-labels span:first-child{transform:none}
+.lp-journey-labels span:last-child{transform:translateX(-100%)}
+.lp-journey-labels span.reached{color:#ffe5a7;font-weight:650}
+.lp-journey-labels span[aria-current=step]{font-weight:800;text-decoration:underline;text-underline-offset:3px}
+.lp-hero .lp-hero-progress p{max-width:none;line-height:1.55}
+@media(max-width:600px){.lp-journey-labels{font-size:9px}}

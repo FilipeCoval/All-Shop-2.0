@@ -147,7 +147,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
   const tierMap: Record<UserTier, keyof typeof LOYALTY_TIERS> = {
     'Bronze': 'BRONZE',
     'Prata': 'SILVER',
-    'Ouro': 'GOLD'
+    'Ouro': 'GOLD', Platina: 'GOLD', Diamante: 'GOLD', Mestre: 'GOLD'
   };
 
   // CHECK PERMISSION AND TOKEN ON MOUNT
