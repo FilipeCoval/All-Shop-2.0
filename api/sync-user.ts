@@ -62,7 +62,7 @@ export default async function handler(req: Request, res: Response) {
 
       const orderMap = new Map<string, any>();
       byUserSnapshot.docs.forEach((snapshot) => orderMap.set(snapshot.id, snapshot));
-      const guestOrders = byEmailSnapshot.docs.filter((snapshot) => {
+      const guestOrders = (identity.emailVerified ? byEmailSnapshot.docs : []).filter((snapshot) => {
         const data = snapshot.data() || {};
         return !data.userId || data.userId === identity.userId;
       });
@@ -72,7 +72,7 @@ export default async function handler(req: Request, res: Response) {
       const totalSpent = roundMoney(allOrders
         // A pré-reserva só assegura uma vaga e um preço: não é receita, não
         // soma pontos nem altera o nível do cliente antes de ser entregue.
-        .filter((snapshot) => !['Cancelado', 'A confirmar'].includes(String(snapshot.data()?.status || '')) && snapshot.data()?.preorder?.kind !== 'PREORDER')
+        .filter((snapshot) => !['Cancelado', 'A confirmar', 'Devolvido'].includes(String(snapshot.data()?.status || '')) && snapshot.data()?.preorder?.kind !== 'PREORDER')
         .reduce((sum, snapshot) => sum + Number(snapshot.data()?.total || 0), 0));
       const profile=profileSnapshot.data();
       const tier = greaterTier(profile?.activeTierConfirmed?profile.activeTier:legacyLevel(userSnapshot.data()?.tier),determineTier(totalSpent));

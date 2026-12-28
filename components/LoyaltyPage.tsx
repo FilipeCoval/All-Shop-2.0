@@ -172,8 +172,8 @@ export default function LoyaltyPage({ user, onUpdateUser, onOpenLogin, isEmbedde
       <div className="lp-benefits-grid">
         <article className="lp-reward"><Gift size={22}/><h3>Faça compras</h3><p>1 ponto por euro elegível no Bronze, 1,25× na Prata e 1,5× desde Ouro.</p></article>
         <article className="lp-reward"><Star size={22}/><h3>Avalie produtos</h3><p>15 pontos por avaliação, 30 se incluir foto.</p></article>
-        <article className="lp-reward"><Calendar size={22}/><h3>Aniversário</h3><p>100 pontos no aniversário.</p></article>
-        {!wallet?.active&&<article className="lp-reward"><Share2 size={22}/><h3>Convide amigos</h3><p>Programa atual: 50 pontos para quem convida e 25 para quem se regista. O novo programa ainda não está ativo.</p><button className="lp-inline-link" onClick={() => void share()}>{copied.startsWith(SHARE_URL) ? 'Link copiado' : 'Partilhar convite'} <ArrowRight size={16}/></button></article>}
+        <article className="lp-reward"><Calendar size={22}/><h3>Aniversário</h3><p>100 pontos uma vez por ano, quando iniciares sessão no dia do aniversário e tiveres a data de nascimento registada.</p></article>
+        {!launched&&<article className="lp-reward"><Share2 size={22}/><h3>Convide amigos</h3><p>Programa atual: 50 pontos para quem convida e 25 para o novo cliente, após confirmar o email e iniciar sessão até ao final de 2026.</p><button className="lp-inline-link" onClick={() => void share()}>{copied.startsWith(SHARE_URL) ? 'Link copiado' : 'Partilhar convite'} <ArrowRight size={16}/></button></article>}
       </div>
     </section>
     <p className="lp-disclosure"><ShieldCheck size={16}/> Os AllCoins são descontos de loja, não dinheiro. Não podem ser comprados, transferidos nem levantados, nem utilizados juntamente com cupões, incluindo vouchers AllPoints. A recompensa pessoal corresponde a 1% do valor pago pelos produtos elegíveis, sem portes e após descontos; a de recomendação é 1% da contribuição real da venda. Aplicam-se a margem mínima e a validação dos custos. O novo programa não atribui recompensas a encomendas anteriores a 01/01/2027.</p>

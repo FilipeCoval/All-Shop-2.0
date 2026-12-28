@@ -51,7 +51,7 @@ export function storeCategoryBootstrap(): Plugin {
       order: 'post',
       async handler(_html, context) {
         if (!context.filename.endsWith('/index.html')) return [];
-        snapshot ??= fetchStoreCategories().catch(error => {
+        snapshot ??= process.env.ALLSHOP_OFFLINE_BUILD === "1" ? Promise.resolve(storeCategorySnapshot) : fetchStoreCategories().catch(error => {
           console.warn('Using last verified public category snapshot:', error.message);
           return storeCategorySnapshot;
         });

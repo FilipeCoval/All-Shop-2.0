@@ -13,7 +13,8 @@ import { calculateOrderProductValuation } from '../../domain/orderProductValuati
 import { buildShippingLabelDocument } from './shippingLabel';
 import { isPreorderStatusManaged } from './preorderRouting';
 import { amendmentBlocksDispatch } from '../../domain/orderAmendment';
-import { LOGO_URL, STORE_ADDRESS, STORE_NAME } from '../../../constants';
+import { LOGO_URL, STORE_NAME } from '../../../constants';
+import { STORE_ADDRESS } from '../../../storeAddress';
 import { AfterSalesPanel } from './AfterSalesPanel';
 import { afterSalesTotals, currentAfterSalesSerial, type AfterSalesCase } from '../../domain/afterSales';
 import { AdvancedToolsDisclosure } from './AdminAdvancedTools';

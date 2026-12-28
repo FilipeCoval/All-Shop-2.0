@@ -436,6 +436,7 @@ export interface PointHistory {
 }
 
 export interface Review {
+    verifiedPurchase?: boolean;
     id: string;
     productId: number;
     userId?: string; // ID do utilizador que fez a review

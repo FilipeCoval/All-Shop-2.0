@@ -1,3 +1,4 @@
+import { sendEmailVerification } from 'firebase/auth';
 import NotificationPreferences from './NotificationPreferences';
 import LiveAchievementCollection from '../src/features/achievements/LiveAchievementCollection';
 import React, { useState, useRef, useMemo, useEffect } from 'react';
@@ -10,7 +11,7 @@ import {
     History, Zap, TicketPercent, ShieldAlert, Bot, Sparkles, Headphones, Clock, MessageSquare, Scale, Copy, ExternalLink, Bell, BellOff, Send, ClipboardEdit
 } from 'lucide-react';
 import { STORE_NAME, LOGO_URL, LOYALTY_TIERS, LOYALTY_REWARDS, sanitizeNote } from '../constants';
-import { db, storage, requestPushPermission, pushPermission, modularDb } from '../services/firebaseConfig';
+import { auth, db, storage, requestPushPermission, pushPermission, modularDb } from '../services/firebaseConfig';
 import { collection, doc, updateDoc, addDoc, arrayUnion, arrayRemove, deleteField, onSnapshot, query, where, getDoc, runTransaction, getFirestore, writeBatch, getDocs } from 'firebase/firestore';
 import { ref, deleteObject, uploadBytes, getDownloadURL, uploadBytesResumable } from 'firebase/storage';
 
@@ -33,7 +34,7 @@ interface ClientAreaProps {
   user: User;
   orders: Order[];
   onLogout: () => void;
-  onUpdateUser: (user: Partial<User>) => void;
+  onUpdateUser: (user: Partial<User>) => void | Promise<void>;
   wishlist: number[];
   onToggleWishlist: (id: number) => void;
   onAddToCart: (product: Product, variant?: ProductVariant) => void;
@@ -102,6 +103,21 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
     birthday: user?.birthday || ''
   });
   const [profileSaved, setProfileSaved] = useState(false);
+  const [verificationMessage,setVerificationMessage]=useState('');
+  const [verificationBusy,setVerificationBusy]=useState(false);
+  const [emailVerified,setEmailVerified]=useState(auth.currentUser?.emailVerified===true);
+  const verifyEmail=async()=>{
+    setVerificationBusy(true);
+    try {
+      const current=auth.currentUser;
+      if(!current)throw new Error('Inicia sessão novamente.');
+      await current.reload();
+      if(current.emailVerified){await current.getIdToken(true);setEmailVerified(true);window.dispatchEvent(new Event('allshop:orders-changed'));setVerificationMessage('Email confirmado. A atualizar as encomendas da conta.');}
+      else {await sendEmailVerification(current);setVerificationMessage('Enviámos o email de confirmação. Abre o link e volta a carregar neste botão.');}
+    }catch(error){setVerificationMessage('Não foi possível confirmar o email. Tenta novamente mais tarde.');}
+    finally{setVerificationBusy(false);}
+  };
+
   const [isAddingAddress, setIsAddingAddress] = useState(false);
   const [newAddress, setNewAddress] = useState<Address>({ id: '', alias: '', street: '', city: '', zip: '' });
   const [isRedeeming, setIsRedeeming] = useState<string | null>(null);
@@ -201,10 +217,10 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
       return [];
   };
 
-  const handleProfileSubmit = (e: React.FormEvent) => { 
+  const handleProfileSubmit = async (e: React.FormEvent) => { 
     e.preventDefault(); 
     // Enviar apenas os campos do formulário para evitar erros de undefined
-    onUpdateUser({ ...profileForm }); 
+    try { await onUpdateUser({ ...profileForm }); } catch { return; } 
     setProfileSaved(true); 
     setTimeout(() => setProfileSaved(false), 3000); 
   };
@@ -305,29 +321,8 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
     const [selectedFreebieForSelection, setSelectedFreebieForSelection] = useState<Product | null>(null);
     const [selectedVariantForFreebie, setSelectedVariantForFreebie] = useState<string>('');
 
-    const handleAddFreebieToOrder = async (order: Order, product: Product, variant?: string) => {
-        if (!onCheckout) return;
-
-        // Check for duplicates
-        const itemExists = order.items.some((item: any) => item.productId === product.id && item.selectedVariant === (variant || ''));
-        if (itemExists) {
-            alert("Esta oferta já foi adicionada ao seu pedido.");
-            return;
-        }
-
-        // 1. Update Order
-        const updatedOrder: Order = {
-            ...order,
-            items: [...order.items, { productId: product.id, name: product.name, price: 0, quantity: 1, selectedVariant: variant || '', image: product.image, addedAt: new Date().toISOString() }],
-            total: order.total // Freebie, price 0
-        };
-
-        // 2. Decrement User freebieQuota
-        onUpdateUser({ freebieQuota: Math.max(0, (user.freebieQuota || 0) - 1) });
-
-        // 3. Update Order in Firebase
-        await onCheckout(updatedOrder, true);
-        alert("Oferta adicionada com sucesso ao pedido!");
+    const addFreebieToCart = (product:Product, variant?:ProductVariant) => {
+        onAddToCart(product, variant);
         setSelectedFreebieForSelection(null);
     };
   
@@ -694,23 +689,17 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                 { (user.freebieQuota || 0) > 0 && (
                     <div className="bg-purple-50 dark:bg-purple-900/20 p-6 rounded-2xl border border-purple-200 dark:border-purple-800">
                         <h3 className="font-bold text-purple-900 dark:text-purple-300 mb-4 flex items-center gap-2"><Gift/> Ofertas Disponíveis ({user.freebieQuota})</h3>
+                        <p className="text-sm mb-3">Escolhe uma oferta para o carrinho. A quota é validada na confirmação da compra. Para acrescentar a um pedido já confirmado, contacta a equipa.</p>
                         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                             {publicProducts.filter(p => p.isFreebie).map(p => (
                                 <div key={p.id} className="bg-white dark:bg-slate-800 p-4 rounded-xl border dark:border-slate-700">
                                     <img src={p.image} className="w-full h-20 object-contain mb-2" alt={p.name}/>
                                     <p className="text-xs font-bold dark:text-white mb-2">{p.name}</p>
                                     <button className="w-full bg-purple-600 text-white text-xs font-bold py-2 rounded-lg" onClick={() => {
-                                        const pendingOrder = orders.find(o => o.status === 'Pendente' || o.status === 'Processamento');
-                                        if (pendingOrder) {
-                                            if (p.variants && p.variants.length > 0) {
-                                                setSelectedFreebieForSelection(p);
-                                                setSelectedVariantForFreebie(p.variants[0].name);
-                                            } else {
-                                                handleAddFreebieToOrder(pendingOrder, p);
-                                            }
-                                        } else {
-                                            alert("Não tem nenhuma encomenda pendente para adicionar a oferta.");
-                                        }
+                                        if (p.variants && p.variants.length > 0) {
+                                            setSelectedFreebieForSelection(p);
+                                            setSelectedVariantForFreebie(p.variants[0].name);
+                                        } else addFreebieToCart(p);
                                     }}>Escolher</button>
                                 </div>
                             ))}
@@ -737,8 +726,8 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                             <div className="flex gap-2">
                                 <button className="flex-1 bg-gray-200 py-2 rounded font-bold" onClick={() => setSelectedFreebieForSelection(null)}>Cancelar</button>
                                 <button className="flex-1 bg-purple-600 py-2 rounded font-bold text-white" onClick={() => {
-                                    const pendingOrder = orders.find(o => o.status === 'Pendente' || o.status === 'Processamento');
-                                    if (pendingOrder) handleAddFreebieToOrder(pendingOrder, selectedFreebieForSelection, selectedVariantForFreebie);
+                                    const variant=selectedFreebieForSelection.variants?.find(v=>v.name===selectedVariantForFreebie);
+                                    if(variant)addFreebieToCart(selectedFreebieForSelection,variant);
                                 }}>Confirmar</button>
                             </div>
                         </div>
@@ -1132,7 +1121,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                       <form onSubmit={handleProfileSubmit} className="p-8 space-y-6">
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                               <div><label className="block text-xs font-bold text-gray-500 dark:text-slate-400 uppercase mb-2">Nome Completo</label><input type="text" required value={profileForm.name} onChange={e => setProfileForm({...profileForm, name: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary outline-none text-gray-900 dark:text-white" /></div>
-                              <div><label className="block text-xs font-bold text-gray-500 dark:text-slate-400 uppercase mb-2">Email</label><input type="email" disabled value={profileForm.email} className="w-full p-3 bg-gray-100 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700 rounded-xl text-gray-500 dark:text-slate-500 cursor-not-allowed" /></div>
+                              <div><label className="block text-xs font-bold text-gray-500 dark:text-slate-400 uppercase mb-2">Email</label><input type="email" disabled value={profileForm.email} className="w-full p-3 bg-gray-100 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700 rounded-xl text-gray-500 dark:text-slate-500 cursor-not-allowed" />{!emailVerified&&<div className="mt-2 text-sm"><p>Confirma o email para associar compras anteriores efetuadas como convidado.</p><button type="button" disabled={verificationBusy} onClick={()=>void verifyEmail()} className="text-primary underline font-semibold">Confirmar email</button></div>}{verificationMessage&&<p role="status" className="text-sm mt-2">{verificationMessage}</p>}</div>
                               <div><label className="block text-xs font-bold text-gray-500 dark:text-slate-400 uppercase mb-2">Telemóvel</label><input type="tel" value={profileForm.phone} onChange={e => setProfileForm({...profileForm, phone: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary outline-none text-gray-900 dark:text-white" /></div>
                               <div><label className="block text-xs font-bold text-gray-500 dark:text-slate-400 uppercase mb-2">NIF (para faturas)</label><input type="text" value={profileForm.nif} onChange={e => setProfileForm({...profileForm, nif: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary outline-none text-gray-900 dark:text-white" /></div>
                               <div><label className="block text-xs font-bold text-gray-500 dark:text-slate-400 uppercase mb-2">Data de Nascimento</label><input type="date" value={profileForm.birthday} onChange={e => setProfileForm({...profileForm, birthday: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary outline-none text-gray-900 dark:text-white" /></div>

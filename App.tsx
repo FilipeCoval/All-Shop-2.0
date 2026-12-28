@@ -70,7 +70,7 @@ import { usePublicProducts } from './hooks/usePublicProducts';
 const loadSupabaseSync = () => import('./services/supabaseSync').then(module => module.supabaseSync);
 const LoyaltyPage = lazy(() => import('./components/LoyaltyPage'));
 import { trackVisit } from './services/analyticsService';
-import { reserveStock, refreshExpiredCartStock, finalizeOrder, saveOrderDraft, syncCurrentUser } from './services/api';
+import { reserveStock, refreshExpiredCartStock, finalizeOrder, saveOrderDraft, syncCurrentUser, loyaltyProfileRequest } from './services/api';
 import { CART_STORAGE_KEY, restoreCart, isCartReservationExpired } from './src/domain/cartReservation';
 import { readStoreRoute, normalizedStoreUrl, productPath, STORE_ORIGIN } from './src/domain/storeRoutes';
 import { HOME_TITLE, HOME_DESCRIPTION, SHARE_IMAGE, productMetadata, findSeoVariant } from './src/domain/productSeo';
@@ -306,7 +306,7 @@ const App: React.FC = () => {
                 const userDoc = await getDoc(userDocRef);
                 if (!userDoc.exists()) {
                     const basicUser: User = { uid: firebaseUser.uid, name: firebaseUser.displayName || 'Cliente', email: firebaseUser.email, addresses: [], wishlist: [], totalSpent: 0, tier: 'Bronze', loyaltyPoints: 0, pointsHistory: [] };
-                    await setDoc(userDocRef, basicUser);
+                    await setDoc(userDocRef, {uid:basicUser.uid,name:basicUser.name,email:basicUser.email}, {merge:true});
                 }
 
                 // Encomendas, adoção de pedidos de convidado e pontos são sincronizados
@@ -573,26 +573,26 @@ const App: React.FC = () => {
   };
 
   const handleUpdateUser = async (updatedData: Partial<User>) => {
-    if (user?.uid) {
-        // FIX 1: OPTIMISTIC UI UPDATE
-        // Atualiza o estado local IMEDIATAMENTE para a interface reagir
-        const updatedUser = user ? { ...user, ...updatedData } : null;
-        setUser(updatedUser);
-
-        // FIX 2: Sanitizar dados antes de enviar ao Firebase
-        const cleanData = JSON.parse(JSON.stringify(updatedData));
-        
-        await updateDoc(doc(modularDb, "users", user.uid), cleanData)
-            .catch(err => {
-                console.error("Update failed, rolling back UI:", err);
-            });
-        
-        // Supabase Backup Sync
-        if (updatedUser) {
-            void loadSupabaseSync().then(sync => sync.saveUser(updatedUser));
-        }
+    if (!user?.uid) return;
+    const editable = new Set(['name','phone','nif','addresses','wishlist','photoURL','birthday','notificationsEnabled','notificationPreferences','deviceTokens','fcmToken']);
+    const cleanData = Object.fromEntries(Object.entries(updatedData).filter(([key,value]) => editable.has(key) && value !== undefined));
+    if (Object.keys(cleanData).length) {
+      try { await updateDoc(doc(modularDb, 'users', user.uid), cleanData);
+      const saved = await getDoc(doc(modularDb,'users',user.uid));
+      if(saved.exists())void loadSupabaseSync().then(sync=>sync.saveUser(saved.data() as User)).catch(()=>{}); }
+      catch (err) { console.error('Não foi possível guardar o perfil:', err); alert('Não foi possível guardar as alterações. Tenta novamente.'); throw err; }
     }
+    // Server-assigned balances arrive via the authenticated profile listener.
+    // Never echo them back as browser writes.
   };
+
+  useEffect(() => {
+    if (!user?.uid || !user.birthday) return;
+    const claim=()=>{void loyaltyProfileRequest('claim_birthday').catch(()=>{});};
+    claim();
+    const id=window.setInterval(claim,60*60*1000);
+    return()=>window.clearInterval(id);
+  },[user?.uid,user?.birthday]);
 
   const handleLogout = async () => {
     try { await disconnectPushDevice(); await auth.signOut(); setUser(null); window.location.hash = '/'; }
@@ -645,8 +645,7 @@ const App: React.FC = () => {
 
   const handleAddReview = async (newReview: Review) => {
       setReviews(prev => [newReview, ...prev]);
-      try { await setDoc(doc(modularDb, "reviews", newReview.id), newReview); }
-      catch (e) { console.error("Erro review:", e); }
+      // Review and its reward were already committed by the server.
   };
 
   const cartTotal = useMemo(() => cartItems.reduce((acc, item) => acc + (item.price * item.quantity), 0), [cartItems]);

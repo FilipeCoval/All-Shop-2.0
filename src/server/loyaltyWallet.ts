@@ -53,6 +53,17 @@ export async function prepareLoyaltyCheckout(db:Firestore,tx:Transaction,uid:str
   }};
 }
 
+// Registered preorders and explicitly linked new manual orders capture the same
+// eligibility at creation, not when delivered or subsequently reconciled.
+export async function prepareRegisteredSaleProof(db:Firestore,tx:Transaction,uid:string|null|undefined,orderId:string,now:number,source:'preorder'|'manual'){
+  const plan=await prepareLoyaltyCheckout(db,tx,uid,0,undefined,0,false,now,orderId);
+  if(!uid||!plan.eligibility)return ()=>{};
+  const ref=receiptRef(db,orderId);
+  const existing=await tx.get(ref);
+  if(existing.exists)throw Error('Já existe um registo de elegibilidade para esta referência.');
+  return ()=>tx.create(ref,{version:1,loyaltyVersion:2,source,userId:uid,orderId,eligibility:plan.eligibility,coinsUsedCents:0,recordedAt:FieldValue.serverTimestamp()});
+}
+
 type Award={userId:string;personal:number;referrerUid:string|null;referral:number;paid:number;contribution:number;qualification:boolean;revision:number;active:boolean;at:string};
 export async function prepareSaleSettlement(db:Firestore,tx:Transaction,row:OrderAssessment,receipt:CheckoutReceipt|undefined,legacy:unknown,now:number){
   if(!loyaltyWritesEnabled())throw Error('A atribuição de novas recompensas está desativada.');

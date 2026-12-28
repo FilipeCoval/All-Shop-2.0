@@ -15,8 +15,8 @@ import type { AfterSalesCase } from '../../domain/afterSales.js';
 const COLLECTION = 'loyalty_verified_orders_v1';
 const FREIGHT_COLLECTION = 'loyalty_actual_freight_v1';
 const RECEIPT_COLLECTION = 'loyalty_checkout_receipts_v1';
-// Accept only a server-recorded checkout after the launch boundary. Orders without
-// this proof (including manual orders/preorders) remain blocked pending integration.
+// Accept only a server-recorded sale after the launch boundary. Eligible new
+// checkouts, registered preorders and explicitly linked manual orders share this proof.
 function hasNewCheckoutProof(order: LoyaltyOrder, doc: DocumentSnapshot | undefined, now: number) {
   const data = doc?.data();
   const created = data?.recordedAt?.toMillis?.();

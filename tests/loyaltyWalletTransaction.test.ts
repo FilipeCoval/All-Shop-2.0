@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {prepareLoyaltyCheckout,prepareSaleSettlement,prepareLoyaltyReversal,setAmbassador} from '../src/server/loyaltyWallet';
+import {prepareLoyaltyCheckout,prepareSaleSettlement,prepareLoyaltyReversal,setAmbassador,prepareRegisteredSaleProof} from '../src/server/loyaltyWallet';
 import type {OrderAssessment} from '../src/domain/liveLoyalty';
 const now=Date.parse('2027-02-01T10:00:00Z');
 const store=new Map<string,any>();
@@ -55,3 +55,16 @@ put('loyalty_checkout_receipts_v1/AS-c',{loyaltyVersion:2,userId:'ambassador',co
 await db.runTransaction(async(tx:any)=>{const reverse=await prepareLoyaltyReversal(db,tx,'AS-c',now,true);reverse();});
 assert.equal(store.get(p+'ambassador').balanceCents,before);
 console.log('Wallet transactions: invite, first purchase, automatic direct referral, one-time bonus, award reversal, idempotent wallet restoration passed.');
+
+// New manual and registered preorder paths capture eligibility, not credits.
+const proofBalance=store.get(p+'ambassador').balanceCents;
+for(const [id,source] of [['AS-manual','manual'],['AS-preorder','preorder']] as const){
+  await db.runTransaction(async(tx:any)=>{const apply=await prepareRegisteredSaleProof(db,tx,'ambassador',id,now,source);apply();});
+  const proof=store.get('loyalty_checkout_receipts_v1/'+id);
+  assert.equal(proof.userId,'ambassador');assert.equal(proof.source,source);assert.equal(proof.loyaltyVersion,2);
+  assert.equal(proof.eligibility.buyerMestre,true);assert.equal(proof.coinsUsedCents,0);
+  await assert.rejects(db.runTransaction(async(tx:any)=>{const apply=await prepareRegisteredSaleProof(db,tx,'ambassador',id,now,source);apply();}),/Já existe/);
+}
+await db.runTransaction(async(tx:any)=>{const apply=await prepareRegisteredSaleProof(db,tx,'ambassador','AS-before',Date.parse('2026-12-31T23:59:59Z'),'manual');apply();});
+assert(!store.has('loyalty_checkout_receipts_v1/AS-before'));assert.equal(store.get(p+'ambassador').balanceCents,proofBalance);
+console.log('Manual and preorder eligibility snapshots: no premature writes and no duplicate proof.');

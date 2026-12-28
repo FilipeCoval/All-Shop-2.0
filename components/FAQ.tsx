@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { HelpCircle, ChevronDown, ChevronUp, MessageCircle, Truck, CreditCard, ShieldCheck } from 'lucide-react';
 import { SELLER_PHONE } from '../constants';
+import { STORE_ADDRESS } from '../storeAddress';
 
 const FAQ: React.FC = () => {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
@@ -13,11 +14,11 @@ const FAQ: React.FC = () => {
     },
     {
       question: "Quais são os métodos de pagamento aceites?",
-      answer: "Aceitamos os principais métodos de pagamento em Portugal: MB Way, Referência Multibanco, Cartões (Visa e Mastercard), Transferência Bancária e o nosso popular Pagamento à Cobrança (paga apenas quando o estafeta entregar a encomenda)."
+      answer: "Podes escolher MB Way, transferência bancária, pagamento à cobrança ou outro meio mediante acordo com a equipa."
     },
     {
       question: "Quanto tempo demora a entrega?",
-      answer: "Para Portugal Continental, as entregas são feitas geralmente em 24h a 48h úteis após o envio. Para as Ilhas, o prazo pode variar entre 3 a 5 dias úteis."
+      answer: "Para Portugal continental, a entrega é normalmente estimada em 1–3 dias úteis após expedição. Confirma o prazo com a equipa, especialmente para pré-reservas e artigos a caminho."
     },
     {
       question: "Os produtos têm garantia?",
@@ -25,7 +26,7 @@ const FAQ: React.FC = () => {
     },
     {
       question: "Posso levantar a encomenda em mão?",
-      answer: "Sim, temos opção de entrega em mão na zona de Lisboa mediante agendamento prévio. Ao falar connosco no checkout, indique essa preferência."
+      answer: `Sim, o levantamento é gratuito mediante combinação prévia em ${STORE_ADDRESS.street}, ${STORE_ADDRESS.zip} ${STORE_ADDRESS.city}. Escolhe levantamento no checkout.`
     },
     {
       question: "Enviam o número de seguimento (Tracking)?",
@@ -75,7 +76,7 @@ const FAQ: React.FC = () => {
           <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm text-center">
               <CreditCard className="mx-auto text-green-500 mb-3" size={24} />
               <h3 className="font-bold text-gray-900">Vários Métodos</h3>
-              <p className="text-sm text-gray-500 mt-1">Cartão, MB Way e Cobrança</p>
+              <p className="text-sm text-gray-500 mt-1">MB Way, transferência e cobrança</p>
           </div>
           <div className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm text-center">
               <ShieldCheck className="mx-auto text-indigo-500 mb-3" size={24} />

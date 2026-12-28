@@ -5,6 +5,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { CartItem, UserCheckoutInfo, Order, Coupon, User, Product, ProductVariant } from '../types';
 import { X, Trash2, Check, Loader2, ChevronLeft, User as UserIcon, Clock, Tag, AlertCircle, Store, Truck, MapPin, Smartphone, Landmark, Banknote, Sparkles, PartyPopper, Info, Gift } from 'lucide-react';
 import { SELLER_PHONE, TELEGRAM_LINK } from '../constants';
+import { STORE_ADDRESS } from '../storeAddress';
 import { modularDb } from '../services/firebaseConfig';
 import { collection, query, where, getDocs, limit, doc, updateDoc } from 'firebase/firestore';
 import OrderTutorial from './OrderTutorial';
@@ -368,7 +369,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
     if (deliveryMethod === 'Pickup') {
         finalUserInfo.street = "Levantamento na Loja (All-Shop)";
         finalUserInfo.city = "Leiria";
-        finalUserInfo.zip = "2400-135";
+        finalUserInfo.zip = STORE_ADDRESS.zip;
         finalUserInfo.doorNumber = "-";
     }
 
@@ -726,10 +727,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
                                   <h4 className="font-bold text-green-800 dark:text-green-300 text-sm">Ponto de Recolha</h4>
                                   <p className="text-green-700 dark:text-green-400 text-sm mt-1">
                                       All-Shop Store<br/>
-                                      Rua Dr. José Jardim, Lote 5<br/>
-                                      Leiria, Portugal
+                                      {STORE_ADDRESS.street}<br/>
+                                      {STORE_ADDRESS.zip} {STORE_ADDRESS.city}, {STORE_ADDRESS.country}
                                   </p>
-                                  <p className="text-xs text-green-600 dark:text-green-500 mt-2 font-medium">Horário: Seg-Sex, 10h-19h</p>
+                                  <p className="text-xs text-green-600 dark:text-green-500 mt-2 font-medium">Levantamento mediante combinação com a equipa.</p>
                               </div>
                           </div>
                       </div>
