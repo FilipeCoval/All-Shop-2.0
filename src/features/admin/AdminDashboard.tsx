@@ -77,6 +77,7 @@ const tabDescriptions: Record<AdminTab, string> = {
 };
 
 export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }: AdminDashboardProps) {
+  const [campaignTab,setCampaignTab]=useState(false);
   const [tab, setTab] = useState<AdminTab>(() => tabFromLocation());
   const [data, setData] = useState<AdminSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -325,7 +326,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
         {data && tab === 'orders' && <OrdersSection orders={data.orders.filter((order) => !isPreorderWorkflowOrder(order))} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} />}
         {data && tab === 'preorders' && <PreordersSection orders={data.orders} users={data.users} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} />}
         {data && tab === 'clients' && <ClientsSection users={data.users} search={search} onOpen={(user) => setActionTarget({ kind: 'client', value: user })} />}
-        {data && tab === 'coupons' && <><CouponsSection coupons={data.coupons} products={data.products} search={search} onCreate={() => setActionTarget({ kind: 'coupon', value: null })} onEdit={(coupon) => setActionTarget({ kind: 'coupon', value: coupon })} /><Suspense fallback={null}><LiveCampaignMargin data={data}/></Suspense></>}
+        {data && tab === 'coupons' && <div className="space-y-4"><div className="flex gap-2"><button className={campaignTab?'table-action':'heading-action'} onClick={()=>setCampaignTab(false)}>Cupões da loja</button><button className={campaignTab?'heading-action':'table-action'} onClick={()=>setCampaignTab(true)}>Campanhas e recompensas</button></div>{campaignTab&&<Suspense fallback={null}><LiveCampaignMargin data={data}/></Suspense>}<CouponsSection campaignMode={campaignTab} coupons={data.coupons.filter(c=>!!c.loyaltyCampaign===campaignTab)} products={data.products} search={search} onCreate={() => setActionTarget({ kind:'coupon',value:null,campaign:campaignTab })} onEdit={(coupon) => setActionTarget({ kind: 'coupon', value: coupon })} /></div>}
         {data && tab === 'support' && <SupportSection tickets={data.tickets} requests={data.requests} users={data.users} search={search} onTicket={(ticket) => setActionTarget({ kind: 'ticket', value: ticket })} onRequest={(request) => setActionTarget({ kind: 'request', value: request })} />}
         {data && tab === 'reviews' && <StoreReviewsSection reviews={data.storeReviews} onChanged={refresh} />}
         {data && tab === 'marketing' && <MarketingSection users={data.users} onSent={refresh} />}

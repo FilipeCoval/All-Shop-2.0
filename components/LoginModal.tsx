@@ -144,7 +144,7 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin }) => 
             
             // Check Referral System!
             const referrerId = localStorage.getItem('allshop_referrer');
-            if (referrerId && referrerId !== firebaseUser.uid) {
+            if (Date.now()<Date.parse('2027-01-01T00:00:00Z') && referrerId && !/^AS[A-Z0-9]{10}$/.test(referrerId) && referrerId !== firebaseUser.uid) {
                 // Give 50 points to inviter!
                 try {
                     await updateDoc(doc(modularDb, "users", referrerId), {

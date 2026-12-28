@@ -676,6 +676,7 @@ export default async function handler(req: Request, res: Response) {
         confirmationDeadlineAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
         storeShippingCost: 5.4,
         ...(requestedCoupon ? { couponCode: requestedCoupon } : {}),
+        hasNewLoyaltyTerms: !!(req.body?.order?.allCoinsUsedCents || req.body?.order?.referralCode),
         ...(Number.isFinite(requestedDiscount) && requestedDiscount > 0 ? { discountValue: roundMoney(Math.min(requestedDiscount, total)) } : {}),
         schemaVersion: 2,
       };

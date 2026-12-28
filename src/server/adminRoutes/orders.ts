@@ -1,3 +1,5 @@
+import { prepareLoyaltyReversal } from '../loyaltyWallet.js';
+import { loyaltyMultiplier, greaterTier } from '../../domain/loyaltyRewards.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -143,6 +145,8 @@ type ManualConfirmationContext = {
  * or serial number is selected here; that still happens during preparation.
  */
 async function prepareManualConfirmation(transaction: Transaction, database: ReturnType<typeof getAdminDb>, orderId: string, order: DocumentData): Promise<ManualConfirmationContext[]> {
+  if(order.hasNewLoyaltyTerms||order.allCoinsUsedCents)throw new ApiError(409,'O cliente tem de confirmar esta encomenda no carrinho para validar os AllCoins ou a recomendação.');
+  if(order.couponCode){const coupon=await transaction.get(database.collection('coupons').where('code','==',String(order.couponCode)).limit(1));if(coupon.docs.some(d=>d.data().loyaltyCampaign))throw new ApiError(409,'O cliente tem de confirmar esta campanha pelo carrinho.');}
   const grouped = new Map<string, { productId: number; quantity: number; variant: string }>();
   for (const item of cleanItems(order)) {
     const key = `${item.productId}:${normalizeVariant(item.variant)}`;
@@ -543,6 +547,14 @@ export default async function handler(request: VercelRequest, response: VercelRe
 
       if (!orderSnapshot.exists) throw new ApiError(404, 'Encomenda não encontrada.');
       const order = orderSnapshot.data() ?? {};
+      let reverseLoyalty=()=>{};
+      if(action==='set_status'&&['Cancelado','Devolvido'].includes(String(request.body?.status)))reverseLoyalty=await prepareLoyaltyReversal(database,transaction,orderId,Date.now(),true);
+      if(action==='review_request'&&request.body?.decision==='approve'){
+        const cancellation=request.body?.requestKind==='cancellation';
+        const req=order[cancellation?'cancellationRequest':'returnRequest'];
+        const full=cancellation&&(req?.type!=='PARCIAL'||(Array.isArray(req?.items)&&req.items.reduce((n:number,i:DocumentData)=>n+Number(i.quantity||0),0)>=cleanItems(order).reduce((n,i)=>n+i.quantity,0)));
+        reverseLoyalty=await prepareLoyaltyReversal(database,transaction,orderId,Date.now(),full);
+      }
       if (Number(order.afterSalesCount ?? 0) > 0 && (
         ['correct_fulfillment_serials', 'delete_cancelled_order', 'cancel_preorder'].includes(action)
         || (action === 'set_status' && !['Enviado', 'Entregue'].includes(String(request.body?.status)))
@@ -912,7 +924,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
         if (!correctingSerials && preorder?.kind === 'PREORDER') update.preorder = { ...preorder, status: 'FULFILLED', capacityHeld: false, capacityReleasedAt: now };
         if (userSnapshot?.exists && userRef) {
           const user = userSnapshot.data() ?? {};
-          const multiplier = user.tier === 'Ouro' ? 1.5 : user.tier === 'Prata' ? 1.25 : 1;
+          const multiplier = loyaltyMultiplier(user.tier);
           const points = Math.floor(Math.max(0, Number(order.total ?? 0)) * multiplier);
           transaction.update(userRef, { loyaltyPoints: Math.max(0, Number(user.loyaltyPoints ?? 0)) + points });
           update.pointsAwarded = true;
@@ -1007,14 +1019,14 @@ export default async function handler(request: VercelRequest, response: VercelRe
         if (userSnapshot?.exists && userRef) {
           const user = userSnapshot.data() ?? {};
           const total = Math.max(0, Number(order.total ?? 0));
-          const multiplier = user.tier === 'Ouro' ? 1.5 : user.tier === 'Prata' ? 1.25 : 1;
+          const multiplier = loyaltyMultiplier(user.tier);
           const points = Math.floor(total * multiplier);
           if (status === 'Entregue' && !order.pointsAwarded) {
             transaction.update(userRef, { loyaltyPoints: Math.max(0, Number(user.loyaltyPoints ?? 0)) + points });
             update.pointsAwarded = true;
           } else if (status === 'Cancelado') {
             const totalSpent = Math.max(0, Number(user.totalSpent ?? 0) - total);
-            transaction.update(userRef, { loyaltyPoints: Math.max(0, Number(user.loyaltyPoints ?? 0) - (order.pointsAwarded ? points : 0)), totalSpent, tier: totalSpent >= 600 ? 'Ouro' : totalSpent >= 250 ? 'Prata' : 'Bronze' });
+            transaction.update(userRef, { loyaltyPoints: Math.max(0, Number(user.loyaltyPoints ?? 0) - (order.pointsAwarded ? points : 0)), totalSpent, tier: greaterTier(user.tier,totalSpent >= 600 ? 'Ouro' : totalSpent >= 250 ? 'Prata' : 'Bronze') });
             if (order.pointsAwarded) update.pointsAwarded = false;
           }
         }
@@ -1064,8 +1076,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
           if (typeof order.userId === 'string' && order.userId) {
             const userRef = database.collection('users').doc(order.userId); const userSnapshot = await transaction.get(userRef);
             if (userSnapshot.exists) {
-              const user = userSnapshot.data() ?? {}; const totalSpent = Math.max(0, Number(user.totalSpent ?? 0) - refund); const multiplier = user.tier === 'Ouro' ? 1.5 : user.tier === 'Prata' ? 1.25 : 1;
-              transaction.update(userRef, { totalSpent, loyaltyPoints: Math.max(0, Number(user.loyaltyPoints ?? 0) - (order.pointsAwarded ? Math.floor(refund * multiplier) : 0)), tier: totalSpent >= 600 ? 'Ouro' : totalSpent >= 250 ? 'Prata' : 'Bronze' });
+              const user = userSnapshot.data() ?? {}; const totalSpent = Math.max(0, Number(user.totalSpent ?? 0) - refund); const multiplier = loyaltyMultiplier(user.tier);
+              transaction.update(userRef, { totalSpent, loyaltyPoints: Math.max(0, Number(user.loyaltyPoints ?? 0) - (order.pointsAwarded ? Math.floor(refund * multiplier) : 0)), tier: greaterTier(user.tier,totalSpent >= 600 ? 'Ouro' : totalSpent >= 250 ? 'Prata' : 'Bronze') });
               if (!partial && order.pointsAwarded) update.pointsAwarded = false;
             }
           }
@@ -1073,6 +1085,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
         }
       }
 
+      reverseLoyalty();
       applyRestock(transaction, restockContexts);
       applyQuantityRelease(transaction, database, quantityRelease);
       if (quantityRelease.length && update.status === 'Cancelado') update.stockReservationReleasedAt = now;

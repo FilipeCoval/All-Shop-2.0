@@ -19,6 +19,7 @@ const db: any = { collection: (name: string) => ({name, doc: (id: string) => ref
   runTransaction: async (body: (tx: any) => Promise<any>, options?: {readOnly?: boolean}) => {
     const writes: Array<() => void> = [];
     const result = await body({get: async (r: any) => { assert.equal(writes.length, 0); return r.path ? snapshot(r) : query(r); },
+      delete: (r:any) => {assert(!options?.readOnly);writes.push(()=>documents.delete(r.path));},
       set: (r: any, value: any) => { assert(!options?.readOnly); writes.push(() => put(r.path, value)); }});
     writes.forEach(write => write()); return result;
   }};

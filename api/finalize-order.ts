@@ -1,3 +1,6 @@
+import { loyaltyWritesEnabled } from '../src/server/loyaltyActivation.js';
+import { prepareLoyaltyCheckout } from '../src/server/loyaltyWallet.js';
+import { LOYALTY_2027_START } from '../src/domain/liveLoyalty.js';
 import { checkCampaign } from '../src/server/loyaltyCampaigns.js';
 import { excludedCampaignProduct } from '../src/domain/loyaltyCampaign.js';
 import type { Request, Response } from 'express';
@@ -252,7 +255,9 @@ return async function handler(req: Request, res: Response) {
         freebieUpdate = { ref: freebieUserRef, quota: Number(userSnapshot.data()?.freebieQuota || 0) - requestedFreebies };
       }
 
-      let discountValue = 0;
+      const loyalty = await prepareLoyaltyCheckout(firestore,transaction,identity.userId,req.body?.order?.allCoinsUsedCents,req.body?.order?.referralCode,Math.round(subtotal*100),!!req.body?.order?.couponCode,now,orderId);
+      let couponUse: {id:string;campaign:boolean;points:number}|null=null;
+      let discountValue = loyalty.coins/100;
       let couponCode: string | undefined;
       const requestedCouponCode = String(req.body?.order?.couponCode || '').trim().toUpperCase();
       if (requestedCouponCode) {
@@ -279,13 +284,22 @@ return async function handler(req: Request, res: Response) {
         discountValue = roundMoney(Math.max(0, Math.min(discountValue, couponBase)));
         couponCode = requestedCouponCode;
         const nextUsageCount = Number(coupon.usageCount || 0) + 1;
+        const campaignPoints=campaignCheck?.campaign.pointsCost||0;
+        if(campaignPoints){
+          const ref=firestore.collection('users').doc(identity.userId!);
+          const snapshot=await transaction.get(ref);
+          if(!snapshot.exists||Number(snapshot.data()?.loyaltyPoints||0)<campaignPoints)throw new Error('AllPoints insuficientes para esta recompensa.');
+          transaction.update(ref,{loyaltyPoints:FieldValue.increment(-campaignPoints),pointsHistory:FieldValue.arrayUnion({id:'campaign-'+orderId,date:new Date(now).toISOString(),amount:-campaignPoints,reason:'Recompensa '+coupon.code})});
+        }
+        couponUse={id:couponDoc.id,campaign:!!campaignCheck,points:campaignPoints};
         if(campaignCheck)transaction.set(campaignCheck.usage,{count:campaignCheck.used+1},{merge:true});
         transaction.update(couponDoc.ref, {
           usageCount: nextUsageCount,
-          ...(coupon.maxUsages && nextUsageCount >= Number(coupon.maxUsages) ? { isActive: false } : {}),
+          ...(coupon.maxUsages && nextUsageCount >= Number(coupon.maxUsages) ? { isActive: false, ...(loyaltyWritesEnabled()&&now>=LOYALTY_2027_START?{loyaltyAutoExhausted:true}:{}) } : {}),
         });
       }
 
+      loyalty.apply();
       const shippingCost = calculateShippingCost({
         subtotal: roundMoney(subtotal - discountValue),
         deliveryMethod: shippingInfo.deliveryMethod,
@@ -330,6 +344,7 @@ return async function handler(req: Request, res: Response) {
         storeShippingCost: 5.4,
         ...(discountValue > 0 ? { discountValue } : {}),
         ...(couponCode ? { couponCode } : {}),
+        ...(loyalty.coins ? {allCoinsUsedCents:loyalty.coins} : {}),
         schemaVersion: 2,
       };
       transaction.set(orderRef, {
@@ -339,6 +354,7 @@ return async function handler(req: Request, res: Response) {
       });
       transaction.set(receiptRef, {
         version: 1,
+        ...(loyaltyWritesEnabled()&&now>=LOYALTY_2027_START?{loyaltyVersion:2,eligibility:loyalty.eligibility,coinsUsedCents:loyalty.coins,couponUse}:{}),
         orderId,
         userId: identity.userId || null,
         recordedAt: FieldValue.serverTimestamp(),

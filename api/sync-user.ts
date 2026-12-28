@@ -1,3 +1,5 @@
+import { greaterTier, legacyLevel, loyaltyMultiplier } from '../src/domain/loyaltyRewards.js';
+import { LOYALTY_PROFILE_COLLECTION } from '../src/domain/loyaltyProfile.js';
 import type { Request, Response } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { db } from '../services/firebase-admin.js';
@@ -5,8 +7,8 @@ import { getRequestIdentity } from '../services/server/request-identity.js';
 
 const LOYALTY_TIERS = {
   BRONZE: { threshold: 0, multiplier: 1 },
-  SILVER: { threshold: 200, multiplier: 1.25 },
-  GOLD: { threshold: 500, multiplier: 1.5 },
+  SILVER: { threshold: 250, multiplier: 1.25 },
+  GOLD: { threshold: 600, multiplier: 1.5 },
 } as const;
 
 const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -51,10 +53,11 @@ export default async function handler(req: Request, res: Response) {
       // Query by email only avoids requiring a composite index. We filter old
       // guest orders in the transaction before adopting them.
       const byEmailQuery = firestore.collection('orders').where('shippingInfo.email', '==', identity.email);
-      const [userSnapshot, byUserSnapshot, byEmailSnapshot] = await Promise.all([
+      const [userSnapshot, byUserSnapshot, byEmailSnapshot, profileSnapshot] = await Promise.all([
         transaction.get(userRef),
         transaction.get(byUserQuery),
         transaction.get(byEmailQuery),
+        transaction.get(firestore.collection(LOYALTY_PROFILE_COLLECTION).doc(identity.userId!)),
       ]);
 
       const orderMap = new Map<string, any>();
@@ -71,7 +74,8 @@ export default async function handler(req: Request, res: Response) {
         // soma pontos nem altera o nível do cliente antes de ser entregue.
         .filter((snapshot) => !['Cancelado', 'A confirmar'].includes(String(snapshot.data()?.status || '')) && snapshot.data()?.preorder?.kind !== 'PREORDER')
         .reduce((sum, snapshot) => sum + Number(snapshot.data()?.total || 0), 0));
-      const tier = determineTier(totalSpent);
+      const profile=profileSnapshot.data();
+      const tier = greaterTier(profile?.activeTierConfirmed?profile.activeTier:legacyLevel(userSnapshot.data()?.tier),determineTier(totalSpent));
 
       const ordersNeedingAdoption = guestOrders.filter((snapshot) => !snapshot.data()?.userId);
       const ordersNeedingPoints = allOrders.filter((snapshot) => {
@@ -81,7 +85,7 @@ export default async function handler(req: Request, res: Response) {
 
       const existingUser = userSnapshot.exists ? (userSnapshot.data() || {}) : {};
       const history = Array.isArray(existingUser.pointsHistory) ? existingUser.pointsHistory : [];
-      const multiplier = multiplierForTier(tier);
+      const multiplier = loyaltyMultiplier(tier);
       const pointEvents = ordersNeedingPoints.map((snapshot) => {
         const data = snapshot.data() || {};
         const points = Math.max(0, Math.floor(Number(data.total || 0) * multiplier));

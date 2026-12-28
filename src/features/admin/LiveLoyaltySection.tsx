@@ -1,3 +1,4 @@
+import {loyaltyProfileRequest} from '../../../services/api';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { AdminSnapshot } from './adminTypes';
@@ -13,6 +14,7 @@ const money = (cents: number | null) => cents === null ? '—' : euro.format(cen
 const label = { eligible: 'Pronta para conferência', review: 'A conferir dados', waiting: 'Em espera', excluded: 'Excluída' };
 
 export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnapshot; onOrder: (id: string) => void }) {
+  const [wallets,setWallets]=useState<Record<string,{balanceCents:number;tier:string;contributionCents:number;ambassadorActive:boolean;referredCustomers:number;pendingReferrals:number;referredCoinsCents:number;referredPaidCents:number}>|null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -20,7 +22,7 @@ export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnaps
   const [filter, setFilter] = useState('all');
   const refresh = useCallback(async () => {
     setBusy('refresh'); setError('');
-    try { setRows((await loadLoyaltyReviews()).rows as Row[]); }
+    try { const [review,wallet]=await Promise.all([loadLoyaltyReviews(),loyaltyProfileRequest('admin_wallets')]);setRows(review.rows as Row[]);setWallets(wallet.wallets); }
     catch (cause) { setRows(null); setError(cause instanceof Error ? cause.message : 'Não foi possível carregar os dados.'); }
     finally { setBusy(''); }
   }, []);
@@ -39,21 +41,21 @@ export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnaps
     if (!/^\d+(?:[,.]\d{1,2})?$/.test(input.trim())) { setError('Introduza um valor válido em euros.'); return; }
     const cents = Math.round(Number(input.trim().replace(',', '.')) * 100);
     if (!Number.isSafeInteger(cents) || cents > 1000000) { setError('Custo inválido.'); return; }
-    if (!window.confirm(`Registar ${money(cents)} como custo comprovado de transporte de #${row.id}? Não altera o valor da encomenda nem o saldo do cliente. Uma conferência anterior poderá ficar desatualizada.`)) return;
+    if (!window.confirm(`Registar ${money(cents)} como custo comprovado de transporte de #${row.id}? Não altera o preço da encomenda. Se já foi conferida, reverte as recompensas para permitir nova conferência.`)) return;
     setBusy(row.documentId); setError('');
     try { setRows((await recordLoyaltyFreight(row.documentId, row.fingerprint, cents)).rows as Row[]); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Falha ao registar os portes.'); }
     finally { setBusy(''); }
   };
   const verify = async (row: Row) => {
-    if (!window.confirm(`Conferir #${row.id}?\nProdutos pagos: ${money(row.paidCents)}\nPortes cobrados: ${money(row.shippingPaidCents)}\nAquisição líquida: ${money(row.productCostCents)}\nTransportadora: ${money(row.freightCents)}\nContribuição: ${money(row.contributionCents)}\n\nConfirma que o pagamento, entrega e custos são reais, e não há reembolso pendente? Não altera moedas nem pontos.`)) return;
+    if (!window.confirm(`Conferir #${row.id}?\nProdutos pagos: ${money(row.paidCents)}\nPortes cobrados: ${money(row.shippingPaidCents)}\nAquisição líquida: ${money(row.productCostCents)}\nTransportadora: ${money(row.freightCents)}\nContribuição: ${money(row.contributionCents)}\n\nConfirma que o pagamento, entrega e custos são reais, e não há reembolso pendente? A conferência atribui a progressão e recompensas elegíveis uma única vez.`)) return;
     setBusy(row.documentId); setError('');
     try { setRows((await verifyLoyaltyOrder(row.documentId, row.fingerprint)).rows as Row[]); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Falha ao confirmar. Atualize os dados.'); }
     finally { setBusy(''); }
   };
   const revoke = async (row: Row) => {
-    if (!window.confirm(`Retirar a conferência de #${row.id}? Não altera a encomenda nem o saldo do cliente.`)) return;
+    if (!window.confirm(`Retirar a conferência de #${row.id}? Não altera a encomenda; reverte as recompensas atribuídas por esta conferência.`)) return;
     setBusy(row.documentId); setError('');
     try { await revokeLoyaltyOrder(row.id); await refresh(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Falha ao retirar conferência.'); }
@@ -61,16 +63,17 @@ export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnaps
   };
   return <div className="loyalty-live space-y-5">
     <section className="admin-table-card p-5 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold flex items-center gap-2"><ShieldCheck size={23}/> Fidelização 2027 — dados reais</h2><button className="admin-secondary-button" disabled={!!busy} onClick={() => void refresh()}><RefreshCw size={16}/> Atualizar</button></div>
-      <p className="text-sm opacity-80">Apenas novas encomendas criadas a partir de 1 de janeiro de 2027 (Portugal). O histórico de 2026 mantém os níveis Bronze, Prata e Ouro, os pontos e os vouchers. Os novos benefícios ainda não estão ativos.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold flex items-center gap-2"><ShieldCheck size={23}/> Fidelização e Embaixadores</h2><button className="admin-secondary-button" disabled={!!busy} onClick={() => void refresh()}><RefreshCw size={16}/> Atualizar</button></div>
+      <p className="text-sm opacity-80">Apenas novas encomendas criadas a partir de 1 de janeiro de 2027 (Portugal). O histórico de 2026 mantém os níveis Bronze, Prata e Ouro, os pontos e os vouchers. As recompensas são atribuídas ao confirmar vendas elegíveis após 14 dias da entrega.</p>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[["Clientes", clients.length], ["Vendas conferidas", rows?.filter(row => row.verified).length], ["Prontas a conferir", rows?.filter(row => row.state === 'eligible' && !row.verified).length], ["Dados a corrigir", rows?.filter(row => !row.outsideProgram && (row.state === 'review' || row.stale)).length]].map(([title, value]) => <div key={title} className="rounded-xl border border-slate-400/25 p-4"><div className="text-sm opacity-70">{title}</div><div className="text-2xl font-bold">{value ?? '—'}</div></div>)}
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">{ACHIEVEMENT_LEVELS.map(level => <div key={level} className="rounded-lg border border-slate-400/25 p-3"><div className="font-bold">{level}</div><div className="text-sm opacity-80">{rows ? clients.filter(client => client.projected.tier === level).length : '—'} projetados</div></div>)}</div>
-      <p className="text-xs opacity-70">Progressão superior exclusivamente com compras elegíveis de 2027 em diante; Bronze, Prata e Ouro já conquistados são preservados. AllCoins e embaixadores: apenas Mestre elegível no momento da compra, ainda não ativos. {rows?.filter(row => row.outsideProgram).length ?? "—"} encomendas fora do novo programa (não precisam de conferência).</p>
+      <p className="text-xs opacity-70">Progressão superior exclusivamente com compras elegíveis de 2027 em diante; Bronze, Prata e Ouro já conquistados são preservados. AllCoins e embaixadores: apenas Mestre elegível no momento da compra. {rows?.filter(row => row.outsideProgram).length ?? "—"} encomendas fora do novo programa (não precisam de conferência).</p>
       {error && <p role="alert" className="text-red-500 flex items-center gap-2"><AlertTriangle size={18}/>{error}</p>}
       {busy === 'refresh' && <p>A carregar os registos do servidor…</p>}
     </section>
+    {wallets&&<section className="admin-table-card p-5 space-y-3"><h2 className="text-xl font-bold">AllCoins e embaixadores</h2><div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[['AllCoins disponíveis',money(Object.values(wallets).reduce((n,p)=>n+Math.max(0,p.balanceCents),0))],['Embaixadores ativos',Object.values(wallets).filter(p=>p.ambassadorActive).length],['Clientes associados',Object.values(wallets).reduce((n,p)=>n+p.referredCustomers,0)],['Convites por qualificar',Object.values(wallets).reduce((n,p)=>n+p.pendingReferrals,0)]].map(([label,value])=><div key={label} className="rounded-xl border p-3"><small>{label}</small><div className="text-xl font-bold">{value}</div></div>)}</div><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th>Cliente</th><th>Nível</th><th>AllCoins</th><th>Contribuição</th><th>Embaixador</th><th>Associados</th><th>Por qualificar</th><th>Recompensas por convite</th></tr></thead><tbody>{data.users.filter(u=>wallets[u.id]?.tier||wallets[u.id]?.ambassadorActive||wallets[u.id]?.balanceCents).map(u=>{const w=wallets[u.id];return <tr key={u.id} className="border-t"><td>{u.name||u.email}</td><td>{w.tier||u.tier}</td><td>{(w.balanceCents/100).toFixed(2)}</td><td>{money(w.contributionCents)}</td><td>{w.ambassadorActive?'Ativo':'—'}</td><td>{w.referredCustomers}</td><td>{w.pendingReferrals}</td><td>{(w.referredCoinsCents/100).toFixed(2)}</td></tr>;})}</tbody></table></div></section>}
     <AnnualAchievementsAdmin users={data.users}/>
     {rows && <>
       <section className="admin-table-card p-5 space-y-3">

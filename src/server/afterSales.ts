@@ -1,3 +1,4 @@
+import { prepareLoyaltyReversal } from './loyaltyWallet.js';
 import { FieldValue, type DocumentData, type DocumentReference, type Firestore } from 'firebase-admin/firestore';
 import { ApiError } from './adminAuth.js';
 import { getAdminDb } from './firebaseAdmin.js';
@@ -34,11 +35,13 @@ export async function mutateAfterSales(orderRef: DocumentReference, input: Docum
       products: products.docs.map((doc) => ({ ...doc.data(), id: Number(doc.id) })),
       input, actor: actor.email || actor.uid, now: new Date().toISOString(), operationId,
     });
+    const reverse = await prepareLoyaltyReversal(db,tx,orderId,Date.now());
     if (result.newCode) {
       const index = db.collection('inventory_unit_codes').doc(inventoryUnitCodeDocumentId(result.newCode));
       if ((await tx.get(index)).exists) throw new ApiError(409, 'Este S/N já está registado. Escolha a unidade do stock.');
       tx.create(index, { code: result.newCode, lotId: result.case.replacement!.lotId, publicProductId: result.case.productId });
     }
+    reverse();
     for (const lot of result.changedLots) {
       const { id, ...data } = lot;
       tx.set(db.collection('products_inventory').doc(id), data);

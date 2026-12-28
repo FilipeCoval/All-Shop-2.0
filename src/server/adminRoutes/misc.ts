@@ -1,3 +1,6 @@
+import { loyaltyWritesEnabled } from '../loyaltyActivation.js';
+import { greaterTier } from '../../domain/loyaltyRewards.js';
+import { LOYALTY_PROFILE_COLLECTION } from '../../domain/loyaltyProfile.js';
 import { normalizeLoyaltyCampaign } from '../../domain/loyaltyCampaign.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { sendPushToUsers } from '../../../services/server/push-delivery.js';
@@ -110,7 +113,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
       let loyaltyCampaign;
       try { loyaltyCampaign=normalizeLoyaltyCampaign(input.loyaltyCampaign===undefined?current.data()?.loyaltyCampaign:input.loyaltyCampaign); }
       catch(cause){throw new ApiError(400,cause instanceof Error?cause.message:'Campanha inválida.');}
-      const savedCoupon = { loyaltyCampaign, code, type, value: number(input.value), minPurchase: Math.max(0, number(input.minPurchase)), maxDiscount: input.maxDiscount ? Math.max(0, number(input.maxDiscount)) : null, maxUsages: input.maxUsages ? Math.max(1, Math.floor(number(input.maxUsages))) : null, validProductId: input.validProductId ? Number(input.validProductId) : null, isActive: input.isActive !== false, usageCount: current.exists ? Math.max(0, number(current.data()?.usageCount)) : 0 };
+      if(loyaltyCampaign&&!loyaltyWritesEnabled())throw new ApiError(409, 'A gestão de novas campanhas ainda não está ativa.');
+      const savedCoupon = { loyaltyCampaign, loyaltyAutoExhausted:false, code, type, value: number(input.value), minPurchase: Math.max(0, number(input.minPurchase)), maxDiscount: input.maxDiscount ? Math.max(0, number(input.maxDiscount)) : null, maxUsages: input.maxUsages ? Math.max(1, Math.floor(number(input.maxUsages))) : null, validProductId: input.validProductId ? Number(input.validProductId) : null, isActive: input.isActive !== false, usageCount: current.exists ? Math.max(0, number(current.data()?.usageCount)) : 0 };
       await ref.set({ ...savedCoupon, updatedAt: FieldValue.serverTimestamp(), updatedBy: admin.uid }, { merge: true });
       auditTargetType = 'Cupão'; auditTargetLabel = code; auditBefore = current.data() ?? null; auditAfter = { ...(current.data() ?? {}), ...savedCoupon }; auditSummary = current.exists ? 'Cupão atualizado.' : 'Novo cupão criado.';
     } else if (action === 'update_ticket') {
@@ -242,7 +246,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
         .filter((order) => orderBelongsToClient(order, { id: targetId, email: text(user.email, 320) }))
         .filter(isCommercialOrder);
       const totalSpent = commercialOrders.reduce((sum, order) => sum + Math.max(0, number(order.total)), 0);
-      const tier = tierForTotal(totalSpent);
+      const profile=(await database.collection(LOYALTY_PROFILE_COLLECTION).doc(targetId).get()).data();
+      const tier=greaterTier(profile?.activeTierConfirmed?profile.activeTier:user.tier,tierForTotal(totalSpent));
       await userRef.update({ totalSpent, tier, loyaltySyncedAt: FieldValue.serverTimestamp(), loyaltySyncedBy: admin.uid });
       auditTargetType = 'Cliente'; auditTargetLabel = text(user.name, 180) || 'Cliente'; auditBefore = user; auditAfter = { ...user, totalSpent, tier }; auditSummary = 'Fidelização recalculada a partir das encomendas.';
     } else if (action === 'merge_client_accounts') {
@@ -263,6 +268,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
       if (!duplicateSnapshot.exists || duplicateSnapshot.data()?.isMerged) throw new ApiError(404, 'A conta duplicada não foi encontrada ou já foi fundida.');
       const primary = primarySnapshot.data() ?? {};
       const duplicate = duplicateSnapshot.data() ?? {};
+      const [primaryLoyalty,duplicateLoyalty]=await Promise.all([database.collection(LOYALTY_PROFILE_COLLECTION).doc(primaryUserId).get(),database.collection(LOYALTY_PROFILE_COLLECTION).doc(duplicateUserId).get()]);
+      if([primaryLoyalty,duplicateLoyalty].some(doc=>{const p=doc.data();return p?.activeTierConfirmed||p?.balanceCents||p?.referrerUid||p?.ambassadorCode||p?.medals?.length;}))throw new ApiError(409,'Esta conta tem histórico de fidelização privado. A fusão requer reconciliação dos movimentos e conquistas.');
       const duplicateEmail = text(duplicate.email, 320).toLocaleLowerCase('pt');
       const duplicateOrders = orderSnapshot.docs.filter((document) => {
         const order = document.data() as AdminOrder;

@@ -1,3 +1,4 @@
+import {saleRewards} from './loyaltyRewards.js';
 import type { Product } from '../types/domain.js';
 import type { InventoryLot } from '../features/admin/adminTypes.js';
 import { inventoryLotPhysicalQuantity, inventoryLotIncomingQuantity } from './inventoryReceipt.js';
@@ -32,9 +33,8 @@ export function calculateCampaignMargin(product: CampaignProduct, lots: Inventor
     const shipping = Math.round(calculateShippingCost({ subtotal: merchandise / 100, deliveryMethod: pickup ? 'Pickup' : 'Shipping', isAuthenticated: true }) * 100);
     const paidShipping = discountedShipping ? Math.max(0, shipping - Math.round(discount.value * 100)) : shipping;
     const contribution = merchandise + paidShipping - cost - (pickup ? 0 : freightCents!);
-    const qualified = merchandise > 0 && contribution >= merchandise * .05;
-    // Conservative forecast for a sale eligible for both Mestre rewards.
-    const reward = qualified ? (scenario.mestreBuyer ? Math.round(merchandise / 100) : 0) + (scenario.mestreAmbassador ? Math.round(Math.max(0, contribution) / 100) : 0) : 0;
+    const credits=saleRewards(merchandise,contribution,scenario.mestreBuyer,scenario.mestreAmbassador);
+    const reward=credits.personal+credits.referral;
     return { merchandise, paidShipping, contribution, reward, remaining: contribution - reward, margin: merchandise > 0 ? (contribution - reward) / merchandise * 100 : null };
   };
   return { before: calculate(subtotal, false), after: calculate(subtotal - reduction, discount.kind === 'shipping'), cost, available, error: undefined };

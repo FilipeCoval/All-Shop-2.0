@@ -28,7 +28,7 @@ export default function AnnualAchievementsAdmin({users}:{users:AdminUser[]}) {
   };
   return <section className="admin-table-card p-5 space-y-3">
     <h2 className="text-xl font-bold flex items-center gap-2"><Award size={22}/> Conquistas anuais</h2>
-    <p className="text-sm opacity-80">Medalhas permanentes por ano, visíveis no perfil e nas avaliações conforme a preferência do cliente. Confirma o escalão atingido no fecho do ano, nunca o escalão de um ano posterior.</p>
+    <p className="text-sm opacity-80">Medalhas permanentes por ano, visíveis no perfil e nas avaliações conforme a preferência do cliente. Ao abrir esta área após o fecho do ano, as conquistas com histórico comprovado são registadas automaticamente. Os casos com dados antigos incompletos exigem conferência manual.</p>
     {now<=2026?<p className="rounded-xl border border-amber-400/40 p-3 text-sm">2026 ainda não terminou. As medalhas definitivas só podem ser confirmadas a partir de 1 de janeiro de 2027.</p>:<div className="flex flex-wrap gap-2 items-end">
       <label className="text-sm flex flex-col gap-1">Pesquisar cliente<input className="border rounded-lg p-2 bg-transparent" value={search} onChange={e=>setSearch(e.target.value)}/></label>
       <label className="text-sm flex flex-col gap-1">Cliente<select className="border rounded-lg p-2 bg-transparent" value={uid} onChange={e=>setUid(e.target.value)}><option value="">Selecionar</option>{customers.filter(u=>u.id===uid||((u.name||'')+' '+(u.email||'')).toLowerCase().includes(search.toLowerCase())).map(u=><option key={u.id} value={u.id}>{u.name||u.email||u.id}</option>)}</select></label>

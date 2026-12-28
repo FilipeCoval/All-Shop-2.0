@@ -1,4 +1,6 @@
+import { closeAnnualForCustomer } from '../loyaltyAnnual.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { loadWallet, setAmbassador } from '../loyaltyWallet.js';
 import { checkCampaign } from '../loyaltyCampaigns.js';
 import { getAuth } from 'firebase-admin/auth';
 import { ApiError, requireAdmin, requirePost } from '../adminAuth.js';
@@ -20,10 +22,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const byUid = new Map(records.map(record => [record.id, publicMedals(record.data())]));
     return res.json({ success: true, badges: Object.fromEntries(reviews.map(review => [review.id, byUid.get(review.data()?.userId) ?? []])) });
   }
-  if (action === 'my_profile' || action === 'set_visibility' || action === 'my_campaigns' || action === 'check_campaign') {
+  if (action === 'my_profile' || action === 'set_visibility' || action === 'my_campaigns' || action === 'check_campaign' || action === 'my_wallet' || action === 'set_ambassador') {
     const token = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
     const identity = token ? await getAuth().verifyIdToken(token).catch(() => null) : null;
     if (!identity) throw new ApiError(401, 'Inicia sessão para consultar as tuas conquistas.');
+    if(action==='my_profile'||action==='my_campaigns')await closeAnnualForCustomer(db,identity.uid);
+    if(action==='my_wallet'||action==='set_ambassador'){if(action==='set_ambassador'){if(typeof req.body.active!=='boolean')throw new ApiError(400,'Preferência inválida.');try{await setAmbassador(db,identity.uid,req.body.active);}catch(e){throw new ApiError(409,e instanceof Error?e.message:'Não foi possível alterar a adesão.');}}return res.json({success:true,wallet:await loadWallet(db,identity.uid)});}
     if(action==='my_campaigns'||action==='check_campaign'){
       const coupons=action==='check_campaign'?await db.collection('coupons').where('code','==',String(req.body.code||'').trim().toUpperCase()).limit(1).get():await db.collection('coupons').where('isActive','==',true).get();
       const available=await Promise.all(coupons.docs.filter(doc=>!!doc.data().loyaltyCampaign).map(async doc=>{
@@ -42,7 +46,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.json({ success: true, profile: { medals: closedMedals(data?.medals), showAchievements: data?.showAchievements !== false } });
   }
   const admin = await requireAdmin(req);
+  if(action==='admin_wallets'){
+    const records=await profiles.get();
+    return res.json({success:true,wallets:Object.fromEntries(records.docs.map(doc=>{const p=doc.data();return [doc.id,{balanceCents:Number(p.balanceCents||0),tier:p.activeTierConfirmed?p.activeTier:null,contributionCents:Number(p.contributionCents||0),ambassadorActive:p.ambassadorActive===true&&p.activeTier==='Mestre',referredCustomers:Number(p.referredCustomers||0),pendingReferrals:Number(p.pendingReferrals||0),referredPaidCents:Number(p.referredPaidCents||0),referredCoinsCents:Number(p.referredCoinsCents||0)}];}))});
+  }
   if (action === 'admin_medals') {
+    if(loyaltyYear()>2026){const users=await db.collection('users').get();for(let i=0;i<users.docs.length;i+=8)await Promise.all(users.docs.slice(i,i+8).filter(d=>!d.data()?.isGuest&&!d.data()?.isMerged).map(d=>closeAnnualForCustomer(db,d.id)));}
     const records = await profiles.get();
     return res.json({ success: true, medals: Object.fromEntries(records.docs.map(doc => [doc.id, closedMedals(doc.data().medals)])) });
   }
