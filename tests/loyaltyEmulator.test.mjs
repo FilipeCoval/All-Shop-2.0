@@ -53,6 +53,11 @@ try {
   await deny(()=>uploadBytes(ref(buyer.storage,'reviews/'+ambassador.uid+'/photo.jpg'),jpeg,{contentType:'image/jpeg'}));
   await deny(()=>uploadBytes(ref(buyer.storage,'reviews/'+buyer.uid+'/bad.png'),jpeg,{contentType:'image/png'}));
   await deny(()=>uploadBytes(ref(buyer.storage,'products_public/bad.jpg'),jpeg,{contentType:'image/jpeg'}));
+  await uploadBytes(ref(buyer.storage,'requests/'+buyer.uid+'/photo.jpg'),jpeg,{contentType:'image/jpeg'});
+  await deny(()=>uploadBytes(ref(buyer.storage,'requests/'+ambassador.uid+'/photo.jpg'),jpeg,{contentType:'image/jpeg'}));
+  await deny(()=>uploadBytes(ref(buyer.storage,'requests/'+buyer.uid+'/bad.txt'),jpeg,{contentType:'text/plain'}));
+  await uploadBytes(ref(buyer.storage,'profile_pictures/'+buyer.uid),jpeg,{contentType:'image/jpeg'});
+  await deny(()=>uploadBytes(ref(buyer.storage,'profile_pictures/'+ambassador.uid),jpeg,{contentType:'image/jpeg'}));
 
   const now=Date.parse('2027-02-01T10:00:00Z');
   await db.collection('users').doc(ambassador.uid).set({tier:'Mestre',loyaltyPoints:0});

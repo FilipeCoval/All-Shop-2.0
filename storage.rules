@@ -1,58 +1,54 @@
-
 rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    
-    // Funções auxiliares
+    function isAuthenticated() {
+      return request.auth != null;
+    }
     function isAdmin() {
-      return request.auth != null && request.auth.uid in [
+      return isAuthenticated() && request.auth.uid in [
         "l0mJV5eevUSuF7NQ6TnllQA3KFd2",
         "cCreF8NjIHXhcFhQkTHLfEBuNS42",
         "TR5zcBdlvBWamXT12MDjSjsGVOV2"
       ];
     }
-
-    // Regra global de leitura: Todos podem ver as imagens
+    function isImageUpload() {
+      return request.resource != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+    // Preserve the deployed public image read policy.
     match /{allPaths=**} {
       allow read: if true;
     }
-
-    // Imagens de Categorias da Loja (Carrossel)
     match /categories/{imageId} {
-      allow write: if isAdmin();
+      allow write: if isAdmin() && isImageUpload();
     }
-
-    // Imagens de Produtos (Dashboard): Apenas Admin pode escrever.
     match /products/{imageId} {
-      allow write: if isAdmin();
+      allow write: if isAdmin() && isImageUpload();
     }
-
-    // Imagens de catálogo: apenas administração pode escrever.
     match /products_public/{imageId} {
-      allow write: if isAdmin();
+      allow write: if isAdmin() && isImageUpload();
     }
-
-    // Existing public photos remain readable. New reviews use a private owner path for writes.
+    // Old photos remain readable. New reviews require account ownership.
     match /reviews/{imageId} {
-      allow write: if isAdmin();
+      allow write: if isAdmin() && isImageUpload();
     }
     match /reviews/{userId}/{imageId} {
-      allow create: if request.auth != null && request.auth.uid == userId
+      allow create: if isAuthenticated() && request.auth.uid == userId
         && request.resource.size <= 3 * 1024 * 1024
         && request.resource.contentType == 'image/jpeg';
       allow update, delete: if isAdmin();
     }
-
-    // Regra para Pedidos de Produtos
-    match /requests/{allPaths=**} {
-      allow write: if request.auth != null;
+    match /requests/{userId}/{imageId} {
+      allow write: if isAuthenticated()
+        && request.auth.uid == userId
+        && isImageUpload();
     }
-
-    // NOVA REGRA: Fotos de Perfil
-    // Permite que um utilizador autenticado escreva/atualize a sua própria foto.
     match /profile_pictures/{userId} {
-      allow write: if request.auth != null && request.auth.uid == userId;
+      allow write: if isAuthenticated()
+        && request.auth.uid == userId
+        && isImageUpload();
     }
   }
 }
