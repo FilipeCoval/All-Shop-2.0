@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import { AchievementBadges } from '../src/features/achievements/AchievementBadge';
 import type { AnnualAchievement } from '../src/domain/annualAchievements';
@@ -13,6 +13,27 @@ export function reviewWindow(count: number, width: number, cardWidth: number, ga
   return { first, visible };
 }
 
+export function ReviewComment({comment}: {comment:string}) {
+  const id = useId();
+  const paragraph = useRef<HTMLParagraphElement>(null);
+  const [expanded,setExpanded] = useState(false);
+  const [overflow,setOverflow] = useState(false);
+  useEffect(()=>{
+    if(expanded)return;
+    const element = paragraph.current;
+    if(!element)return;
+    const measure=()=>setOverflow(element.scrollHeight>element.clientHeight+1);
+    measure();
+    const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(measure);
+    observer?.observe(element);
+    window.addEventListener('resize',measure);
+    return ()=>{observer?.disconnect();window.removeEventListener('resize',measure);};
+  },[comment,expanded]);
+  return <div className="mb-3">
+    <p id={id} ref={paragraph} className={`break-words text-sm text-slate-700 dark:text-slate-200 whitespace-pre-line [overflow-wrap:anywhere] ${expanded?'':'line-clamp-3'}`}>{comment || 'Avaliação sem comentário escrito.'}</p>
+    {(overflow||expanded)&&<button type="button" className="mt-1 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400" aria-controls={id} aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}>{expanded?'Ver menos':'Ver mais'}</button>}
+  </div>;
+}
 export default function StoreReviewCarousel({ reviews }: { reviews: StoreReview[] }) {
   const track = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<Position>({ first: 0, visible: 1 });
@@ -50,12 +71,12 @@ export default function StoreReviewCarousel({ reviews }: { reviews: StoreReview[
   const reviewCount = reviews.length === 1 ? '1 avaliação recente' : `${reviews.length} avaliações recentes`;
   return <div className="mx-auto max-w-6xl">
     <div ref={track} role="region" aria-roledescription="carrossel" aria-label="Todas as avaliações recentes da loja" tabIndex={hasNavigation ? 0 : undefined}
-      className="no-scrollbar grid auto-cols-[100%] grid-flow-col snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain rounded-2xl md:auto-cols-[calc((100%_-_2rem)/3)]"
+      className="no-scrollbar grid items-start auto-cols-[100%] grid-flow-col snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain rounded-2xl md:auto-cols-[calc((100%_-_2rem)/3)]"
       data-testid="store-review-track" onScroll={measure}
       onKeyDown={e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); navigate(e.key === 'ArrowRight' ? 1 : -1); } }}>
-      {reviews.map((review, index) => <article key={`${review.date}-${index}`} aria-label={`Avaliação ${index + 1} de ${reviews.length}`} className="flex min-w-0 snap-start flex-col rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
+      {reviews.map((review, index) => <article key={`${review.date}-${index}`} aria-label={`Avaliação ${index + 1} de ${reviews.length}`} className="flex min-h-[170px] min-w-0 snap-start flex-col rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-800">
         <div className="mb-2 flex text-amber-500" aria-label={`${review.overall} de 5 estrelas`}>{[1, 2, 3, 4, 5].map(score => <Star key={score} size={16} fill={score <= review.overall ? 'currentColor' : 'none'} />)}</div>
-        <p className="mb-3 break-words text-sm text-slate-700 dark:text-slate-200">{review.comment || 'Avaliação sem comentário escrito.'}</p>
+        <ReviewComment comment={review.comment}/>
         <small className="mt-auto break-words font-semibold text-slate-500 dark:text-slate-400">{review.name} · compra verificada</small>{!!review.medals?.length&&<AchievementBadges medals={review.medals}/>}
       </article>)}
     </div>

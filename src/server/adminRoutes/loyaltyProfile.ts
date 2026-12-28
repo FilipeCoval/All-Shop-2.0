@@ -1,3 +1,4 @@
+import { loyaltyWritesEnabled } from '../loyaltyActivation.js';
 import { closeAnnualForCustomer } from '../loyaltyAnnual.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { loadWallet, setAmbassador } from '../loyaltyWallet.js';
@@ -53,9 +54,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (action === 'admin_medals') {
     if(loyaltyYear()>2026){const users=await db.collection('users').get();for(let i=0;i<users.docs.length;i+=8)await Promise.all(users.docs.slice(i,i+8).filter(d=>!d.data()?.isGuest&&!d.data()?.isMerged).map(d=>closeAnnualForCustomer(db,d.id)));}
     const records = await profiles.get();
-    return res.json({ success: true, medals: Object.fromEntries(records.docs.map(doc => [doc.id, closedMedals(doc.data().medals)])) });
+    return res.json({ success: true, canConfirmMedals:loyaltyWritesEnabled(), medals: Object.fromEntries(records.docs.map(doc => [doc.id, closedMedals(doc.data().medals)])) });
   }
   if (action === 'confirm_medal') {
+    if (!loyaltyWritesEnabled()) throw new ApiError(409, 'A confirmação definitiva está protegida neste ambiente.');
     const { userId, year, level } = req.body;
     const valid = achievementLevel(level);
     if (!validId(userId) || !valid || !Number.isInteger(year) || year < 2026 || year >= loyaltyYear() ||

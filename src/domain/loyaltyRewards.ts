@@ -1,5 +1,6 @@
 import { ACHIEVEMENT_LEVELS, achievementLevel, type AchievementLevel } from './annualAchievements.js';
 import { CONTRIBUTION_TARGETS, INVITE_MINIMUM_CENTS, MINIMUM_MARGIN_RATE } from './liveLoyalty.js';
+import { progressBetween } from './loyaltyJourney.js';
 import { closedMedals } from './loyaltyProfile.js';
 
 export const safeCents = (n: unknown) => Number.isSafeInteger(n) ? Number(n) : 0;
@@ -40,5 +41,6 @@ export function rewardProgress(p:WalletProfile,now=Date.now()){
   const tier=earnedTier(p,now),nextTier=ACHIEVEMENT_LEVELS[rank(tier)+1]??null;
   const target=nextTier==='Prata'?25000:nextTier==='Ouro'?60000:nextTier?CONTRIBUTION_TARGETS[nextTier as keyof typeof CONTRIBUTION_TARGETS]:0;
   const value=rank(tier)<2?safeCents(p.confirmedPaidCents):safeCents(p.contributionCents);
-  return {projectedTier:tier,nextTier,progress:target?Math.min(100,Math.max(0,Math.floor(value/target*10)*10)):100,confirmedOrders:safeCents(p.confirmedOrders)};
+  const from=nextTier==='Ouro'?25000:nextTier==='Diamante'?CONTRIBUTION_TARGETS.Platina:nextTier==='Mestre'?CONTRIBUTION_TARGETS.Diamante:0;
+  return {projectedTier:tier,nextTier,progress:target?Math.floor(progressBetween(value,from,target)/10)*10:100,confirmedOrders:safeCents(p.confirmedOrders)};
 }

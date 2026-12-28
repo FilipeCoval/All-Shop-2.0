@@ -27,7 +27,7 @@ export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnaps
     finally { setBusy(''); }
   }, []);
   useEffect(() => { void refresh(); }, [refresh, data.orders, data.lots, data.afterSales]);
-  const clients = useMemo(() => data.users.filter(user => !user.isGuest).map(user => {
+  const clients = useMemo(() => data.users.filter(user => !user.isGuest && !user.isMerged).map(user => {
     const orders = (rows ?? []).filter(row => row.userId === user.id);
     return { user, projected: computeLoyaltyProjection(user.tier, orders), verified: computeLoyaltyProjection(user.tier, orders.filter(row => row.verified)),
       count: orders.filter(row => row.verified).length };
@@ -63,7 +63,7 @@ export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnaps
   };
   return <div className="loyalty-live space-y-5">
     <section className="admin-table-card p-5 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold flex items-center gap-2"><ShieldCheck size={23}/> Fidelização e Embaixadores</h2><button className="admin-secondary-button" disabled={!!busy} onClick={() => void refresh()}><RefreshCw size={16}/> Atualizar</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold flex items-center gap-2"><ShieldCheck size={23}/> Fidelização e Embaixadores</h2><div className="flex flex-wrap gap-2"><button type="button" className="admin-secondary-button" onClick={()=>document.getElementById('conquistas-anuais')?.scrollIntoView({behavior:'smooth',block:'start'})}>Conquistas anuais</button><button className="admin-secondary-button" disabled={!!busy} onClick={() => void refresh()}><RefreshCw size={16}/> Atualizar</button></div></div>
       <p className="text-sm opacity-80">Apenas novas encomendas criadas a partir de 1 de janeiro de 2027 (Portugal). O histórico de 2026 mantém os níveis Bronze, Prata e Ouro, os pontos e os vouchers. As recompensas são atribuídas ao confirmar vendas elegíveis após 14 dias da entrega.</p>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[["Clientes", clients.length], ["Vendas conferidas", rows?.filter(row => row.verified).length], ["Prontas a conferir", rows?.filter(row => row.state === 'eligible' && !row.verified).length], ["Dados a corrigir", rows?.filter(row => !row.outsideProgram && (row.state === 'review' || row.stale)).length]].map(([title, value]) => <div key={title} className="rounded-xl border border-slate-400/25 p-4"><div className="text-sm opacity-70">{title}</div><div className="text-2xl font-bold">{value ?? '—'}</div></div>)}
@@ -74,7 +74,7 @@ export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnaps
       {busy === 'refresh' && <p>A carregar os registos do servidor…</p>}
     </section>
     {wallets&&<section className="admin-table-card p-5 space-y-3"><h2 className="text-xl font-bold">AllCoins e embaixadores</h2><div className="grid grid-cols-2 md:grid-cols-4 gap-3">{[['AllCoins disponíveis',money(Object.values(wallets).reduce((n,p)=>n+Math.max(0,p.balanceCents),0))],['Embaixadores ativos',Object.values(wallets).filter(p=>p.ambassadorActive).length],['Clientes associados',Object.values(wallets).reduce((n,p)=>n+p.referredCustomers,0)],['Convites por qualificar',Object.values(wallets).reduce((n,p)=>n+p.pendingReferrals,0)]].map(([label,value])=><div key={label} className="rounded-xl border p-3"><small>{label}</small><div className="text-xl font-bold">{value}</div></div>)}</div><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th>Cliente</th><th>Nível</th><th>AllCoins</th><th>Contribuição</th><th>Embaixador</th><th>Associados</th><th>Por qualificar</th><th>Recompensas por convite</th></tr></thead><tbody>{data.users.filter(u=>wallets[u.id]?.tier||wallets[u.id]?.ambassadorActive||wallets[u.id]?.balanceCents).map(u=>{const w=wallets[u.id];return <tr key={u.id} className="border-t"><td>{u.name||u.email}</td><td>{w.tier||u.tier}</td><td>{(w.balanceCents/100).toFixed(2)}</td><td>{money(w.contributionCents)}</td><td>{w.ambassadorActive?'Ativo':'—'}</td><td>{w.referredCustomers}</td><td>{w.pendingReferrals}</td><td>{(w.referredCoinsCents/100).toFixed(2)}</td></tr>;})}</tbody></table></div></section>}
-    <AnnualAchievementsAdmin users={data.users}/>
+    <AnnualAchievementsAdmin users={data.users} wallets={wallets}/>
     {rows && <>
       <section className="admin-table-card p-5 space-y-3">
         <div className="flex flex-wrap gap-3 justify-between items-center"><h2 className="text-lg font-bold">Progressão dos clientes</h2><input className="rounded-lg border border-slate-400/40 bg-transparent p-2" value={search} onChange={event => setSearch(event.target.value)} placeholder="Pesquisar cliente ou encomenda" aria-label="Pesquisar fidelização" /></div>

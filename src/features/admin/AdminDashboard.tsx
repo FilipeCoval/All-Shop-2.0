@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { loadAdminSnapshot, subscribeSupportTickets } from './adminApi';
 import type { AdminOrder, AdminSnapshot, InventoryLot, StockGroup } from './adminTypes';
 import { buildStockGroups } from './stockMetrics';
-import { ClientsSection, CouponsSection, ImportsSection, OrdersSection, ProductsSection, ReportsSection, SupportSection } from './AdminSections';
+import { ClientsSection, CouponsSection, ImportsSection, OrdersSection, ProductsSection, ProductRequestsSection, ReportsSection, SupportSection } from './AdminSections';
 import { AdminDetails } from './AdminDetails';
 import { StoreReviewsSection } from './StoreReviewsSection';
 import { CatalogEditor, LotEditor } from './AdminEditors';
@@ -59,10 +59,10 @@ const tabDescriptions: Record<AdminTab, string> = {
   overview: 'O que precisa da sua atenção, sem ruído.',
   products: 'Um único local para catálogo, preços, variantes e lotes.',
   orders: 'Acompanhe o pedido desde a entrada até à entrega.',
-  preorders: 'Pedidos futuros, confirmação de mensagens e pagamentos em duas fases.',
+  preorders: 'Pré-reservas, pedidos de produtos dos clientes e pagamentos em duas fases.',
   clients: 'Contas, contactos, compras e AllPoints.',
   coupons: 'Crie e acompanhe descontos da loja.',
-  support: 'Pedidos de apoio e produtos procurados.',
+  support: 'Pedidos de apoio e assistência ao cliente.',
   marketing: 'Comunicação com clientes que aceitaram notificações.',
   waitlist: 'Pedidos de aviso para artigos temporariamente esgotados.',
   imports: 'Compras a fornecedores, envios e custos.',
@@ -198,6 +198,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
     : null;
   const totalAvailable = stockGroups.reduce((sum, group) => sum + group.available, 0);
   const activePreorders = (data?.orders ?? []).filter((order) => order.preorder?.kind === 'PREORDER' && !['CANCELLED', 'EXPIRED', 'FULFILLED'].includes(order.preorder.status ?? '') && order.status !== 'Cancelado').length;
+  const pendingProductRequests = (data?.requests ?? []).filter(request => !request.status || request.status === 'Análise').length;
   const pendingOrders = (data?.orders ?? []).filter((order) => ['Pendente', 'Processamento', 'Pago'].includes(order.status)).length;
   const completedRevenue = (data?.orders ?? []).filter((order) => order.status === 'Entregue').reduce((sum, order) => sum + Number(order.total ?? 0), 0);
   const warningCount = stockGroups.filter((group) => group.warnings.length > 0).length;
@@ -226,7 +227,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
           <button className={tab === 'overview' ? 'active' : ''} onClick={() => setTab('overview')}><LayoutDashboard /> Hoje</button>
           <button className={tab === 'products' ? 'active' : ''} onClick={() => setTab('products')}><Boxes /> Produtos e stock</button>
           <button className={tab === 'orders' ? 'active' : ''} onClick={() => setTab('orders')}><ClipboardList /> Encomendas</button>
-          <button className={tab === 'preorders' ? 'active' : ''} onClick={() => { setTab('preorders'); setSearch(''); }}><PackageCheck /> Pré-reservas{activePreorders > 0 && <span className="admin-nav-count">{activePreorders}</span>}</button>
+          <button className={tab === 'preorders' ? 'active' : ''} onClick={() => { setTab('preorders'); setSearch(''); }}><PackageCheck /> Pré-reservas{activePreorders + pendingProductRequests > 0 && <span className="admin-nav-count">{activePreorders + pendingProductRequests}</span>}</button>
           <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}><UsersRound /> Clientes</button>
           <button className={tab === 'loyalty' ? 'active' : ''} onClick={() => { setTab('loyalty'); setSearch(''); }}><Star /> Fidelização</button>
           <button className={tab === 'support' ? 'active' : ''} onClick={() => setTab('support')}><Headphones /> Suporte{unreadSupportCount > 0 && <span className="admin-nav-count">{unreadSupportCount}</span>}</button>
@@ -268,7 +269,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
               stockGroups={stockGroups}
               onOrder={(order) => { setTab(isPreorderWorkflowOrder(order) ? 'preorders' : 'orders'); setSelectedOrder(order); setSelectedStock(null); }}
               onSupport={(ticket) => { setTab('support'); setActionTarget({ kind: 'ticket', value: ticket }); }}
-              onRequest={(request) => { setTab('support'); setActionTarget({ kind: 'request', value: request }); }}
+              onRequest={(request) => { setTab('preorders'); setSearch(''); setActionTarget({ kind: 'request', value: request }); }}
               onStock={(group) => { setTab('products'); setSelectedStock(group); setSelectedOrder(null); }}
               onCashback={openCashbackNotification}
             />}
@@ -324,10 +325,10 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
         {data && tab === 'products' && <ProductsSection products={data.products} groups={stockGroups} search={search} onCreateProduct={() => { setEditingProduct(null); setCatalogEditorOpen(true); }} onEditProduct={(product) => { setEditingProduct(product); setCatalogEditorOpen(true); }} onCreateLot={(productId) => { setEditingLot(null); setInitialLotProductId(productId); setLotEditorOpen(true); }} onOpenStock={(group) => { setSelectedStock(group); setSelectedOrder(null); }} />}
         {data && tab === 'traffic' && <TrafficSection />}
         {data && tab === 'orders' && <OrdersSection orders={data.orders.filter((order) => !isPreorderWorkflowOrder(order))} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} />}
-        {data && tab === 'preorders' && <PreordersSection orders={data.orders} users={data.users} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} />}
+        {data && tab === 'preorders' && <div className="stacked-tables"><PreordersSection orders={data.orders} users={data.users} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} /><ProductRequestsSection requests={data.requests} search={search} onRequest={(request) => setActionTarget({ kind: 'request', value: request })}/></div>}
         {data && tab === 'clients' && <ClientsSection users={data.users} search={search} onOpen={(user) => setActionTarget({ kind: 'client', value: user })} />}
         {data && tab === 'coupons' && <div className="space-y-4"><div className="flex gap-2"><button className={campaignTab?'table-action':'heading-action'} onClick={()=>setCampaignTab(false)}>Cupões da loja</button><button className={campaignTab?'heading-action':'table-action'} onClick={()=>setCampaignTab(true)}>Campanhas e recompensas</button></div>{campaignTab&&<Suspense fallback={null}><LiveCampaignMargin data={data}/></Suspense>}<CouponsSection campaignMode={campaignTab} coupons={data.coupons.filter(c=>!!c.loyaltyCampaign===campaignTab)} products={data.products} search={search} onCreate={() => setActionTarget({ kind:'coupon',value:null,campaign:campaignTab })} onEdit={(coupon) => setActionTarget({ kind: 'coupon', value: coupon })} /></div>}
-        {data && tab === 'support' && <SupportSection tickets={data.tickets} requests={data.requests} users={data.users} search={search} onTicket={(ticket) => setActionTarget({ kind: 'ticket', value: ticket })} onRequest={(request) => setActionTarget({ kind: 'request', value: request })} />}
+        {data && tab === 'support' && <SupportSection tickets={data.tickets} users={data.users} search={search} onTicket={(ticket) => setActionTarget({ kind: 'ticket', value: ticket })} />}
         {data && tab === 'reviews' && <StoreReviewsSection reviews={data.storeReviews} onChanged={refresh} />}
         {data && tab === 'marketing' && <MarketingSection users={data.users} onSent={refresh} />}
         {data && tab === 'waitlist' && <StockWaitlistSection alerts={data.stockAlerts} groups={stockGroups} onChanged={refresh} />}

@@ -8,6 +8,7 @@ import { AchievementBadges } from '../src/features/achievements/AchievementBadge
 import type { AnnualAchievement } from '../src/domain/annualAchievements';
 import { redeemLoyaltyReward, loadMyLoyaltyProgress, loyaltyProfileRequest } from '../services/api';
 import { LOYALTY_TIERS, SHARE_URL } from '../constants';
+import { displayedTier, journeyProgress, progressBetween } from '../src/domain/loyaltyJourney';
 import { ACHIEVEMENT_LEVELS, type AchievementLevel } from '../src/domain/annualAchievements';
 import './loyaltyPublic.css';
 
@@ -20,7 +21,6 @@ const integer = (n: number) => new Intl.NumberFormat('pt-PT', { maximumFractionD
 const multiplier = (level: AchievementLevel) => level === 'Bronze' ? '1' : level === 'Prata' ? '1,25' : '1,5';
 type Wallet={active:boolean;tier:AchievementLevel|null;balanceCents:number;ambassadorActive:boolean;code:string|null;associated:boolean;pendingInvite:boolean;referredCustomers:number;pendingReferrals:number;referredPaidCents:number;referredCoinsCents:number;movements:{id:string;kind:string;cents:number;date:string;orderId?:string}[]};
 const coins=(cents:number)=>new Intl.NumberFormat('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2}).format(cents/100);
-const currentTier = (user: User | null): 'Bronze' | 'Prata' | 'Ouro' => user?.tier === 'Ouro' || user?.tier === 'Prata' ? user.tier : 'Bronze';
 const tierStyle = (level: AchievementLevel) => ({ '--tier-color': tierColors[level] } as React.CSSProperties);
 const REWARDS = [
   { id: 'voucher_5', points: 200, label: 'Voucher 5%', desc: 'Desconto máx. 5 €' },
@@ -49,13 +49,13 @@ function TierCards({ user, level, verified, medals, launched }: { user: User | n
       const Icon = tierIcons[tier], active = index === i, achieved = index > i, next = index === i - 1;
       const threshold = i === 1 ? LOYALTY_TIERS.SILVER.threshold : LOYALTY_TIERS.GOLD.threshold;
       const projected = i >= 3 && verified && verified.confirmedOrders > 0;
-      const progress = active || achieved ? 100 : next && i < 3 && user ? Math.min(100, Math.floor(spend / threshold * 100)) : projected ? (ACHIEVEMENT_LEVELS.indexOf(verified.projectedTier) >= i ? 100 : verified.nextTier === tier ? verified.progress : 0) : 0;
+      const progress = active || achieved ? 100 : next && i < 3 && user ? Math.floor(progressBetween(spend, i===2?LOYALTY_TIERS.SILVER.threshold:0,threshold)) : projected ? (ACHIEVEMENT_LEVELS.indexOf(verified.projectedTier) >= i ? 100 : verified.nextTier === tier ? verified.progress : 0) : 0;
       const info = tierDetails[i];
       return <article key={tier} className={`lp-level-card ${active ? 'current' : ''}`} style={tierStyle(tier)}>
         <div className="lp-level-top"><span className="lp-level-icon"><Icon size={23}/></span>{active ? <span className="lp-active-tag">Nível atual</span> : achieved ? <Check size={17} className="lp-achieved" aria-label="Conquistado"/> : i >= 3 ? <Lock size={15} className="lp-locked" aria-label="Por desbloquear"/> : null}</div>
         <h3>{tier}</h3><div className="lp-level-mult">{multiplier(tier)}× <small>AllPoints</small></div>
         <div className="lp-tier-requirement"><span>Como atingir</span><strong>{info.requirement}</strong><p>{info.detail}</p></div>
-        {user && <div className="lp-tier-progress"><div><span>{active ? 'Nível atingido' : achieved ? 'Conquistado' : i >= 3 ? projected ? 'Progresso confirmado' : 'Programa 2027' : next ? 'Próximo nível' : 'Por desbloquear'}</span><strong>{progress}%</strong></div><div className="lp-tier-track" role="progressbar" aria-label={`Progresso ${tier}`} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><i style={{width: `${progress}%`}}/></div>{next && i < 3 && <small>Faltam {money(Math.max(0, threshold - spend))} em compras.</small>}{i >= 3 && <small>{projected ? 'Compras elegíveis confirmadas.' : launched?'Aguardam-se compras elegíveis confirmadas.':'Novas compras a partir de 01/01/2027.'}</small>}</div>}
+        {user && <div className="lp-tier-progress"><div><span>{active ? 'Nível atingido' : achieved ? 'Conquistado' : i >= 3 ? projected ? 'Progresso confirmado' : 'Programa 2027' : next ? 'Próximo nível' : 'Por desbloquear'}</span><strong>{progress}%</strong></div><div className="lp-tier-track" role="progressbar" aria-label={`Progresso ${tier}`} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><i style={{width: `${progress}%`}}/></div>{next && i < 3 && <small>Faltam {money(Math.max(0, threshold - spend))} em compras.</small>}{i >= 3 && !active && !achieved && <small>{projected ? 'Compras elegíveis confirmadas.' : launched?'Aguardam-se compras elegíveis confirmadas.':'Novas compras a partir de 01/01/2027.'}</small>}</div>}
         <ul>{info.benefits.map(benefit => <li key={benefit}><Check size={14}/>{benefit}</li>)}</ul>{medals.some(medal=>medal.level===tier)&&<div className="lp-level-medals"><AchievementBadges medals={medals.filter(medal=>medal.level===tier)}/></div>}
       </article>;
     })}</div>
@@ -107,10 +107,13 @@ export default function LoyaltyPage({ user, onUpdateUser, onOpenLogin, isEmbedde
     }, () => setError('Não foi possível carregar os teus vouchers.'));
   }, [uid]);
   const myCoupons = coupons?.uid === uid ? coupons?.items || [] : [];
-  const level = wallet?.tier||currentTier(user), Icon = tierIcons[level], points = Math.max(0, user?.loyaltyPoints || 0), spend = Math.max(0, user?.totalSpent || 0);
+  const level = displayedTier(user?.tier, wallet?.tier), Icon = tierIcons[level], points = Math.max(0, user?.loyaltyPoints || 0), spend = Math.max(0, user?.totalSpent || 0);
   const nextTier = level === 'Bronze' ? LOYALTY_TIERS.SILVER : level === 'Prata' ? LOYALTY_TIERS.GOLD : null;
   const confirmed = verified?.uid===uid?verified?.progress:undefined;
-  const progress = nextTier ? Math.min(100, Math.floor(spend / nextTier.threshold * 100)) : confirmed?.progress ?? 0;
+  const nextLevel = ACHIEVEMENT_LEVELS[ACHIEVEMENT_LEVELS.indexOf(level)+1] ?? null;
+  const nextProgress = nextTier ? progressBetween(spend,level === 'Prata' ? LOYALTY_TIERS.SILVER.threshold : 0,nextTier.threshold)
+    : confirmed?.projectedTier === level && confirmed?.nextTier === nextLevel ? confirmed.progress : 0;
+  const journey = journeyProgress(level, nextProgress);
   async function handleRedeem(reward: typeof REWARDS[number]) {
     if (!user || loading || points < reward.points) return;
     setLoading(true); setError(null); setGeneratedCoupon(null);
@@ -135,7 +138,7 @@ export default function LoyaltyPage({ user, onUpdateUser, onOpenLogin, isEmbedde
     <div className="lp-page-title"><div><div className="lp-club-title"><Coins size={22}/> Clube AllPoints</div><h1>{user ? `Olá, ${(user.name || 'Cliente').split(' ')[0]}.` : 'A tua fidelidade conta.'}</h1><p>Mais vantagens em cada compra. A tua fidelidade conta.</p></div>{!user && <button className="lp-btn primary" onClick={onOpenLogin}>Entrar <ArrowRight size={18}/></button>}</div>
     {user && <section className="lp-hero" style={tierStyle(level)}>
       <div className="lp-hero-main"><div className="lp-emblem"><Icon size={45} strokeWidth={1.7}/></div><div><div className="lp-hero-kicker">O teu nível atual</div><h2>{level}</h2><p>Já és membro {level}. As tuas vantagens atuais mantêm-se.</p></div></div>
-      <div className="lp-hero-progress"><div><strong>{nextTier ? `Próximo nível: ${nextTier.label}` : confirmed?.confirmedOrders ? (confirmed.nextTier ? 'Próximo nível: '+confirmed.nextTier : 'Nível máximo atingido') : 'Próximo nível: Platina · 2027'}</strong><span>{progress}%</span></div><div className="lp-progress" role="progressbar" aria-label="Progresso para o próximo nível" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><i style={{width:`${progress}%`}}/></div><div className="lp-level-labels">{ACHIEVEMENT_LEVELS.map(tier=><span key={tier}>{tier}</span>)}</div><p>{nextTier ? `Faltam ${money(Math.max(0, nextTier.threshold - spend))} em compras.` : confirmed?.confirmedOrders ? 'Progresso calculado a partir das compras elegíveis confirmadas.' : 'O novo percurso começa com encomendas de 2027.'}</p></div>
+      <div className="lp-hero-progress"><div><strong>{journey.nextTier ? `Próximo nível: ${journey.nextTier}${!launched&&journey.index>=2?' · 2027':''}` : 'Nível máximo atingido'}</strong><span>{journey.overall}% do percurso</span></div><div className="lp-progress lp-journey-track" role="progressbar" aria-label="Percurso completo de fidelização" aria-valuetext={`${level} conquistado · ${journey.overall}% do percurso`} aria-valuenow={journey.overall} aria-valuemin={0} aria-valuemax={100}><i style={{width:`${journey.overall}%`}}/>{ACHIEVEMENT_LEVELS.map((tier,index)=><b key={tier} className={index<=journey.index?'reached':''} style={{left:`${index/(ACHIEVEMENT_LEVELS.length-1)*100}%`}}/>)}</div><div className="lp-level-labels lp-journey-labels">{ACHIEVEMENT_LEVELS.map((tier,index)=><span key={tier} className={index<=journey.index?'reached':''} aria-current={index===journey.index?'step':undefined} style={{left:`${index/(ACHIEVEMENT_LEVELS.length-1)*100}%`}}>{tier}</span>)}</div><p>{journey.nextTier&&<strong>{journey.nextProgress}% para {journey.nextTier}. </strong>}{!journey.nextTier?'Conquistaste todos os escalões.':nextTier ? `Faltam ${money(Math.max(0, nextTier.threshold - spend))} em compras.` : confirmed?.confirmedOrders ? 'Progresso calculado a partir das compras elegíveis confirmadas.' : 'Manténs o teu escalão. A progressão superior conta a partir de 2027.'}</p></div>
       <div className="lp-hero-stats"><div><small>Total de compras acumuladas</small><strong>{money(spend)}</strong></div><div><small>Multiplicador AllPoints</small><strong>{multiplier(level)}×</strong></div></div>
     </section>}
     <div className="lp-wallets">
@@ -143,7 +146,7 @@ export default function LoyaltyPage({ user, onUpdateUser, onOpenLogin, isEmbedde
       <section className="lp-card lp-wallet coin"><div className="lp-wallet-top"><div className="lp-round-icon blue"><Coins size={25}/></div><span>ALLCOINS</span><span className="lp-chip">Benefício Mestre</span></div><p className="lp-wallet-number">{wallet?coins(wallet.balanceCents):launched?'—':'0,00'}<small>AllCoins</small></p><p>1 AllCoin = 1 € de desconto. Recompensas confirmadas após validação e 14 dias da entrega.</p>{walletRecord?.error&&<p role="alert">{walletRecord.error}</p>}{wallet?.active?<button className="lp-inline-link" onClick={()=>{window.location.hash='/';setTimeout(()=>document.getElementById('products')?.scrollIntoView({behavior:'smooth'}),150);}}>Utilizar numa compra <ArrowRight size={16}/></button>:<div className="lp-inline-link"><Lock size={16}/> {launched?(uid?'Programa ainda não ativo':'Inicia sessão para consultar'):'Disponível a partir de 01/01/2027'}</div>}</section>
     </div>
     <TierCards user={user} level={level} launched={launched} medals={achievements.profile?.medals??[]} verified={verified?.uid === uid ? verified?.progress : undefined}/>
-    {user&&<AchievementCollection user={user} state={achievements}/>}
+    {user&&<AchievementCollection user={{...user,tier:level}} state={achievements}/>}
     <section className="lp-card"><Heading title="Os teus benefícios" detail="Usa as ofertas, pede ajuda e participa nas pré-reservas do teu escalão."/>
       <div className="lp-benefit-tabs" role="tablist" aria-label="Benefícios">
         {([{id:'campaigns',label:'Campanhas e recompensas',icon:Ticket},{id:'support',label:'Atendimento',icon:ShieldCheck},{id:'preorders',label:'Pré-reservas',icon:Gift}] as const).map(tab=><button type="button" key={tab.id} role="tab" aria-selected={benefitTab===tab.id} className={'lp-btn '+(benefitTab===tab.id?'primary':'secondary')} onClick={()=>setBenefitTab(tab.id)}><tab.icon size={18}/>{tab.label}</button>)}
