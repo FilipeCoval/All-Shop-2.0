@@ -1,3 +1,4 @@
+import { STORE_ADDRESS } from '../storeAddress.js';
 import { loyaltyWritesEnabled } from '../src/server/loyaltyActivation.js';
 import { prepareLoyaltyCheckout } from '../src/server/loyaltyWallet.js';
 import { LOYALTY_2027_START } from '../src/domain/liveLoyalty.js';
@@ -59,8 +60,8 @@ const validateShippingInfo = (value: any) => {
     }
   } else {
     info.street = 'Levantamento na Loja (All-Shop)';
-    info.city = 'Leiria';
-    info.zip = '2400-135';
+    info.city = STORE_ADDRESS.city;
+    info.zip = STORE_ADDRESS.zip;
     info.doorNumber = '-';
   }
 
@@ -273,7 +274,7 @@ return async function handler(req: Request, res: Response) {
         let campaignCheck: Awaited<ReturnType<typeof checkCampaign>> = null;
         if(coupon.loyaltyCampaign){
           if(!identity.userId)throw new Error('Esta campanha exige uma conta de cliente.');
-          campaignCheck=await checkCampaign(firestore,couponDoc.id,coupon,identity.userId,transaction);
+          campaignCheck=await checkCampaign(firestore,couponDoc.id,coupon,identity.userId,transaction,now);
           if(!campaignCheck?.access)throw new Error('Esta campanha não está disponível para o teu escalão ou já atingiste o limite.');
         }
         const couponBase = !campaignCheck&&!coupon.validProductId ? subtotal : canonicalItems.filter(item=>(!coupon.validProductId||Number(item.productId)===Number(coupon.validProductId))&&(!campaignCheck||!excludedCampaignProduct(campaignCheck.campaign,productContexts.get(item.productId).publicSnapshot.data()||{}))).reduce((sum,item)=>sum+item.price*item.quantity,0);

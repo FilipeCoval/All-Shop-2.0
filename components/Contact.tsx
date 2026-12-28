@@ -2,17 +2,18 @@
 import React, { useState } from 'react';
 import { Mail, Phone, MapPin, Send, CheckCircle, MessageCircle } from 'lucide-react';
 import { TELEGRAM_LINK, SELLER_PHONE, SUPPORT_EMAIL } from '../constants';
+import { STORE_ADDRESS } from '../storeAddress';
 
 const Contact: React.FC = () => {
   const [formStatus, setFormStatus] = useState<'idle' | 'submitting' | 'success'>('idle');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setFormStatus('submitting');
-    // Simulate API call
-    setTimeout(() => {
-        setFormStatus('success');
-    }, 1500);
+    const fields = new FormData(e.currentTarget as HTMLFormElement);
+    const subject=encodeURIComponent(String(fields.get('subject')||'Contacto All-Shop'));
+    const body=encodeURIComponent(String(fields.get('message')||'')+'\n\nNome: '+fields.get('name')+'\nEmail: '+fields.get('email'));
+    window.location.href=`mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`;
+    setFormStatus('success');
   };
 
   return (
@@ -83,8 +84,8 @@ const Contact: React.FC = () => {
                 </div>
                 <div>
                     <h3 className="font-bold text-gray-900 dark:text-white mb-1">Escritório</h3>
-                    <p className="text-gray-600 dark:text-gray-400 mb-1">Rua Dr. José Jardim, Lote 5</p>
-                    <p className="text-gray-600 dark:text-gray-400">Leiria, Portugal</p>
+                    <p className="text-gray-600 dark:text-gray-400 mb-1">{STORE_ADDRESS.street}</p>
+                    <p className="text-gray-600 dark:text-gray-400">{STORE_ADDRESS.zip} {STORE_ADDRESS.city}, {STORE_ADDRESS.country}</p>
                 </div>
             </div>
         </div>
@@ -96,8 +97,8 @@ const Contact: React.FC = () => {
                     <div className="bg-green-100 dark:bg-green-900/50 p-4 rounded-full text-green-600 dark:text-green-400 mb-6">
                         <CheckCircle size={48} />
                     </div>
-                    <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Mensagem Enviada!</h3>
-                    <p className="text-gray-600 dark:text-gray-400 mb-8">Obrigado pelo contacto. Retornaremos em breve.</p>
+                    <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Mensagem preparada</h3>
+                    <p className="text-gray-600 dark:text-gray-400 mb-8">Confirma o envio na tua aplicação de email. Se não abrir, escreve diretamente para {SUPPORT_EMAIL}.</p>
                     <button 
                         onClick={() => setFormStatus('idle')}
                         className="text-primary dark:text-blue-400 font-medium hover:underline"
@@ -112,17 +113,17 @@ const Contact: React.FC = () => {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Nome</label>
-                            <input type="text" required className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-slate-600 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all bg-gray-50 dark:bg-slate-900 focus:bg-white dark:focus:bg-slate-800 text-gray-900 dark:text-white dark:placeholder-gray-500" placeholder="O seu nome" />
+                            <input name="name" type="text" required className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-slate-600 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all bg-gray-50 dark:bg-slate-900 focus:bg-white dark:focus:bg-slate-800 text-gray-900 dark:text-white dark:placeholder-gray-500" placeholder="O seu nome" />
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">E-mail</label>
-                            <input type="email" required className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-slate-600 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all bg-gray-50 dark:bg-slate-900 focus:bg-white dark:focus:bg-slate-800 text-gray-900 dark:text-white dark:placeholder-gray-500" placeholder="seu@email.com" />
+                            <input name="email" type="email" required className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-slate-600 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all bg-gray-50 dark:bg-slate-900 focus:bg-white dark:focus:bg-slate-800 text-gray-900 dark:text-white dark:placeholder-gray-500" placeholder="seu@email.com" />
                         </div>
                     </div>
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Assunto</label>
-                        <select className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-slate-600 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all bg-gray-50 dark:bg-slate-900 focus:bg-white dark:focus:bg-slate-800 text-gray-900 dark:text-white">
+                        <select name="subject" className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-slate-600 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all bg-gray-50 dark:bg-slate-900 focus:bg-white dark:focus:bg-slate-800 text-gray-900 dark:text-white">
                             <option>Dúvida sobre produto</option>
                             <option>Estado do pedido</option>
                             <option>Trocas e devoluções</option>
@@ -132,7 +133,7 @@ const Contact: React.FC = () => {
 
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Mensagem</label>
-                        <textarea required rows={5} className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-slate-600 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all bg-gray-50 dark:bg-slate-900 focus:bg-white dark:focus:bg-slate-800 text-gray-900 dark:text-white dark:placeholder-gray-500" placeholder="Como podemos ajudar?"></textarea>
+                        <textarea name="message" required rows={5} className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-slate-600 focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all bg-gray-50 dark:bg-slate-900 focus:bg-white dark:focus:bg-slate-800 text-gray-900 dark:text-white dark:placeholder-gray-500" placeholder="Como podemos ajudar?"></textarea>
                     </div>
 
                     <button 
@@ -144,7 +145,7 @@ const Contact: React.FC = () => {
                             'A enviar...'
                         ) : (
                             <>
-                                Enviar Mensagem <Send size={20} />
+                                Abrir email <Send size={20} />
                             </>
                         )}
                     </button>

@@ -1,3 +1,5 @@
+import { prepareRegisteredSaleProof } from '../src/server/loyaltyWallet.js';
+import { STORE_ADDRESS } from '../storeAddress.js';
 import type { Request, Response } from 'express';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { db } from '../services/firebase-admin.js';
@@ -45,8 +47,8 @@ const validateShippingInfo = (value: any) => {
     }
   } else {
     info.street = 'Levantamento na Loja (All-Shop)';
-    info.city = 'Leiria';
-    info.zip = '2400-135';
+    info.city = STORE_ADDRESS.city;
+    info.zip = STORE_ADDRESS.zip;
     info.doorNumber = '-';
   }
 
@@ -438,6 +440,7 @@ export const createPreorder = async (firestore: NonNullable<typeof db>, req: Req
     if (!offer) throw new Error('A pré-reserva deste produto já não está ativa.');
     if (product.maxQuantityPerOrder && quantity > Number(product.maxQuantityPerOrder)) throw new Error(`Só pode pré-reservar até ${product.maxQuantityPerOrder} unidade(s) deste produto.`);
 
+    const recordLoyaltyProof=await prepareRegisteredSaleProof(firestore,transaction,identity.userId,orderId,now.getTime(),'preorder');
     const releasedReservationIds = new Set<string>();
     for (const document of productOrders.docs) {
       const current = document.data() ?? {};
@@ -544,6 +547,7 @@ export const createPreorder = async (firestore: NonNullable<typeof db>, req: Req
       updatedAt: FieldValue.serverTimestamp(),
     });
     transaction.set(reservationRef, reservation);
+    recordLoyaltyProof();
     transaction.set(orderRef, { ...order, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
     transaction.set(firestore.collection('admin_audit_log').doc(), adminAuditEntry({
       action: 'create_preorder',

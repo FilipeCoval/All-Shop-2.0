@@ -1,3 +1,4 @@
+import { claimPersonalPoints, submitProductReview, claimLegacyInvite } from '../loyaltyLegacyPoints.js';
 import { loyaltyMedalsWritesEnabled } from '../loyaltyActivation.js';
 import { closeAnnualForCustomer } from '../loyaltyAnnual.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -22,6 +23,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const records = uids.length ? await db.getAll(...uids.map(uid => profiles.doc(uid))) : [];
     const byUid = new Map(records.map(record => [record.id, publicMedals(record.data())]));
     return res.json({ success: true, badges: Object.fromEntries(reviews.map(review => [review.id, byUid.get(review.data()?.userId) ?? []])) });
+  }
+  if (['claim_share','claim_birthday','submit_review','claim_legacy_invite'].includes(action)) {
+    if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== 'production') throw new ApiError(409, 'As atribuições reais estão protegidas neste ambiente.');
+    const token=String(req.headers.authorization||'').match(/^Bearer\s+(.+)$/i)?.[1];
+    const identity=token?await getAuth().verifyIdToken(token).catch(()=>null):null;
+    if(!identity)throw new ApiError(401,'Inicia sessão para continuar.');
+    if(action==='submit_review')return res.json({success:true,...await submitProductReview(db,identity.uid,req.body)});
+    if(action==='claim_legacy_invite'){const user=await getAuth().getUser(identity.uid);return res.json({success:true,...await claimLegacyInvite(db,identity.uid,String(req.body.referrer||''),Date.parse(user.metadata.creationTime),user.emailVerified)});}
+    return res.json({success:true,...await claimPersonalPoints(db,identity.uid,action==='claim_share'?'share':'birthday',req.body.productId)});
   }
   if (action === 'my_profile' || action === 'set_visibility' || action === 'my_campaigns' || action === 'check_campaign' || action === 'my_wallet' || action === 'set_ambassador') {
     const token = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
@@ -52,9 +62,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.json({success:true,wallets:Object.fromEntries(records.docs.map(doc=>{const p=doc.data();return [doc.id,{balanceCents:Number(p.balanceCents||0),tier:p.activeTierConfirmed?p.activeTier:null,contributionCents:Number(p.contributionCents||0),ambassadorActive:p.ambassadorActive===true&&p.activeTier==='Mestre',referredCustomers:Number(p.referredCustomers||0),pendingReferrals:Number(p.pendingReferrals||0),referredPaidCents:Number(p.referredPaidCents||0),referredCoinsCents:Number(p.referredCoinsCents||0)}];}))});
   }
   if (action === 'admin_medals') {
-    if(loyaltyMedalsWritesEnabled()&&loyaltyYear()>2026){const users=await db.collection('users').get();for(let i=0;i<users.docs.length;i+=8)await Promise.all(users.docs.slice(i,i+8).filter(d=>!d.data()?.isGuest&&!d.data()?.isMerged).map(d=>closeAnnualForCustomer(db,d.id)));}
+
     const records = await profiles.get();
     return res.json({ success: true, canConfirmMedals:loyaltyMedalsWritesEnabled(), medals: Object.fromEntries(records.docs.map(doc => [doc.id, closedMedals(doc.data().medals)])) });
+  }
+  if(action==='auto_close_medals'){
+    if(!loyaltyMedalsWritesEnabled()||loyaltyYear()<=2026)throw new ApiError(409,'O ano ainda não terminou ou o ambiente é de teste.');
+    const ids=req.body?.userIds;
+    if(!Array.isArray(ids)||ids.length===0||ids.length>3||!ids.every(validId))throw new ApiError(400,'Seleciona até três contas.');
+    const results:Record<string,unknown>={};
+    for(const uid of new Set<string>(ids)){await closeAnnualForCustomer(db,uid);results[uid]=closedMedals((await profiles.doc(uid).get()).data()?.medals);}
+    return res.json({success:true,medals:results});
   }
   if (action === 'confirm_medal') {
     if (!loyaltyMedalsWritesEnabled()) throw new ApiError(409, 'A confirmação definitiva está protegida neste ambiente.');

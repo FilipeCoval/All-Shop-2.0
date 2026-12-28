@@ -1,0 +1,32 @@
+name: Loyalty isolated integration
+on:
+  pull_request:
+    paths:
+      - 'firestore.rules'
+      - 'storage.rules'
+      - 'firebase.loyalty-emulator.json'
+      - 'src/server/loyaltyWallet.ts'
+      - 'src/domain/loyaltyRewards.ts'
+      - 'src/domain/liveLoyalty.ts'
+      - 'src/server/adminRoutes/loyalty.ts'
+      - 'src/server/afterSales.ts'
+      - 'tests/loyaltyEmulator.test.mjs'
+      - '.github/workflows/loyalty-emulator.yml'
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --no-audit --no-fund
+      - run: npx --yes firebase-tools@14 emulators:exec --project demo-allshop-loyalty --config firebase.loyalty-emulator.json --only auth,firestore,storage "GCLOUD_PROJECT=demo-allshop-loyalty FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:9199 node --import tsx tests/loyaltyEmulator.test.mjs"

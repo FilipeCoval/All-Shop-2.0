@@ -1,7 +1,8 @@
+import { loyaltyProfileRequest } from '../services/api';
 import { storeImage, storeImageSet } from '../src/domain/storeImages';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Product, Review, User, ProductVariant, PointHistory, Order } from '../types';
+import { Product, Review, User, ProductVariant, Order } from '../types';
 import { 
     ShoppingCart, ArrowLeft, Check, Share2, ShieldCheck,
     Truck, AlertTriangle, Heart, Info, X, Mail, Loader2,
@@ -11,7 +12,7 @@ import {
 import ReviewSection from './ReviewSection';
 import { STORE_NAME, SHARE_URL } from '../constants';
 import { modularDb } from '../services/firebaseConfig';
-import { doc, updateDoc, increment, arrayUnion, collection, addDoc } from 'firebase/firestore';
+import { collection, addDoc } from 'firebase/firestore';
 import { effectiveProductAvailability } from '../src/domain/productAvailability';
 import { productCatalogPages } from '../src/domain/catalogSeo';
 import { isNativeAllShopApp } from '../src/native/nativeRuntime';
@@ -101,7 +102,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   const hasPurchased = useMemo(() => {
       if (!currentUser) return false;
       return orders.some(order => 
-          (order.status === 'Entregue' || order.status === 'Enviado' || order.status === 'Levantamento em Loja') &&
+          order.status === 'Entregue' &&
           order.items.some(item => {
               if (typeof item === 'string') return false; // Ignora itens antigos (strings)
               return item.productId === product.id;
@@ -199,44 +200,11 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   };
 
   const awardSharePoints = async () => {
-      if (!currentUser) return;
-      const today = new Date().toISOString().split('T')[0];
-      
-      // Verifica se já partilhou hoje
-      if (currentUser.lastShareDate && currentUser.lastShareDate.startsWith(today)) {
-          return; // Já ganhou pontos hoje
-      }
-
-      try {
-          const points = 5;
-          const newHistoryItem: PointHistory = {
-              id: `share-${Date.now()}`,
-              date: new Date().toISOString(),
-              amount: points,
-              reason: 'Partilha de Produto Diária'
-          };
-
-          // 1. Atualizar UI imediatamente (Optimistic Update)
-          if (onUpdateUser) {
-              onUpdateUser({
-                  loyaltyPoints: (currentUser.loyaltyPoints || 0) + points,
-                  lastShareDate: new Date().toISOString(),
-                  pointsHistory: [...(currentUser.pointsHistory || []), newHistoryItem]
-              });
-          }
-
-          // 2. Gravar no Firebase
-          await updateDoc(doc(modularDb, 'users', currentUser.uid), {
-              loyaltyPoints: increment(points),
-              pointsHistory: arrayUnion(newHistoryItem),
-              lastShareDate: new Date().toISOString()
-          });
-          
-          setShareFeedback('points_earned');
-          setTimeout(() => setShareFeedback('idle'), 4000);
-      } catch (e) {
-          console.error("Erro ao atribuir pontos de partilha:", e);
-      }
+    if (!currentUser) return;
+    try {
+      const result = await loyaltyProfileRequest('claim_share', {productId:product.id});
+      if(result.awarded>0){setShareFeedback('points_earned');setTimeout(()=>setShareFeedback('idle'),4000);}
+    }catch(e){console.error('Não foi possível atribuir os pontos de partilha.',e);}
   };
 
   const handleShare = async () => {

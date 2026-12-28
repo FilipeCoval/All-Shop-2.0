@@ -1,6 +1,6 @@
 import { loyaltyWritesEnabled } from '../loyaltyActivation.js';
 import { sendPushToUsers } from '../../../services/server/push-delivery.js';
-import { prepareSaleSettlement, prepareLoyaltyReversal } from '../loyaltyWallet.js';
+import { prepareSaleSettlement, prepareLoyaltyReversal, hasLoyaltyEligibility } from '../loyaltyWallet.js';
 import { rewardProgress } from '../../domain/loyaltyRewards.js';
 import { LOYALTY_PROFILE_COLLECTION } from '../../domain/loyaltyProfile.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -15,13 +15,13 @@ import type { AfterSalesCase } from '../../domain/afterSales.js';
 const COLLECTION = 'loyalty_verified_orders_v1';
 const FREIGHT_COLLECTION = 'loyalty_actual_freight_v1';
 const RECEIPT_COLLECTION = 'loyalty_checkout_receipts_v1';
-// Accept only a server-recorded checkout after the launch boundary. Orders without
-// this proof (including manual orders/preorders) remain blocked pending integration.
+// Accept only a server-recorded sale after the launch boundary. Eligible new
+// checkouts, registered preorders and explicitly linked manual orders share this proof.
 function hasNewCheckoutProof(order: LoyaltyOrder, doc: DocumentSnapshot | undefined, now: number) {
   const data = doc?.data();
   const created = data?.recordedAt?.toMillis?.();
   return doc?.exists === true && doc.id === order.id && data?.orderId === order.id &&
-    data?.userId === order.userId && Number.isFinite(created) &&
+    hasLoyaltyEligibility(data, order.userId) && Number.isFinite(created) &&
     created >= LOYALTY_2027_START && created <= now;
 }
 const cleanId = (id: unknown) => String(id ?? '').trim().replace(/^#+/, '');
@@ -98,14 +98,14 @@ export default async function handler(request: VercelRequest, response: VercelRe
           tx.get(db.collection(FREIGHT_COLLECTION).doc(reviewKey(review.orderId))),
           tx.get(db.collection(RECEIPT_COLLECTION).doc(review.orderId)),
         ]);
-        if (!orderDoc.exists || !is2027Order(orderFrom(orderDoc).date, now()) || !hasNewCheckoutProof(orderFrom(orderDoc), proof, now()) || orderDoc.data()?.userId !== uid || orderFrom(orderDoc).id !== review.orderId || !cases.empty || matching.docs.some(doc => doc.id !== orderDoc.id)) continue;
+        if (!orderDoc.exists || !is2027Order(orderFrom(orderDoc).date, now()) || !hasNewCheckoutProof(orderFrom(orderDoc), proof, now()) || orderDoc.data()?.userId !== uid || orderFrom(orderDoc).id !== review.orderId || matching.docs.some(doc => doc.id !== orderDoc.id)) continue;
         const alternativeIds = [review.orderId, `#${review.orderId}`].filter(id => id !== orderDoc.id);
         const alternatives = await Promise.all(alternativeIds.map(id => tx.get(db.collection('orders').doc(id))));
         if (alternatives.some(doc => doc.exists)) continue;
         const lots = await Promise.all(review.lotIds.map(id => tx.get(db.collection('products_inventory').doc(id))));
-        if (lots.some(lot => !lot.exists)) continue;
+        if (cases.empty && lots.some(lot => !lot.exists)) continue;
         let assessment: OrderAssessment;
-        try { assessment = assessLoyaltyOrder(orderFrom(orderDoc), lots.map(lotFrom), [], now(), actualFreight(orderDoc, freightDoc.data() as Freight | undefined)); } catch { continue; }
+        try { assessment = assessLoyaltyOrder(orderFrom(orderDoc), lots.filter(lot=>lot.exists).map(lotFrom), cases.docs.map(caseFrom), now(), actualFreight(orderDoc, freightDoc.data() as Freight | undefined)); } catch { continue; }
         if (assessment.state === 'eligible' && fingerprint(orderDoc, assessment) === review.fingerprint) verified.push(assessment);
       }
       return wallet.data()?.activeTierConfirmed?rewardProgress(wallet.data()!,now()):publicLoyaltyProgress(verified, profile.data()?.tier);
@@ -161,6 +161,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
     if (!row.verified) {
       const currentReceipt=receipts.get(row.id)?.data();
       const settlement=await prepareSaleSettlement(db,tx,row,currentReceipt,user.data()?.tier,now());
+      if(!settlement.changed)throw new ApiError(409, 'Comprovativo de elegibilidade inválido. Nenhuma recompensa foi atribuída.');
       settlement.apply();
       if(settlement.changed&&settlement.level)notification={uid:row.userId,level:settlement.level,previousLevel:settlement.previousLevel!,personal:settlement.personal!,referral:settlement.referral!,referrerUid:settlement.referrerUid||null,qualification:!!settlement.qualification};
       const review: Review = { orderId: row.id, orderDocumentId: row.documentId, userId: row.userId,

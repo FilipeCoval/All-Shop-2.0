@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {prepareLoyaltyCheckout,prepareSaleSettlement,prepareLoyaltyReversal,setAmbassador} from '../src/server/loyaltyWallet';
+import {prepareLoyaltyCheckout,prepareSaleSettlement,prepareLoyaltyReversal,setAmbassador,prepareRegisteredSaleProof} from '../src/server/loyaltyWallet';
 import type {OrderAssessment} from '../src/domain/liveLoyalty';
 const now=Date.parse('2027-02-01T10:00:00Z');
 const store=new Map<string,any>();
@@ -40,12 +40,17 @@ await assert.rejects(db.runTransaction(async(tx:any)=>{const plan=await prepareS
 const second=await db.runTransaction(async(tx:any)=>{const plan=await prepareLoyaltyCheckout(db,tx,'buyer',0,undefined,11500,false,now,'AS-b');plan.apply();return plan;});
 assert(second.eligibility.alreadyQualified);
 const secondReceipt={...receipt,eligibility:second.eligibility};
+put('loyalty_checkout_receipts_v1/AS-b',secondReceipt);
 await db.runTransaction(async(tx:any)=>{const plan=await prepareSaleSettlement(db,tx,{...row,id:'AS-b'},secondReceipt,'Ouro',now);plan.apply();});
 assert.equal(store.get(p+'ambassador').balanceCents,50);
 assert.equal(store.get('users/buyer').loyaltyPoints,100);
 await db.runTransaction(async(tx:any)=>{const reverse=await prepareLoyaltyReversal(db,tx,'AS-a',now,true);reverse();});
 assert.equal(store.get(p+'ambassador').balanceCents,25);
-assert.equal(store.get('users/buyer').loyaltyPoints,0);
+assert.equal(store.get('users/buyer').loyaltyPoints,100);
+assert.equal(store.get(p+'buyer').qualifiedOrderId,'AS-b');
+assert.equal(store.get(p+'ambassador').referredCustomers,1);
+assert.equal(store.get(p+'ambassador').pendingReferrals,0);
+assert.equal(store.get('loyalty_sale_rewards_v1/AS-b').qualification,true);
 await db.runTransaction(async(tx:any)=>{const reverse=await prepareLoyaltyReversal(db,tx,'AS-a',now,true);reverse();});
 assert.equal(store.get(p+'ambassador').balanceCents,25);
 const before=store.get(p+'ambassador').balanceCents;
@@ -54,4 +59,44 @@ assert.equal(store.get(p+'ambassador').balanceCents,before-20);
 put('loyalty_checkout_receipts_v1/AS-c',{loyaltyVersion:2,userId:'ambassador',coinsUsedCents:20});
 await db.runTransaction(async(tx:any)=>{const reverse=await prepareLoyaltyReversal(db,tx,'AS-c',now,true);reverse();});
 assert.equal(store.get(p+'ambassador').balanceCents,before);
+await db.runTransaction(async(tx:any)=>{const reverse=await prepareLoyaltyReversal(db,tx,'AS-b',now,true);reverse();});
+assert.equal(store.get(p+'ambassador').balanceCents,0);
+assert.equal(store.get(p+'buyer').qualifiedOrderId,null);
+assert.equal(store.get('users/buyer').loyaltyPoints,0);
+assert.equal(store.get(p+'ambassador').referredCustomers,0);
+assert.equal(store.get(p+'ambassador').pendingReferrals,1);
+put(p+'ambassador',{...store.get(p+'ambassador'),balanceCents:100});
+await assert.rejects(db.runTransaction(async(tx:any)=>prepareLoyaltyCheckout(db,tx,'ambassador',100,undefined,1000,true,now,'AS-invalid')),/cupões/);
+await db.runTransaction(async(tx:any)=>{const plan=await prepareLoyaltyCheckout(db,tx,'ambassador',100,undefined,1000,false,now,'AS-spend');plan.apply();});
+await assert.rejects(db.runTransaction(async(tx:any)=>prepareLoyaltyCheckout(db,tx,'ambassador',1,undefined,1000,false,now,'AS-overspend')),/indisponíveis/);
+await assert.rejects(db.runTransaction(async(tx:any)=>prepareLoyaltyCheckout(db,tx,'ambassador',1,undefined,1000,false,Date.parse('2026-12-31T23:59:59Z'),'AS-before')),/2027/);
+await db.runTransaction(async(tx:any)=>{const plan=await prepareSaleSettlement(db,tx,{...row,id:'AS-invalid'}, {...receipt,eligibility:undefined},'Ouro',now);assert.equal(plan.changed,false);plan.apply();});
+assert(!store.has('loyalty_sale_rewards_v1/AS-invalid'));
 console.log('Wallet transactions: invite, first purchase, automatic direct referral, one-time bonus, award reversal, idempotent wallet restoration passed.');
+
+// New manual and registered preorder paths capture eligibility, not credits.
+const proofBalance=store.get(p+'ambassador').balanceCents;
+for(const [id,source] of [['AS-manual','manual'],['AS-preorder','preorder']] as const){
+  await db.runTransaction(async(tx:any)=>{const apply=await prepareRegisteredSaleProof(db,tx,'ambassador',id,now,source);apply();});
+  const proof=store.get('loyalty_checkout_receipts_v1/'+id);
+  assert.equal(proof.userId,'ambassador');assert.equal(proof.source,source);assert.equal(proof.loyaltyVersion,2);
+  assert.equal(proof.eligibility.buyerMestre,true);assert.equal(proof.coinsUsedCents,0);
+  await assert.rejects(db.runTransaction(async(tx:any)=>{const apply=await prepareRegisteredSaleProof(db,tx,'ambassador',id,now,source);apply();}),/Já existe/);
+}
+await db.runTransaction(async(tx:any)=>{const apply=await prepareRegisteredSaleProof(db,tx,'ambassador','AS-before',Date.parse('2026-12-31T23:59:59Z'),'manual');apply();});
+assert(!store.has('loyalty_checkout_receipts_v1/AS-before'));assert.equal(store.get(p+'ambassador').balanceCents,proofBalance);
+console.log('Manual and preorder eligibility snapshots: no premature writes and no duplicate proof.');
+
+put('users/post-sale',{tier:'Ouro',loyaltyPoints:70});
+put(p+'post-sale',{balanceCents:80});
+put('coupons/return-coupon',{usageCount:1,maxUsages:1,isActive:false,loyaltyAutoExhausted:true});
+put('loyalty_checkout_receipts_v1/AS-return',{loyaltyVersion:2,userId:'post-sale',coinsUsedCents:20,couponUse:{id:'return-coupon',campaign:false,points:30}});
+const adjust=async(mode:'afterSales'|'undoAfterSales')=>db.runTransaction(async(tx:any)=>{const apply=await prepareLoyaltyReversal(db,tx,'AS-return',now,mode,'post-sale');apply();});
+await adjust('afterSales');await adjust('afterSales');
+assert.equal(store.get(p+'post-sale').balanceCents,100);assert.equal(store.get('users/post-sale').loyaltyPoints,100);assert.equal(store.get('coupons/return-coupon').usageCount,0);
+await adjust('undoAfterSales');await adjust('undoAfterSales');
+assert.equal(store.get(p+'post-sale').balanceCents,80);assert.equal(store.get('users/post-sale').loyaltyPoints,70);assert.equal(store.get('coupons/return-coupon').usageCount,1);
+await adjust('afterSales');
+assert.equal(store.get(p+'post-sale').balanceCents,100);assert.equal(store.get('loyalty_checkout_receipts_v1/AS-return').checkoutAdjustmentRevision,3);
+assert.equal([...store.entries()].filter(([key,value])=>key.startsWith('loyalty_coin_movements_v1/')&&value.orderId==='AS-return').length,3);
+console.log('Post-sale full refund and correction: balances, points, usage and unique ledger entries passed.');

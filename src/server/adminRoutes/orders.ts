@@ -1,4 +1,5 @@
-import { prepareLoyaltyReversal } from '../loyaltyWallet.js';
+import { STORE_ADDRESS } from '../../../storeAddress.js';
+import { prepareLoyaltyReversal, prepareRegisteredSaleProof } from '../loyaltyWallet.js';
 import { loyaltyMultiplier, greaterTier } from '../../domain/loyaltyRewards.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getApp } from 'firebase-admin/app';
@@ -305,8 +306,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
     // do e-mail de login. Neste caso só um administrador pode confirmar a
     // ligação; nunca tentamos adivinhar ou substituir uma conta existente.
     let accountToLink: { uid: string; email: string; name: string } | null = null;
-    if (action === 'link_customer_account') {
-      const accountEmail = normalize(request.body?.accountEmail);
+    if (action === 'link_customer_account' || (action === 'create_manual_order' && request.body?.associateAccount === true)) {
+      const accountEmail = normalize(action==='create_manual_order' ? request.body?.email : request.body?.accountEmail);
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountEmail)) {
         throw new ApiError(400, 'Indique o e-mail usado pelo cliente para iniciar sessão.');
       }
@@ -376,6 +377,13 @@ export default async function handler(request: VercelRequest, response: VercelRe
         const customerName = text(request.body?.name, 140); const phone = text(request.body?.phone, 50); const email = text(request.body?.email, 180).toLowerCase();
         if (!customerName || !phone) throw new ApiError(400, 'Nome e telemóvel são obrigatórios.');
         const manualSource = action === 'create_manual_order';
+        const linkedUid=manualSource&&accountToLink?accountToLink.uid:null;
+        if(linkedUid){
+          const profile=await transaction.get(database.collection('users').doc(linkedUid));
+          if(!profile.exists||profile.data()?.isGuest||profile.data()?.isMerged)throw new ApiError(409,'A conta ainda não está disponível. Confirme o cliente antes de criar a encomenda.');
+        }
+        const recordLoyaltyProof=await prepareRegisteredSaleProof(database,transaction,linkedUid,orderId,Date.parse(now),'manual');
+
 
         // Firestore exige que todas as leituras da transação aconteçam antes da primeira escrita.
         // O fluxo anterior lia/escrevia produto a produto; pedidos com 2+ artigos falhavam no segundo artigo.
@@ -521,16 +529,18 @@ export default async function handler(request: VercelRequest, response: VercelRe
           ? Math.max(0, itemSubtotal - discountValue + customerShippingCost)
           : Math.max(0, Number(request.body?.total ?? itemSubtotal + customerShippingCost));
         const shippingAddress = deliveryMethod === 'Pickup'
-          ? { street: 'Levantamento na Loja (All-Shop)', doorNumber: '-', zip: '2400-135', city: 'Leiria' }
+          ? { street: 'Levantamento na Loja (All-Shop)', doorNumber: '-', zip: STORE_ADDRESS.zip, city: STORE_ADDRESS.city }
           : { street: text(request.body?.street, 180), doorNumber: text(request.body?.doorNumber, 60), zip: text(request.body?.zip, 30), city: text(request.body?.city, 100) };
         if (deliveryMethod === 'Shipping' && (!shippingAddress.street || !shippingAddress.zip || !shippingAddress.city)) throw new ApiError(400, 'Preencha a morada, código postal e localidade do envio.');
         const order: DocumentData = {
           date: now, status: initialStatus, total: Math.round(total * 100) / 100, subtotal: Math.round(itemSubtotal * 100) / 100, discountValue: Math.round(discountValue * 100) / 100, shippingCost: Math.round(customerShippingCost * 100) / 100, storeShippingCost: Math.round(storeShippingCost * 100) / 100, stockDeducted, stockReconciliationRequired,
           ...(quantityReserved ? { stockReservationMode: QUANTITY_RESERVATION_MODE } : {}),
+          ...(linkedUid?{userId:linkedUid,customerAccountEmail:accountToLink!.email}:{}),
           ...(manualSource ? { createdManually: true, manualOrderCreatedAt: now, manualOrderCreatedBy: admin.uid } : { recoveredFromTelegram: true, recoveredAt: now, recoveredByUserId: admin.uid }),
           shippingInfo: { name: customerName, phone, email, paymentMethod: text(request.body?.paymentMethod, 60) || 'MB Way', deliveryMethod, ...shippingAddress },
           items: canonicalItems, statusHistory: [{ status: initialStatus, date: now, notes: quantityReserved ? 'Quantidade reservada. S/N por escolher na preparação da encomenda.' : 'Encomenda criada sem reserva; inventário requer acerto manual.' }], createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         };
+        recordLoyaltyProof();
         transaction.set(orderRef, order);
         transaction.set(database.collection('admin_audit_log').doc(), adminAuditEntry({
           action,

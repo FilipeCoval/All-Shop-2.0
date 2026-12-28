@@ -17,9 +17,9 @@ export type WalletProfile = {
   yearTiers?: Record<string,AchievementLevel>;
 };
 export function earnedTier(profile:WalletProfile, now=Date.now()):AchievementLevel{
-  const baseline=greaterTier(legacyLevel(profile.legacyTier),closedMedals(profile.medals,now).find(m=>m.year===2026)?.level);
+  const baseline=closedMedals(profile.medals,now).reduce<AchievementLevel>((level,medal)=>greaterTier(level,medal.level),legacyLevel(profile.legacyTier));
   let tier=greaterTier(baseline, safeCents(profile.confirmedPaidCents)>=60000?'Ouro':safeCents(profile.confirmedPaidCents)>=25000?'Prata':'Bronze');
-  if(rank(tier)>=2)for(const [level,target] of Object.entries(CONTRIBUTION_TARGETS))if(safeCents(profile.contributionCents)>=target)tier=level as AchievementLevel;
+  if(rank(tier)>=2)for(const [level,target] of Object.entries(CONTRIBUTION_TARGETS))if(safeCents(profile.contributionCents)>=target)tier=greaterTier(tier,level);
   return tier;
 }
 export function saleRewards(paidCents:number,contributionCents:number,personal:boolean,ambassador:boolean){

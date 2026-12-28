@@ -33,12 +33,7 @@ service cloud.firestore {
     // Produtos públicos
     match /products_public/{productId} {
       allow read: if true;
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin()
-        || (
-          // O cliente/guest pode atualizar o stock ao finalizar compras
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'variants'])
-        );
+      allow write: if isAdmin();
     }
 
     match /store_categories/{categoryId} {
@@ -53,28 +48,24 @@ service cloud.firestore {
 
     match /reviews/{reviewId} {
       allow read: if true;
-      allow create: if isAuthenticated();
-      allow update, delete: if isAdmin()
-        || (
-          isAuthenticated()
-          && resource.data.userId == request.auth.uid
-        );
+      allow write: if isAdmin();
     }
 
     // Perfil do cliente
     match /users/{userId} {
       allow read: if isAdmin() || isOwner(userId);
 
-      allow create: if isAdmin() || isOwner(userId);
-
-      allow update: if isAdmin()
-        || (
-          isOwner(userId)
-
-          // impede user de se tornar admin (acesso robusto usando .get para evitar erros se os campos não existirem)
-          && request.resource.data.get('role', 'Cliente') == resource.data.get('role', 'Cliente')
-          && request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false)
-        );
+      // Customer-controlled fields cannot change balances, eligibility or account ownership.
+      allow create: if isAdmin() || (isOwner(userId)
+        && request.resource.data.keys().hasOnly(['uid','email','name','phone','nif','addresses','wishlist','photoURL','birthday','notificationsEnabled','notificationPreferences','deviceTokens','fcmToken','loyaltyPoints','pointsHistory','totalSpent','tier'])
+        && request.resource.data.uid == userId
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.get('loyaltyPoints', 0) == 0
+        && request.resource.data.get('totalSpent', 0) == 0
+        && request.resource.data.get('tier', 'Bronze') == 'Bronze'
+        && request.resource.data.get('pointsHistory', []) == []);
+      allow update: if isAdmin() || (isOwner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','phone','nif','addresses','wishlist','photoURL','birthday','notificationsEnabled','notificationPreferences','deviceTokens','fcmToken']));
 
       allow delete: if isAdmin();
     }
@@ -88,33 +79,14 @@ service cloud.firestore {
 
     // Encomendas
     match /orders/{orderId} {
-      allow create: if true;
+      allow create: if isAdmin();
 
-      // Permite a qualquer pessoa ler uma encomenda específica pelo seu ID único (ex: consulta de estado da encomenda ou checkout)
-      allow get: if true;
+      // Customer tracking is provided by the filtered server endpoint.
+      // No direct access to private order data using just a public order number.
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
 
-      // Permite listar/pesquisar apenas se for Admin, ou se a query filtrar pelas encomendas do próprio utilizador
-      allow list: if isAdmin()
-        || (
-          isAuthenticated()
-          && (
-            resource.data.userId == request.auth.uid
-            || resource.data.shippingInfo.email == request.auth.token.email
-            || resource.data.customerEmail == request.auth.token.email
-            || resource.data.email == request.auth.token.email
-          )
-        );
-
-      // Permite ao admin gerir todas as encomendas.
-      // Permite a atualização da encomenda do próprio cliente/guest caso esteja no estado 'Pendente' (ex: checkout ou adoção de encomenda guest).
-      allow update: if isAdmin()
-        || (
-          resource.data.get('status', 'Pendente') == 'Pendente'
-          && (
-            resource.data.get('userId', null) == null
-            || (isAuthenticated() && resource.data.get('userId', null) == request.auth.uid)
-          )
-        );
+      // Guest and customer writes are performed through authenticated server APIs.
+      allow update: if isAdmin();
 
       allow delete: if isAdmin();
     }
@@ -181,18 +153,13 @@ service cloud.firestore {
 
     // Reservas de stock/carrinho
     match /stock_reservations/{reservationId} {
-      allow read, create, update, delete: if true;
+      allow read, write: if isAdmin();
     }
 
     // Área privada/admin
     match /products_inventory/{itemId} {
-      allow read: if true; // Permite ao checkout consultar o lote/variante correspondente
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin()
-        || (
-          // O cliente pode atualizar as quantidades vendidas e reservadas no checkout
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantitySold', 'reserved'])
-        );
+      // Catalog stock is projected by authenticated server endpoints; costs stay private.
+      allow read, write: if isAdmin();
     }
 
     match /import_shipments/{itemId} {
