@@ -1,4 +1,4 @@
-import { loyaltyWritesEnabled } from '../loyaltyActivation.js';
+import { loyaltyMedalsWritesEnabled } from '../loyaltyActivation.js';
 import { closeAnnualForCustomer } from '../loyaltyAnnual.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { loadWallet, setAmbassador } from '../loyaltyWallet.js';
@@ -52,12 +52,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.json({success:true,wallets:Object.fromEntries(records.docs.map(doc=>{const p=doc.data();return [doc.id,{balanceCents:Number(p.balanceCents||0),tier:p.activeTierConfirmed?p.activeTier:null,contributionCents:Number(p.contributionCents||0),ambassadorActive:p.ambassadorActive===true&&p.activeTier==='Mestre',referredCustomers:Number(p.referredCustomers||0),pendingReferrals:Number(p.pendingReferrals||0),referredPaidCents:Number(p.referredPaidCents||0),referredCoinsCents:Number(p.referredCoinsCents||0)}];}))});
   }
   if (action === 'admin_medals') {
-    if(loyaltyYear()>2026){const users=await db.collection('users').get();for(let i=0;i<users.docs.length;i+=8)await Promise.all(users.docs.slice(i,i+8).filter(d=>!d.data()?.isGuest&&!d.data()?.isMerged).map(d=>closeAnnualForCustomer(db,d.id)));}
+    if(loyaltyMedalsWritesEnabled()&&loyaltyYear()>2026){const users=await db.collection('users').get();for(let i=0;i<users.docs.length;i+=8)await Promise.all(users.docs.slice(i,i+8).filter(d=>!d.data()?.isGuest&&!d.data()?.isMerged).map(d=>closeAnnualForCustomer(db,d.id)));}
     const records = await profiles.get();
-    return res.json({ success: true, canConfirmMedals:loyaltyWritesEnabled(), medals: Object.fromEntries(records.docs.map(doc => [doc.id, closedMedals(doc.data().medals)])) });
+    return res.json({ success: true, canConfirmMedals:loyaltyMedalsWritesEnabled(), medals: Object.fromEntries(records.docs.map(doc => [doc.id, closedMedals(doc.data().medals)])) });
   }
   if (action === 'confirm_medal') {
-    if (!loyaltyWritesEnabled()) throw new ApiError(409, 'A confirmação definitiva está protegida neste ambiente.');
+    if (!loyaltyMedalsWritesEnabled()) throw new ApiError(409, 'A confirmação definitiva está protegida neste ambiente.');
     const { userId, year, level } = req.body;
     const valid = achievementLevel(level);
     if (!validId(userId) || !valid || !Number.isInteger(year) || year < 2026 || year >= loyaltyYear() ||

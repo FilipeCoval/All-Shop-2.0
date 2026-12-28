@@ -1,4 +1,4 @@
-import { loyaltyWritesEnabled } from './loyaltyActivation.js';
+import { loyaltyMedalsWritesEnabled } from './loyaltyActivation.js';
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { appendAnnualAchievement,achievementLevel } from '../domain/annualAchievements.js';
 import { closedMedals, loyaltyYear, LOYALTY_PROFILE_COLLECTION } from '../domain/loyaltyProfile.js';
@@ -9,7 +9,7 @@ import { legacyLevel, greaterTier } from '../domain/loyaltyRewards.js';
 // Do not use the current 2027 status of the account to invent older achievements.
 export async function closeAnnualForCustomer(db:Firestore,uid:string,now=Date.now()){
   const year=loyaltyYear(now);
-  if(!loyaltyWritesEnabled()||year<=2026)return;
+  if(!loyaltyMedalsWritesEnabled()||year<=2026)return;
   const ref=db.collection(LOYALTY_PROFILE_COLLECTION).doc(uid);
   const initial=await ref.get();
   const saved=initial.data()||{};
