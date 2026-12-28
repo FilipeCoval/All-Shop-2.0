@@ -86,3 +86,17 @@ for(const [id,source] of [['AS-manual','manual'],['AS-preorder','preorder']] as 
 await db.runTransaction(async(tx:any)=>{const apply=await prepareRegisteredSaleProof(db,tx,'ambassador','AS-before',Date.parse('2026-12-31T23:59:59Z'),'manual');apply();});
 assert(!store.has('loyalty_checkout_receipts_v1/AS-before'));assert.equal(store.get(p+'ambassador').balanceCents,proofBalance);
 console.log('Manual and preorder eligibility snapshots: no premature writes and no duplicate proof.');
+
+put('users/post-sale',{tier:'Ouro',loyaltyPoints:70});
+put(p+'post-sale',{balanceCents:80});
+put('coupons/return-coupon',{usageCount:1,maxUsages:1,isActive:false,loyaltyAutoExhausted:true});
+put('loyalty_checkout_receipts_v1/AS-return',{loyaltyVersion:2,userId:'post-sale',coinsUsedCents:20,couponUse:{id:'return-coupon',campaign:false,points:30}});
+const adjust=async(mode:'afterSales'|'undoAfterSales')=>db.runTransaction(async(tx:any)=>{const apply=await prepareLoyaltyReversal(db,tx,'AS-return',now,mode,'post-sale');apply();});
+await adjust('afterSales');await adjust('afterSales');
+assert.equal(store.get(p+'post-sale').balanceCents,100);assert.equal(store.get('users/post-sale').loyaltyPoints,100);assert.equal(store.get('coupons/return-coupon').usageCount,0);
+await adjust('undoAfterSales');await adjust('undoAfterSales');
+assert.equal(store.get(p+'post-sale').balanceCents,80);assert.equal(store.get('users/post-sale').loyaltyPoints,70);assert.equal(store.get('coupons/return-coupon').usageCount,1);
+await adjust('afterSales');
+assert.equal(store.get(p+'post-sale').balanceCents,100);assert.equal(store.get('loyalty_checkout_receipts_v1/AS-return').checkoutAdjustmentRevision,3);
+assert.equal([...store.entries()].filter(([key,value])=>key.startsWith('loyalty_coin_movements_v1/')&&value.orderId==='AS-return').length,3);
+console.log('Post-sale full refund and correction: balances, points, usage and unique ledger entries passed.');

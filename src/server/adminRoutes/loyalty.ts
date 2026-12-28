@@ -98,14 +98,14 @@ export default async function handler(request: VercelRequest, response: VercelRe
           tx.get(db.collection(FREIGHT_COLLECTION).doc(reviewKey(review.orderId))),
           tx.get(db.collection(RECEIPT_COLLECTION).doc(review.orderId)),
         ]);
-        if (!orderDoc.exists || !is2027Order(orderFrom(orderDoc).date, now()) || !hasNewCheckoutProof(orderFrom(orderDoc), proof, now()) || orderDoc.data()?.userId !== uid || orderFrom(orderDoc).id !== review.orderId || !cases.empty || matching.docs.some(doc => doc.id !== orderDoc.id)) continue;
+        if (!orderDoc.exists || !is2027Order(orderFrom(orderDoc).date, now()) || !hasNewCheckoutProof(orderFrom(orderDoc), proof, now()) || orderDoc.data()?.userId !== uid || orderFrom(orderDoc).id !== review.orderId || matching.docs.some(doc => doc.id !== orderDoc.id)) continue;
         const alternativeIds = [review.orderId, `#${review.orderId}`].filter(id => id !== orderDoc.id);
         const alternatives = await Promise.all(alternativeIds.map(id => tx.get(db.collection('orders').doc(id))));
         if (alternatives.some(doc => doc.exists)) continue;
         const lots = await Promise.all(review.lotIds.map(id => tx.get(db.collection('products_inventory').doc(id))));
-        if (lots.some(lot => !lot.exists)) continue;
+        if (cases.empty && lots.some(lot => !lot.exists)) continue;
         let assessment: OrderAssessment;
-        try { assessment = assessLoyaltyOrder(orderFrom(orderDoc), lots.map(lotFrom), [], now(), actualFreight(orderDoc, freightDoc.data() as Freight | undefined)); } catch { continue; }
+        try { assessment = assessLoyaltyOrder(orderFrom(orderDoc), lots.filter(lot=>lot.exists).map(lotFrom), cases.docs.map(caseFrom), now(), actualFreight(orderDoc, freightDoc.data() as Freight | undefined)); } catch { continue; }
         if (assessment.state === 'eligible' && fingerprint(orderDoc, assessment) === review.fingerprint) verified.push(assessment);
       }
       return wallet.data()?.activeTierConfirmed?rewardProgress(wallet.data()!,now()):publicLoyaltyProgress(verified, profile.data()?.tier);

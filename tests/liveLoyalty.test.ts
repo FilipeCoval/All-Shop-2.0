@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { assessLoyaltyOrder, assessLoyaltyOrders, computeLoyaltyProjection, publicLoyaltyProgress, type LoyaltyOrder, type LoyaltyLot } from '../src/domain/liveLoyalty';
+import type { AfterSalesCase } from '../src/domain/afterSales';
+import { captureLoyaltyAfterSalesBasis, reconcileAfterSales, assessLoyaltyOrder, assessLoyaltyOrders, computeLoyaltyProjection, publicLoyaltyProgress, type LoyaltyOrder, type LoyaltyLot } from '../src/domain/liveLoyalty';
 import { ambassadorContribution } from '../src/domain/ambassadorContribution';
 import { calculateCampaignMargin } from '../src/domain/liveCampaignMargin';
 import type { InventoryLot } from '../src/features/admin/adminTypes';
@@ -70,3 +71,28 @@ assert(calculateCampaignMargin(choice, [catalogLot], 10, '', {kind: 'fixed', val
 assert(calculateCampaignMargin(choice, [{...catalogLot, receiptStatus: 'IN_TRANSIT'}], 1, '', {kind: 'fixed', value: 1, cap: 0}, true, null).error);
 assert(calculateCampaignMargin(choice, [catalogLot], 1, '', {kind: 'fixed', value: 1, cap: 0}, false, null).error);
 console.log('Live loyalty: actual costs, aliases, duplicate orders, 14 days, refunds, tiers, private projection and campaign margins passed.');
+
+// A partial refund is based on the original sale, even after the unit leaves that order.
+const basis=captureLoyaltyAfterSalesBasis(order,lots,now)!;
+assert.equal(basis.netCostCents,3000);
+const refundCase:AfterSalesCase={
+  id:'case-1',orderId:'AS-1',version:3,state:'CLOSED',kind:'REFUND',reason:'Refund fixture',itemIndex:0,unitIndex:0,productId:1,name:'Fixture',variant:'',originalSerial:'SN1',originalUnitId:'u1',originalLotId:'lot1',originalCost:31,unitState:'NO_RETURN',tracking:'',notes:'',createdAt:'2027-01-26T00:00:00Z',createdBy:'admin',updatedAt:'2027-01-26T00:00:00Z',
+  loyaltyBasis:basis,baseline:{revenue:55,productCost:30,shippingExpense:1,profit:24},history:[],
+  money:[{id:'r1',kind:'CUSTOMER_REFUND',amount:10,date:'2027-01-26',status:'CONFIRMED',note:'Partial refund',reference:'',createdAt:'2027-01-26T00:00:00Z',createdBy:'admin'}],
+};
+const after={...order,afterSalesCount:1};
+const partial=assessLoyaltyOrder(after,lots,[refundCase],now);
+assert.equal(partial.state,'eligible');assert.equal(partial.paidCents,4500);assert.equal(partial.contributionCents,1400);
+assert.equal(assessLoyaltyOrder(after,lots,[{...refundCase,state:'OPEN'}],now).state,'review');
+assert.equal(assessLoyaltyOrder(after,lots,[{...refundCase,loyaltyBasis:undefined}],now).state,'review');
+assert.equal(assessLoyaltyOrder({...after,total:61},lots,[refundCase],now).state,'review');
+const reversed={...refundCase,money:[{...refundCase.money[0],reversedBy:'r2'},{...refundCase.money[0],id:'r2',reversalOf:'r1'}]};
+assert.equal(assessLoyaltyOrder(after,lots,[reversed],now).contributionCents,2400);
+const full={...refundCase,money:[{...refundCase.money[0],amount:60}]};
+assert.equal(assessLoyaltyOrder(after,lots,[full],now).state,'excluded');
+assert.equal(reconcileAfterSales(after,[full])?.full,true);
+const recovered={...refundCase,unitState:'RETURNED_TO_STOCK' as const,money:[...refundCase.money,{...refundCase.money[0],id:'stock',kind:'STOCK_RECOVERY' as const,amount:30}]};
+assert.equal(assessLoyaltyOrder(after,[],[recovered],now).contributionCents,4400);
+assert.equal(assessLoyaltyOrder(after,[],[{...refundCase,money:[{...refundCase.money[0],status:'PENDING'}]}],now).state,'review');
+assert.equal(reconcileAfterSales({...after,total:0,shippingCost:0},[{...refundCase,money:[]}])?.full,true);
+console.log('After-sales reconciliation: partial, full, corrected, recovered stock and pending movements passed.');

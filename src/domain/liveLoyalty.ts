@@ -39,6 +39,71 @@ export type OrderAssessment = {
   outsideProgram?: boolean;
 };
 
+/** Capture the original physical cost while it still belongs to the order.
+ * Never use a replacement or a unit sold again as the basis of an old sale. */
+function originalSaleCost(order:LoyaltyOrder,lots:LoyaltyLot[]) {
+  const reasons:string[]=[];
+  const resolved = resolveOrderInventoryUnits(order, lots);
+  const validItems = resolved.items.length > 0 && resolved.items.every((item, index) =>
+    Number.isSafeInteger(item.quantity) && Number(item.quantity) > 0 &&
+    (item.isCustom ? toCents(item.unitCost) !== null : resolved.counts[index] === item.quantity));
+  const validCosts = validItems && resolved.units.every(entry => {
+    const unit = entry.unit as NonNullable<LoyaltyLot['units']>[number];
+    return toCents(entry.lot.purchasePrice) !== null && entry.lot.receiptStatus !== 'IN_TRANSIT'
+      && unit.status === 'SOLD' && String(unit.soldToOrder ?? '').replace(/^#+/, '') === order.id.replace(/^#+/, '') && !!entry.lot.id;
+  });
+  const lotIds = [...new Set(resolved.units.map(entry => entry.lot.id).filter((id): id is string => !!id))].sort();
+  const gross = toCents(order.totalProductCost);
+  if (!validCosts || gross === null) reasons.push('Custo de aquisição ou identificação física dos artigos incompletos.');
+  const unitCostTotal = Math.round(100 * (resolved.units.reduce((sum, entry) => sum + Number(entry.lot.purchasePrice ?? 0), 0) + resolved.items.filter(item => item.isCustom).reduce((sum, item) => sum + Number(item.unitCost ?? 0) * Number(item.quantity ?? 0), 0)));
+  if (validCosts && gross !== null && Math.abs(unitCostTotal - gross) > 1) reasons.push('Custo registado na encomenda difere do custo atual dos artigos.');
+  if (validCosts && resolved.units.some(entry => entry.lot.cashbackStatus === 'RECEIVED' && (toCents(entry.lot.cashbackValue) === null || !(Number(entry.lot.quantityBought) > 0) || receivedCashbackPerUnit(entry.lot) > Number(entry.lot.purchasePrice)))) reasons.push('Cashback recebido inconsistente.');
+  const cashback = validCosts ? Math.round(resolved.units.reduce((sum, entry) => sum + receivedCashbackPerUnit(entry.lot), 0) * 100) : 0;
+  return {reasons,lotIds,gross,net:validCosts&&gross!==null?Math.max(0,gross-cashback):null};
+}
+
+export function captureLoyaltyAfterSalesBasis(order:LoyaltyOrder,lots:LoyaltyLot[],now:number):NonNullable<AfterSalesCase['loyaltyBasis']>|undefined{
+  if(!is2027Order(order.date,now)||!order.userId||order.userId.includes('/'))return;
+  const total=toCents(order.total),shipping=order.shippingInfo?.deliveryMethod==='Pickup'?0:toCents(order.shippingCost);
+  const c=originalSaleCost(order,lots);
+  if(total===null||shipping===null||total<shipping||c.gross===null||c.net===null||c.reasons.length)return;
+  return {totalCents:total,shippingCents:shipping,grossCostCents:c.gross,netCostCents:c.net,lotIds:c.lotIds,userId:order.userId};
+}
+
+/** Closed, reconciled customer cash movements; no estimates or pending motions. */
+export function reconcileAfterSales(order:LoyaltyOrder,cases:AfterSalesCase[]){
+  if(!cases.length||cases.some(c=>c.state!=='CLOSED'||!Array.isArray(c.money)||c.money.some(m=>m.status==='PENDING')))return null;
+  const entries=cases.flatMap(c=>c.money.filter(m=>m.status==='CONFIRMED'));
+  if(new Set(entries.map(m=>m.id)).size!==entries.length||entries.some(m=>!m.id||toCents(m.amount)===null))return null;
+  // Each reversal must refer to an original confirmed movement of the same kind and amount.
+  for(const m of entries.filter(m=>m.reversalOf)){
+    const original=entries.find(x=>x.id===m.reversalOf);
+    if(!original||original.reversalOf||original.reversedBy!==m.id||original.kind!==m.kind||original.amount!==m.amount)return null;
+  }
+  if(entries.some(m=>m.reversedBy&&!entries.some(x=>x.id===m.reversedBy&&x.reversalOf===m.id)))return null;
+  const total=toCents(order.total),shipping=order.shippingInfo?.deliveryMethod==='Pickup'?0:toCents(order.shippingCost);
+  if(total===null||shipping===null||total<shipping)return null;
+  const refund=entries.filter(m=>m.kind==='CUSTOMER_REFUND').reduce((n,m)=>n-Math.round(afterSalesImpact(m)*100),0);
+  const additional=entries.filter(m=>m.kind==='CUSTOMER_PAYMENT').reduce((n,m)=>n+Math.round(afterSalesImpact(m)*100),0);
+  const impact=entries.reduce((n,m)=>n+Math.round(afterSalesImpact(m)*100),0);
+  if(!Number.isSafeInteger(refund)||!Number.isSafeInteger(impact)||refund<0||!Number.isSafeInteger(additional)||additional<0)return null;
+  const items=order.packages?.length?order.packages.flatMap(p=>p.items??[]):order.items??[];
+  const everyUnitRefunded=items.length>0&&items.every((item,i)=>{
+    const quantity=Number(item.quantity);
+    if(!Number.isSafeInteger(quantity)||quantity<=0)return false;
+    const latest=new Map<number,AfterSalesCase>();
+    for(const c of cases.filter(c=>c.itemIndex===i).sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id))){
+      if(Number.isSafeInteger(c.unitIndex)&&c.unitIndex>=0&&c.unitIndex<quantity)latest.set(c.unitIndex,c);
+    }
+    return latest.size===quantity&&[...latest.values()].every(c=>c.kind==='REFUND'&&!c.replacement&&c.unitState!=='RETURNED_TO_CUSTOMER');
+  });
+  // Full order refund (or all products refunded while original freight is retained).
+  const full=(total>0&&refund-additional>=total)||(everyUnitRefunded&&refund-additional>=total-shipping);
+  // When the ledger does not split a refund into goods/freight, attribute it to goods first.
+  // Additional customer payments improve contribution, not original promotional eligibility.
+  return {full,paidCents:Math.max(0,total-shipping-Math.max(0,refund)),impact};
+}
+
 /** Read model only. Historical amounts have not been independently verified by an administrator.
  * The actual recorded total already includes discounts; never subtract a coupon a second time. */
 export function assessLoyaltyOrder(order: LoyaltyOrder, lots: LoyaltyLot[], cases: AfterSalesCase[], now: number, confirmedFreightCents?: number): OrderAssessment {
@@ -74,36 +139,29 @@ export function assessLoyaltyOrder(order: LoyaltyOrder, lots: LoyaltyLot[], case
   const related = cases.filter(record => record.orderId.replace(/^#+/, '') === order.id.replace(/^#+/, ''));
   if ((order.afterSalesCount ?? 0) > related.length) reasons.push('Histórico de pós-venda incompleto.');
   if (related.some(record => record.state !== 'CLOSED' || record.money.some(entry => entry.status === 'PENDING'))) reasons.push('Pós-venda ou movimentos financeiros pendentes.');
-  // An after-sales case can contain a historical baseline that differs from the current order.
-  // Expose its impact for review; do not award on potentially duplicated refunds/recoveries.
-  if (related.length) reasons.push('Pós-venda registado: validar a base financeira antes de confirmar.');
-  const resolved = resolveOrderInventoryUnits(order, lots);
-  const validItems = resolved.items.length > 0 && resolved.items.every((item, index) =>
-    Number.isSafeInteger(item.quantity) && Number(item.quantity) > 0 &&
-    (item.isCustom ? toCents(item.unitCost) !== null : resolved.counts[index] === item.quantity));
-  const validCosts = validItems && resolved.units.every(entry => {
-    const unit = entry.unit as NonNullable<LoyaltyLot['units']>[number];
-    return toCents(entry.lot.purchasePrice) !== null && entry.lot.receiptStatus !== 'IN_TRANSIT'
-      && unit.status === 'SOLD' && String(unit.soldToOrder ?? '').replace(/^#+/, '') === order.id.replace(/^#+/, '') && !!entry.lot.id;
-  });
-  result.lotIds = [...new Set(resolved.units.map(entry => entry.lot.id).filter((id): id is string => !!id))].sort();
-  const gross = toCents(order.totalProductCost);
-  if (!validCosts || gross === null) reasons.push('Custo de aquisição ou identificação física dos artigos incompletos.');
-  const unitCostTotal = Math.round(100 * (resolved.units.reduce((sum, entry) => sum + Number(entry.lot.purchasePrice ?? 0), 0) + resolved.items.filter(item => item.isCustom).reduce((sum, item) => sum + Number(item.unitCost ?? 0) * Number(item.quantity ?? 0), 0)));
-  if (validCosts && gross !== null && Math.abs(unitCostTotal - gross) > 1) reasons.push('Custo registado na encomenda difere do custo atual dos artigos.');
-  if (validCosts && resolved.units.some(entry => entry.lot.cashbackStatus === 'RECEIVED' && (toCents(entry.lot.cashbackValue) === null || !(Number(entry.lot.quantityBought) > 0) || receivedCashbackPerUnit(entry.lot) > Number(entry.lot.purchasePrice)))) reasons.push('Cashback recebido inconsistente.');
-  const cashback = validCosts ? Math.round(resolved.units.reduce((sum, entry) => sum + receivedCashbackPerUnit(entry.lot), 0) * 100) : 0;
-  const confirmedImpact = Math.round(related.flatMap(record => record.money).filter(entry => entry.status === 'CONFIRMED').reduce((sum, entry) => sum + afterSalesImpact(entry), 0) * 100);
-  if (validCosts && gross !== null) {
-    result.productCostCents = Math.max(0, gross - cashback);
-    const calculation = ambassadorContribution({ productsPaidCents: result.paidCents, shippingPaidCents: shipping,
-      productCostCents: result.productCostCents, storeShippingCostCents: freight });
-    if (calculation.status === 'ready') {
-      result.contributionCents = calculation.contributionCents + confirmedImpact;
-      // A contribution is not an entitlement. The current program has no activated
-      // Mestre or ambassador at the time of sale; never calculate commission here.
-      result.commissionCents = null;
+  if (related.length) {
+    const reconciled=reconcileAfterSales(order,related);
+    const bases=related.filter(c=>c.loyaltyBasis).map(c=>c.loyaltyBasis!);
+    const basis=bases.length===1?bases[0]:null;
+    const gross=toCents(order.totalProductCost);
+    if(!reconciled)reasons.push('Conferir os movimentos financeiros do pós-venda.');
+    if(reconciled?.full&&!(order.afterSalesCount&&order.afterSalesCount>related.length))return {...result,state:'excluded',reasons:['Reembolso integral confirmado.']};
+    if(!basis||basis.totalCents!==total||basis.shippingCents!==shipping||basis.grossCostCents!==gross||basis.userId!==order.userId||
+      !Number.isSafeInteger(basis.netCostCents)||basis.netCostCents<0||basis.netCostCents>basis.grossCostCents||
+      !Array.isArray(basis.lotIds)||basis.lotIds.some(id=>typeof id!=='string'||!id||id.includes('/')))reasons.push('Base original de custos do pós-venda incompleta ou alterada.');
+    else if(reconciled){
+      result.lotIds=basis.lotIds;
+      result.productCostCents=basis.netCostCents;
+      result.paidCents=reconciled.paidCents;
+      if(freight!==null)result.contributionCents=basis.totalCents-basis.netCostCents-freight+reconciled.impact;
     }
+  } else {
+    const c=originalSaleCost(order,lots);
+    reasons.push(...c.reasons);
+    result.lotIds=c.lotIds;
+    result.productCostCents=c.net;
+    const calculation=ambassadorContribution({productsPaidCents:result.paidCents,shippingPaidCents:shipping,productCostCents:c.net,storeShippingCostCents:freight});
+    if(calculation.status==='ready')result.contributionCents=calculation.contributionCents;
   }
   if (result.contributionCents === null && !reasons.length) reasons.push('Contribuição indisponível.');
   if (reasons.length) return result;

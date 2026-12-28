@@ -85,6 +85,46 @@ try {
   await reverse('second-order');
   assert.equal((await profile(ambassador.uid).get()).data().balanceCents,100);
   assert.equal((await db.collection('users').doc(buyer.uid).get()).data().loyaltyPoints,0);
+  // Actual administrative after-sales transactions against Firestore, not a mock.
+  const {mutateAfterSales}=await import('../src/server/afterSales.ts');
+  const {assessLoyaltyOrder}=await import('../src/domain/liveLoyalty.ts');
+  const refundClient=await makeClient('refund-buyer');
+  await db.collection('users').doc(refundClient.uid).set({tier:'Ouro',loyaltyPoints:0});
+  await profile(refundClient.uid).set({balanceCents:100});
+  const refundId='refund-order', refundOrder=db.collection('orders').doc(refundId);
+  const proof=await checkout(refundId,refundClient.uid,100);
+  await receipt(refundId,refundClient.uid,proof,100);
+  await refundOrder.set({id:refundId,userId:refundClient.uid,status:'Entregue',date:'2027-01-02T10:00:00Z',total:50,subtotal:50,totalProductCost:30,shippingInfo:{deliveryMethod:'Pickup'},statusHistory:[{status:'Entregue',date:'2027-01-03T10:00:00Z'}],items:[{productId:0,name:'Fixture',quantity:1,price:50,isCustom:true,unitCost:30}]});
+  let sequence=0,caseId;
+  const mutate=async(input)=>{
+    const operationId='fixture-refund-op-'+(++sequence);
+    const caseRef=caseId?db.collection('order_after_sales').doc(caseId):null;
+    const version=caseRef?(await caseRef.get()).data().version:undefined;
+    const result=await mutateAfterSales(refundOrder,{orderId:refundId,operationId,caseId,version,...input},{uid:'fixture-admin'},db,()=>now);
+    caseId=result.caseId;
+    return operationId;
+  };
+  const assess=async()=>assessLoyaltyOrder((await refundOrder.get()).data(),[],[(await db.collection('order_after_sales').doc(caseId).get()).data()],now);
+  await mutate({operation:'create',kind:'REFUND',reason:'Fixture refund',itemIndex:0,unitIndex:0});
+  await mutate({operation:'update',unitState:'NO_RETURN'});
+  await mutate({operation:'money',kind:'CUSTOMER_REFUND',amount:5,note:'Partial refund',status:'CONFIRMED',date:'2027-01-31'});
+  await mutate({operation:'close',note:'Partial refund settled'});
+  assert.equal((await assess()).paidCents,4500);
+  assert.equal((await assess()).contributionCents,1500);
+  assert.equal((await profile(refundClient.uid).get()).data().balanceCents,0);
+  await mutate({operation:'reopen',note:'Full refund correction'});
+  const refundMovement=await mutate({operation:'money',kind:'CUSTOMER_REFUND',amount:45,note:'Remaining refund',status:'CONFIRMED',date:'2027-01-31'});
+  await mutate({operation:'close',note:'Full refund settled'});
+  assert.equal((await assess()).state,'excluded');
+  assert.equal((await profile(refundClient.uid).get()).data().balanceCents,100);
+  await mutate({operation:'reopen',note:'Correction of refund'});
+  await mutate({operation:'reverse',entryId:refundMovement,note:'Correct amount',date:'2027-01-31'});
+  await mutate({operation:'close',note:'Partial refund corrected'});
+  assert.equal((await assess()).state,'eligible');
+  assert.equal((await assess()).paidCents,4500);
+  assert.equal((await profile(refundClient.uid).get()).data().balanceCents,0);
+  assert.equal((await db.collection('loyalty_checkout_receipts_v1').doc(refundId).get()).data().released,false);
+  console.log('Emulator after-sales: partial refund, complete refund, correction and ledger reconciled.');
   console.log('Emulator integration: Auth, Firestore, Storage, forged balances, concurrent debit and settlement, referral and repeat reversal passed.');
 } finally {
   await Promise.all(clients.map(terminate));
