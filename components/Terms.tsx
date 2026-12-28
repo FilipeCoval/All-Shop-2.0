@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { STORE_NAME } from '../constants';
+import LoyaltyTerms from './LoyaltyTerms';
 import { ShieldCheck, Truck, RefreshCw, FileText } from 'lucide-react';
 
 const Terms: React.FC = () => {
@@ -88,6 +89,7 @@ const Terms: React.FC = () => {
           </p>
         </section>
 
+        <LoyaltyTerms />
       </div>
     </div>
   );

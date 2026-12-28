@@ -11,7 +11,7 @@ const Privacy: React.FC = () => {
             <Lock size={32} />
         </div>
         <h1 className="text-4xl font-bold text-gray-900 mb-2">Política de Privacidade</h1>
-        <p className="text-gray-500">O seu dados estão seguros connosco.</p>
+        <p className="text-gray-500">Os seus dados estão seguros connosco.</p>
       </div>
 
       <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 space-y-8 text-gray-700 leading-relaxed">
@@ -32,7 +32,8 @@ const Privacy: React.FC = () => {
           <ul className="list-disc pl-5 mt-2 space-y-1">
             <li>Nome e contactos (email, telefone) para gestão de clientes.</li>
             <li>Morada para efeitos de envio e faturação.</li>
-            <li>Histórico de compras para efeitos de garantia e suporte.</li>
+            <li>Histórico de compras para efeitos de garantia, suporte e gestão do Clube AllPoints.</li>
+            <li>Escalão, pontos, medalhas, movimentos e preferências associados à conta, incluindo eventuais ligações de recomendação quando o programa estiver ativo.</li>
           </ul>
         </section>
 
@@ -46,6 +47,7 @@ const Privacy: React.FC = () => {
           <ul className="list-disc pl-5 mt-2 space-y-1">
             <li>Processamento de encomendas e envio.</li>
             <li>Serviço de Apoio ao Cliente (garantias, dúvidas).</li>
+            <li>Gestão de benefícios, validação de recompensas e prevenção de duplicações ou utilizações indevidas do Clube AllPoints. As medalhas anuais confirmadas podem aparecer junto ao nome apresentado nas avaliações segundo a preferência da conta; essa opção pode ser alterada na área de conquistas.</li>
             <li>Envio de newsletters ou promoções (apenas se consentir explicitamente).</li>
           </ul>
           <p className="mt-2 font-medium">

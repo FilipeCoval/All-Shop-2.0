@@ -30,6 +30,26 @@ const FAQ: React.FC = () => {
     {
       question: "Enviam o número de seguimento (Tracking)?",
       answer: "Sim. Assim que a encomenda for expedida pelos CTT ou transportadora, enviamos o código de rastreio para que possa acompanhar a entrega."
+    },
+    {
+      question: "Vou perder o meu nível ou os AllPoints em 2027?",
+      answer: "Não. Manténs o escalão conquistado e os AllPoints da tua conta. A progressão para Platina, Diamante e Mestre considera a contribuição elegível confirmada das novas compras abrangidas pelo programa de 2027."
+    },
+    {
+      question: "Qual é a diferença entre AllPoints e AllCoins?",
+      answer: "Os AllPoints são pontos que podes trocar por vouchers. Os AllCoins, previstos para o nível Mestre após ativação, equivalem a descontos (1 AllCoin = 1 €). Não são dinheiro e não acumulam com cupões, incluindo vouchers AllPoints."
+    },
+    {
+      question: "Quando recebo AllCoins?",
+      answer: "Depois da ativação, as compras elegíveis podem gerar recompensas após confirmação do pagamento, custos, margem e pelo menos 14 dias da entrega. A recompensa pessoal é 1% do valor dos produtos pagos após descontos, sem portes. A de recomendação é 1% da contribuição real da venda."
+    },
+    {
+      question: "Como funciona o programa All-Shop Ambassadors?",
+      answer: "Depois de ativado, os membros Mestre podem aderir voluntariamente. O convidado recebe 100 AllPoints após a primeira compra elegível confirmada de pelo menos 50 € em produtos, sem portes e após descontos. A recomendação gera AllCoins sobre a contribuição das vendas elegíveis de clientes diretamente associados, sujeita à margem mínima."
+    },
+    {
+      question: "Como funcionam as medalhas anuais?",
+      answer: "A medalha do ano atual é uma previsão. Após o fecho e a conferência, o escalão anual fica guardado no teu perfil. Podes escolher se as medalhas confirmadas aparecem junto ao teu nome nas avaliações."
     }
   ];
 
@@ -89,6 +109,7 @@ const FAQ: React.FC = () => {
         ))}
       </div>
 
+      <p className="mt-6 text-center"><a href="#terms" className="font-semibold text-primary underline">Consultar o regulamento completo do Clube AllPoints</a></p>
       <div className="mt-16 bg-gray-50 rounded-2xl p-8 text-center">
           <h3 className="text-xl font-bold text-gray-900 mb-2">Ainda tem dúvidas?</h3>
           <p className="text-gray-600 mb-6">A nossa equipa de suporte está disponível para ajudar.</p>
