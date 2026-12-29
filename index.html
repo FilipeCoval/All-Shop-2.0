@@ -12,12 +12,33 @@
     <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
     
     <!-- Mobile App Standalone Mode -->
-    <link rel="preload" as="image" href="/optimized/1082119d3cac0f71-480.webp" fetchpriority="high" />
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="All-Shop">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#f97316">
+    <!-- Set the saved theme before the first paint, including server-rendered pages. -->
+    <style>
+      html { color-scheme: light; background: #f9fafb; color: #111827; }
+      html.dark { color-scheme: dark; background: #020617; color: #f3f4f6; }
+      body { margin: 0; background: inherit; color: inherit; }
+    </style>
+    <script id="store-theme-bootstrap">
+      (function () {
+        var saved;
+        try { saved = localStorage.getItem('theme'); } catch (_) {}
+        var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.dataset.storeTheme = dark ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#111827' : '#f97316');
+        var logo = document.createElement('link');
+        logo.rel = 'preload';
+        logo.as = 'image';
+        logo.href = dark ? '/optimized/51926a2851155e25-480.webp' : '/optimized/1082119d3cac0f71-480.webp';
+        logo.setAttribute('fetchpriority', 'high');
+        document.head.appendChild(logo);
+      })();
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     
     <!-- Open Graph / Facebook / Telegram -->

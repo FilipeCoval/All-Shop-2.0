@@ -34,3 +34,18 @@ export function normalizedStoreUrl(location: Pick<Location, 'pathname' | 'hash' 
   }
   return null;
 }
+
+
+// Only plain canonical public paths qualify for in-app navigation.
+// Other URLs (including variants, referrals, admin and external links) keep
+// their normal browser behavior.
+export function storeNavigationPath(href: string, origin: string): string | null {
+  let url: URL;
+  try { url = new URL(href, origin); } catch { return null; }
+  if (url.origin !== origin || url.search || url.hash) return null;
+  if (url.pathname === '/') return '/';
+  const page = catalogPage(url.pathname);
+  if (page) return page.path;
+  const product = url.pathname.match(/^\/p\/([^/]+)\/?$/);
+  return product && validProductId(product[1]) ? productPath(product[1]) : null;
+}

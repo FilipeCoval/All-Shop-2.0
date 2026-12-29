@@ -72,7 +72,7 @@ const LoyaltyPage = lazy(() => import('./components/LoyaltyPage'));
 import { trackVisit } from './services/analyticsService';
 import { reserveStock, refreshExpiredCartStock, finalizeOrder, saveOrderDraft, syncCurrentUser, loyaltyProfileRequest } from './services/api';
 import { CART_STORAGE_KEY, restoreCart, isCartReservationExpired } from './src/domain/cartReservation';
-import { readStoreRoute, normalizedStoreUrl, productPath, STORE_ORIGIN } from './src/domain/storeRoutes';
+import { readStoreRoute, normalizedStoreUrl, productPath, STORE_ORIGIN, storeNavigationPath } from './src/domain/storeRoutes';
 import { HOME_TITLE, HOME_DESCRIPTION, SHARE_IMAGE, productMetadata, findSeoVariant } from './src/domain/productSeo';
 import { isNativeAllShopApp } from './src/native/nativeRuntime';
 import { effectiveProductAvailability } from './src/domain/productAvailability';
@@ -105,27 +105,20 @@ const App: React.FC = () => {
   // Notification Foreground State
   const [incomingNotification, setIncomingNotification] = useState<any>(null);
 
-  // DARK MODE STATE
+  // The head bootstrap has already chosen the theme before React renders.
   const [isDarkMode, setIsDarkMode] = useState(() => {
-      try {
-          const saved = localStorage.getItem('theme');
-          return saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
-      } catch {
-          return false;
-      }
+    const initial = document.documentElement.dataset.storeTheme;
+    if (initial) return initial === 'dark';
+    let saved: string | null = null;
+    try { saved = localStorage.getItem('theme'); } catch { /* Storage is optional. */ }
+    return saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   });
 
   useEffect(() => {
-      if (isDarkMode) {
-          document.documentElement.classList.add('dark');
-          localStorage.setItem('theme', 'dark');
-      } else {
-          document.documentElement.classList.remove('dark');
-          localStorage.setItem('theme', 'light');
-      }
-      document
-          .querySelector('meta[name="theme-color"]')
-          ?.setAttribute('content', isDarkMode ? '#111827' : '#f97316');
+    document.documentElement.classList.toggle('dark', isDarkMode);
+    document.documentElement.dataset.storeTheme = isDarkMode ? 'dark' : 'light';
+    try { localStorage.setItem('theme', isDarkMode ? 'dark' : 'light'); } catch { /* Keep theme working without storage. */ }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDarkMode ? '#111827' : '#f97316');
   }, [isDarkMode]);
 
   useEffect(() => {
@@ -275,7 +268,7 @@ const App: React.FC = () => {
         if (target) window.history.replaceState(window.history.state, '', target);
       }
       setRoute(readStoreRoute(window.location));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'instant' });
     };
     window.addEventListener('hashchange', handleHashChange);
     window.addEventListener('popstate', handleHashChange);
@@ -700,6 +693,32 @@ const App: React.FC = () => {
     } else if (robots?.getAttribute('content') === 'noindex,follow') robots.remove();
   }, [route, dbProducts, productsLoading, productsError, isAdmin]);
 
+  // Preserve crawlable canonical anchors, but don't reload the app when
+  // a customer follows a regular same-tab catalog link.
+  const handleStoreLink = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (isNativeAllShopApp || event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target instanceof Element) ? event.target.closest('a[href]') : null;
+    if (!(link instanceof HTMLAnchorElement) || link.hasAttribute('download') ||
+        (link.target && link.target !== '_self')) return;
+    const path = storeNavigationPath(link.href, window.location.origin);
+    if (!path) return;
+    // While an initial direct product is still waiting for its catalog, allow
+    // a category/product link to obtain the server-rendered destination.
+    if (path !== '/' && !dbProducts.length && (productsLoading || productsError)) return;
+    event.preventDefault();
+    if (path === '/') {
+      setSearchTerm('');
+      setSelectedCategory('Todas');
+    }
+    if (path !== window.location.pathname + window.location.search + window.location.hash) {
+      window.history.pushState(null, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    } else {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  };
+
   const renderContent = () => {
     // A administração moderna vive num bundle isolado. Assim, os estilos e a
     // lógica da dashboard nunca interferem com a loja ou a área de cliente 2.0.
@@ -756,7 +775,7 @@ const App: React.FC = () => {
 
 
   return (
-    <div className="flex flex-col min-h-screen font-sans text-gray-900 dark:text-gray-100 bg-gray-50 dark:bg-[#020617] transition-colors duration-300">
+    <div onClick={handleStoreLink} className="flex flex-col min-h-screen font-sans text-gray-900 dark:text-gray-100 bg-gray-50 dark:bg-[#020617]">
       {/* NOTIFICATION TOAST (FOREGROUND) */}
       {incomingNotification && (
           <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[90%] max-w-sm bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-blue-100 dark:border-slate-700 animate-slide-in p-4 flex gap-4 cursor-pointer" onClick={() => setIncomingNotification(null)}>
