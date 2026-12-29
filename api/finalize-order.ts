@@ -1,3 +1,4 @@
+import { couponAvailable, couponHolderAllowed, couponUsageLimit } from '../src/domain/couponPolicy.js';
 import { STORE_ADDRESS } from '../storeAddress.js';
 import { loyaltyWritesEnabled } from '../src/server/loyaltyActivation.js';
 import { prepareLoyaltyCheckout } from '../src/server/loyaltyWallet.js';
@@ -267,8 +268,8 @@ return async function handler(req: Request, res: Response) {
         if (couponSnapshot.empty) throw new Error('O cupão deixou de ser válido.');
         const couponDoc = couponSnapshot.docs[0];
         const coupon = couponDoc.data();
-        if (!coupon.isActive || (coupon.maxUsages && Number(coupon.usageCount || 0) >= Number(coupon.maxUsages))) throw new Error('O cupão já não está disponível.');
-        if (coupon.userId && coupon.userId !== identity.userId) throw new Error('Este cupão é exclusivo de outro cliente.');
+        if (!couponAvailable(coupon)) throw new Error('O cupão já não está disponível.');
+        if (!couponHolderAllowed(coupon, identity.userId)) throw new Error('Este cupão é exclusivo de outro cliente.');
         if (subtotal < Number(coupon.minPurchase || 0)) throw new Error('O valor mínimo do cupão deixou de ser atingido.');
 
         let campaignCheck: Awaited<ReturnType<typeof checkCampaign>> = null;
@@ -285,6 +286,7 @@ return async function handler(req: Request, res: Response) {
         discountValue = roundMoney(Math.max(0, Math.min(discountValue, couponBase)));
         couponCode = requestedCouponCode;
         const nextUsageCount = Number(coupon.usageCount || 0) + 1;
+        const limit = couponUsageLimit(coupon);
         const campaignPoints=campaignCheck?.campaign.pointsCost||0;
         if(campaignPoints){
           const ref=firestore.collection('users').doc(identity.userId!);
@@ -296,7 +298,7 @@ return async function handler(req: Request, res: Response) {
         if(campaignCheck)transaction.set(campaignCheck.usage,{count:campaignCheck.used+1},{merge:true});
         transaction.update(couponDoc.ref, {
           usageCount: nextUsageCount,
-          ...(coupon.maxUsages && nextUsageCount >= Number(coupon.maxUsages) ? { isActive: false, ...(loyaltyWritesEnabled()&&now>=LOYALTY_2027_START?{loyaltyAutoExhausted:true}:{}) } : {}),
+          ...(limit !== undefined && nextUsageCount >= limit ? { isActive: false, ...(loyaltyWritesEnabled()&&now>=LOYALTY_2027_START?{loyaltyAutoExhausted:true}:{}) } : {}),
         });
       }
 

@@ -1,3 +1,4 @@
+import { couponUsageLimit } from '../domain/couponPolicy.js';
 import { loyaltyWritesEnabled } from './loyaltyActivation.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction, type DocumentData } from 'firebase-admin/firestore';
@@ -149,8 +150,9 @@ export async function prepareLoyaltyReversal(db:Firestore,tx:Transaction,id:stri
       movement(db,tx,uid,id,postSale?(restore?'reposicao-pos-venda-':'utilizacao-pos-venda-')+adjustmentRevision:'reposicao',used,now);
       if(coupon?.exists){
         const data=coupon.data()!,count=Math.max(0,safeCents(data.usageCount)-adjustment);
-        const reopen=restore&&data.loyaltyAutoExhausted&&(!data.maxUsages||count<data.maxUsages);
-        const exhaust=undo&&data.isActive===true&&data.maxUsages&&count>=data.maxUsages;
+        const limit=couponUsageLimit(data);
+        const reopen=restore&&data.loyaltyAutoExhausted&&(limit===undefined||count<limit);
+        const exhaust=undo&&data.isActive===true&&limit!==undefined&&count>=limit;
         tx.set(coupon.ref,{usageCount:count,...(reopen?{isActive:true,loyaltyAutoExhausted:false}:exhaust?{isActive:false,loyaltyAutoExhausted:true}:{})},{merge:true});
       }
       if(usage?.exists)tx.set(usage.ref,{count:Math.max(0,safeCents(usage.data()?.count)-adjustment)},{merge:true});

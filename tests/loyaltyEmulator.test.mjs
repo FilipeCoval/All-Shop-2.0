@@ -8,7 +8,7 @@ const {initializeApp:adminApp,deleteApp:deleteAdmin}=await import('firebase-admi
 const {getFirestore:adminFirestore}=await import('firebase-admin/firestore');
 const {initializeApp,deleteApp}=await import('firebase/app');
 const {getAuth,connectAuthEmulator,createUserWithEmailAndPassword}=await import('firebase/auth');
-const {getFirestore,connectFirestoreEmulator,doc,getDoc,setDoc,updateDoc,terminate}=await import('firebase/firestore');
+const {getFirestore,connectFirestoreEmulator,doc,getDoc,getDocs,collection,query,where,setDoc,updateDoc,terminate}=await import('firebase/firestore');
 const {getStorage,connectStorageEmulator,ref,uploadBytes}=await import('firebase/storage');
 const {prepareLoyaltyCheckout,prepareSaleSettlement,prepareLoyaltyReversal,setAmbassador}=await import('../src/server/loyaltyWallet.ts');
 const admin=adminApp({projectId},'isolated-admin');
@@ -40,6 +40,14 @@ try {
   await deny(()=>updateDoc(profileDoc,{loyaltyPoints:10000}));
   await deny(()=>updateDoc(profileDoc,{tier:'Mestre'}));
   await deny(()=>getDoc(doc(buyer.firestore,'users',ambassador.uid)));
+  await db.collection('coupons').doc('private-voucher').set({code:'SHARED-TEST',userId:ambassador.uid,isActive:true,maxUsages:1});
+  assert.equal((await getDoc(doc(ambassador.firestore,'coupons','private-voucher'))).exists(),true);
+  assert.equal((await getDocs(query(collection(ambassador.firestore,'coupons'),where('userId','==',ambassador.uid)))).size,1);
+  await deny(()=>getDoc(doc(buyer.firestore,'coupons','private-voucher')));
+  await deny(()=>getDocs(collection(buyer.firestore,'coupons')));
+  await deny(()=>getDocs(query(collection(buyer.firestore,'coupons'),where('code','==','SHARED-TEST'))));
+  await deny(()=>updateDoc(doc(ambassador.firestore,'coupons','private-voucher'),{usageCount:0}));
+
   for(const name of ['loyalty_customer_profile_v1','loyalty_coin_movements_v1','loyalty_checkout_receipts_v1','loyalty_sale_rewards_v1','products_inventory','stock_reservations']){
     await db.collection(name).doc('fixture').set({balanceCents:123,quantity:1});
     await deny(()=>getDoc(doc(buyer.firestore,name,'fixture')));

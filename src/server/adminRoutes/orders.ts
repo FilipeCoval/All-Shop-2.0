@@ -147,7 +147,7 @@ type ManualConfirmationContext = {
  */
 async function prepareManualConfirmation(transaction: Transaction, database: ReturnType<typeof getAdminDb>, orderId: string, order: DocumentData): Promise<ManualConfirmationContext[]> {
   if(order.hasNewLoyaltyTerms||order.allCoinsUsedCents)throw new ApiError(409,'O cliente tem de confirmar esta encomenda no carrinho para validar os AllCoins ou a recomendação.');
-  if(order.couponCode){const coupon=await transaction.get(database.collection('coupons').where('code','==',String(order.couponCode)).limit(1));if(coupon.docs.some(d=>d.data().loyaltyCampaign))throw new ApiError(409,'O cliente tem de confirmar esta campanha pelo carrinho.');}
+  if(order.couponCode)throw new ApiError(409,'O cliente tem de confirmar esta encomenda pelo carrinho para validar e registar a utilização do cupão.');
   const grouped = new Map<string, { productId: number; quantity: number; variant: string }>();
   for (const item of cleanItems(order)) {
     const key = `${item.productId}:${normalizeVariant(item.variant)}`;

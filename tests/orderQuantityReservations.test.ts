@@ -1,3 +1,4 @@
+import { couponSharingEnabled, couponHolderAllowed, couponAvailable } from '../src/domain/couponPolicy';
 import assert from 'node:assert/strict';
 import { createFinalizeOrderHandler } from '../api/finalize-order';
 import { orderQuantityHolds, prepareQuantityRelease, applyQuantityRelease, reduceOrderHolds } from '../src/server/orderQuantityReservations';
@@ -115,6 +116,38 @@ assert.equal((await call('AS-123456', 1, {order: {couponCode: 'SAMPLE', total: 1
 assert.equal(documents.get(receiptPath).productsCents, 4949);
 assert.equal(documents.get(receiptPath).discountCents, 1000);
 assert.equal(documents.get(receiptPath).userId, 'customer');
+// An issuer may gift a voucher, but campaign eligibility and one-time use stay intact.
+const voucher = {code:'SHARED',isActive:true,type:'FIXED',value:10,userId:'issuer',maxUsages:1,usageCount:0};
+assert.equal(couponHolderAllowed(voucher,'customer',true),true);
+assert.equal(couponHolderAllowed({...voucher,loyaltyCampaign:{}},'customer',true),false);
+assert.equal(couponAvailable({...voucher,maxUsages:undefined,usageCount:1}),false);
+seed();
+documents.set('coupons/shared',voucher);
+const voucherResult=await call('AS-123456',1,{order:{couponCode:'SHARED'}});
+assert.equal(voucherResult.code===200,couponSharingEnabled);
+if(couponSharingEnabled){
+  assert.equal(documents.get('coupons/shared').usageCount,1);
+  assert.equal(documents.get('coupons/shared').isActive,false);
+  assert.equal(documents.get('coupons/shared').userId,'issuer');
+  assert.equal(documents.get(receiptPath).discountCents,1000);
+  assert.equal((await call('AS-123456',1,{order:{couponCode:'SHARED'}})).code,200);
+  assert.equal(documents.get('coupons/shared').usageCount,1);
+  assert.notEqual((await call('AS-654321',1,{order:{couponCode:'SHARED'}})).code,200);
+}
+seed();
+documents.set('coupons/shared',{...voucher,userId:'customer',maxUsages:undefined});
+assert.equal((await call('AS-123456',1,{order:{couponCode:'SHARED'}})).code,200);
+assert.equal(documents.get('coupons/shared').isActive,false);
+assert.notEqual((await call('AS-654321',1,{order:{couponCode:'SHARED'}})).code,200);
+seed();
+documents.set('coupons/shared',{...voucher,userId:'customer'});
+conflict=()=>documents.set('coupons/shared',{...voucher,userId:'customer',usageCount:1,isActive:false});
+assert.notEqual((await call('AS-123456',1,{order:{couponCode:'SHARED'}})).code,200);
+assert.equal(documents.has('orders/AS-123456'),false);
+seed();
+documents.set('coupons/shared',{...voucher,userId:undefined,minPurchase:100});
+assert.notEqual((await call('AS-123456',1,{order:{couponCode:'SHARED'}})).code,200);
+assert.equal(documents.get('coupons/shared').usageCount,0);
 seed();
 const pending={status:'Pago',stockDeducted:true,items:[{productId:6,quantity:1}],total:59.49};
 const oldLot={id:'lot',publicProductId:6,quantityBought:3,quantitySold:2,units:[{id:'6115',status:'SOLD',soldToOrder:'AS-123456'},{id:'OTHER',status:'SOLD',soldToOrder:'AS-SHIPPED'},{id:'8978',status:'AVAILABLE'}]};
