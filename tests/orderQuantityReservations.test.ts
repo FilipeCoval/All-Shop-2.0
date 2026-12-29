@@ -45,7 +45,8 @@ function seed() {
  documents.set('products_public/6',{name:'TV Box',price:59.49,stock:3});
  documents.set('products_inventory/lot',{publicProductId:6,quantityBought:3,quantitySold:0,purchasePrice:40,units:['6115','6104','8978'].map(s=>({id:s,serialNumber:s,status:'AVAILABLE'}))});
 }
-const identify:any=async()=>({userId:'customer',ownerKey:'user:customer',email:'customer@example.test'});
+let actingUser = 'customer';
+const identify:any=async()=>({userId:actingUser,ownerKey:'user:'+actingUser,email:actingUser+'@example.test'});
 const notify:any=async()=>{notices++;};
 const notifyTelegram=async(order: Record<string, any>)=>{
  assert.deepEqual(order.items,documents.get(`orders/${order.id}`)?.items,'O Telegram recebe apenas artigos já gravados pelo servidor');
@@ -132,7 +133,9 @@ if(couponSharingEnabled){
   assert.equal(documents.get(receiptPath).discountCents,1000);
   assert.equal((await call('AS-123456',1,{order:{couponCode:'SHARED'}})).code,200);
   assert.equal(documents.get('coupons/shared').usageCount,1);
+  actingUser = 'other-buyer';
   assert.notEqual((await call('AS-654321',1,{order:{couponCode:'SHARED'}})).code,200);
+  actingUser = 'customer';
 }
 seed();
 documents.set('coupons/shared',{...voucher,userId:'customer',maxUsages:undefined});
@@ -144,6 +147,13 @@ documents.set('coupons/shared',{...voucher,userId:'customer'});
 conflict=()=>documents.set('coupons/shared',{...voucher,userId:'customer',usageCount:1,isActive:false});
 assert.notEqual((await call('AS-123456',1,{order:{couponCode:'SHARED'}})).code,200);
 assert.equal(documents.has('orders/AS-123456'),false);
+seed();
+documents.set('coupons/shared',{...voucher,userId:undefined});
+assert.equal((await call('AS-123456',1,{order:{couponCode:'SHARED'}})).code,200);
+assert.equal(documents.get('coupons/shared').usageCount,1);
+actingUser='other-buyer';
+assert.notEqual((await call('AS-654321',1,{order:{couponCode:'SHARED'}})).code,200);
+actingUser='customer';
 seed();
 documents.set('coupons/shared',{...voucher,userId:undefined,minPurchase:100});
 assert.notEqual((await call('AS-123456',1,{order:{couponCode:'SHARED'}})).code,200);
