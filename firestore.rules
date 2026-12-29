@@ -42,7 +42,8 @@ service cloud.firestore {
     }
 
     match /coupons/{couponId} {
-      allow read: if true;
+      // Voucher codes are bearer secrets. Checkout validates exact codes on the server.
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
       allow write: if isAdmin();
     }
 

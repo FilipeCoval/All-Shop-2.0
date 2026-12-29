@@ -1,3 +1,4 @@
+import { couponAvailable, couponHolderAllowed, couponUsageLimit } from '../../domain/couponPolicy.js';
 import { claimPersonalPoints, submitProductReview, claimLegacyInvite } from '../loyaltyLegacyPoints.js';
 import { loyaltyMedalsWritesEnabled } from '../loyaltyActivation.js';
 import { closeAnnualForCustomer } from '../loyaltyAnnual.js';
@@ -15,6 +16,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!requirePost(req, res)) return;
   const db = getAdminDb(), profiles = db.collection(LOYALTY_PROFILE_COLLECTION);
   const action = req.body?.action;
+  // Exact-code lookup only. Do not return the issuer, document ID, or any
+  // other customer's voucher history. This does not consume a voucher.
+  if (action === 'lookup_coupon') {
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
+    if (!code || code.length > 80) throw new ApiError(400, 'Cupão inválido.');
+    const authorization = String(req.headers.authorization || '');
+    const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1];
+    const identity = token ? await getAuth().verifyIdToken(token).catch(() => null) : null;
+    if (authorization && !identity) throw new ApiError(401, 'A sessão expirou. Inicia sessão novamente.');
+    const result = await db.collection('coupons').where('code', '==', code).limit(1).get();
+    if (result.empty) throw new ApiError(404, 'Cupão inválido. Verifica se copiaste corretamente.');
+    const doc = result.docs[0], data = doc.data();
+    if (!couponHolderAllowed(data, identity?.uid)) throw new ApiError(409, 'Este cupão é exclusivo de outro cliente.');
+    if (!couponAvailable(data)) throw new ApiError(409, 'Este cupão já não está disponível ou já foi utilizado.');
+    let campaign;
+    if (data.loyaltyCampaign) {
+      if (!identity) throw new ApiError(401, 'Inicia sessão para usar esta campanha.');
+      const check = await checkCampaign(db, doc.id, data, identity.uid);
+      if (!check?.access) throw new ApiError(409, 'Esta campanha não está disponível para o teu escalão ou já atingiste o limite.');
+      campaign = check.campaign;
+    }
+    return res.json({ success: true, coupon: {
+      code, type: data.type, value: data.value, minPurchase: Number(data.minPurchase || 0),
+      maxDiscount: data.maxDiscount || null, validProductId: data.validProductId || null,
+      isActive: true, usageCount: 0, maxUsages: couponUsageLimit(data) ?? null,
+      ...(campaign ? { loyaltyCampaign: campaign } : {}),
+    } });
+  }
   if (action === 'review_badges') {
     const ids = Array.isArray(req.body?.reviewIds) ? [...new Set(req.body.reviewIds.filter(validId))].slice(0, 100) : [];
     if (!ids.length) return res.json({ success: true, badges: {} });

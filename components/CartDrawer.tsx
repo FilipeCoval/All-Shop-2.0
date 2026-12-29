@@ -6,8 +6,6 @@ import { CartItem, UserCheckoutInfo, Order, Coupon, User, Product, ProductVarian
 import { X, Trash2, Check, Loader2, ChevronLeft, User as UserIcon, Clock, Tag, AlertCircle, Store, Truck, MapPin, Smartphone, Landmark, Banknote, Sparkles, PartyPopper, Info, Gift } from 'lucide-react';
 import { SELLER_PHONE, TELEGRAM_LINK } from '../constants';
 import { STORE_ADDRESS } from '../storeAddress';
-import { modularDb } from '../services/firebaseConfig';
-import { collection, query, where, getDocs, limit, doc, updateDoc } from 'firebase/firestore';
 import OrderTutorial from './OrderTutorial';
 import { isCartReservationExpired } from '../src/domain/cartReservation';
 import { refreshExpiredCartStock } from '../services/api';
@@ -227,28 +225,8 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
       setAppliedCoupon(null);
 
       try {
-          const q = query(
-              collection(modularDb, 'coupons'),
-              where('code', '==', couponCode.trim().toUpperCase()),
-              limit(1)
-          );
-          const snapshot = await getDocs(q);
-
-          if (snapshot.empty) {
-              console.warn(`[CartDrawer] Cupão não encontrado: "${couponCode.trim().toUpperCase()}"`);
-              setCouponError('Cupão inválido. Verifique se copiou corretamente.');
-              setIsCheckingCoupon(false);
-              return;
-          }
-
-          const coupon = snapshot.docs[0].data() as Coupon;
-          coupon.id = snapshot.docs[0].id; // Ensure ID is captured
-
-          if(coupon.userId&&coupon.userId!==user?.uid){setCouponError('Este cupão é exclusivo de outro cliente.');return;}
+          const { coupon } = await loyaltyProfileRequest('lookup_coupon', { code: couponCode.trim().toUpperCase() }) as { coupon: Coupon };
           if(coupon.loyaltyCampaign){
-            if(!user){setCouponError('Inicia sessão para usar esta campanha.');return;}
-            const {campaigns}=await loyaltyProfileRequest('check_campaign',{code:coupon.code});
-            if(!campaigns?.length){setCouponError('Esta campanha não está disponível para o teu escalão ou já atingiste o limite.');return;}
             const eligibleTotal=cartItems.filter(item=>(!coupon.validProductId||item.id===coupon.validProductId)&&!excludedCampaignProduct(coupon.loyaltyCampaign!,item)).reduce((sum,item)=>sum+item.price*item.quantity,0);
             if(eligibleTotal<=0){setCouponError('Não existem artigos elegíveis para esta campanha no carrinho.');return;}
             if(eligibleTotal<Number(coupon.minPurchase||0)){setCouponError('Mínimo em artigos elegíveis: '+formatCurrency(coupon.minPurchase));return;}
@@ -284,7 +262,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
           setCoinInput('');setAppliedCoupon(coupon);
       } catch (error) {
           console.error("Erro cupão:", error);
-          setCouponError('Erro ao validar cupão.');
+          setCouponError(error instanceof Error ? error.message : 'Erro ao validar cupão.');
       } finally {
           setIsCheckingCoupon(false);
       }
@@ -315,7 +293,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
               amount = appliedCoupon.value;
           }
       }
-      return Math.min(amount, total); 
+      return Math.max(0, Math.min(amount, total, appliedCoupon.maxDiscount || Infinity)); 
   }, [appliedCoupon, total, cartItems,usedCoins]);
 
   // Grátis a partir de 65 € apenas para clientes autenticados.
