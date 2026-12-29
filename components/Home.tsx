@@ -10,6 +10,7 @@ import { useStoreCategories } from '../hooks/useStoreCategories';
 import StoreReviews from './StoreReviews';
 import HomeBannerCarousel, { type HomeBannerSlide } from './HomeBannerCarousel';
 import { categoryCarouselItems } from '../src/domain/initialStoreCategories';
+import { HOME_FIRST_BANNER_ID, HOME_FIRST_BANNER_IMAGE } from '../src/domain/homeBanner';
 
 interface HomeProps {
   products: Product[];
@@ -55,16 +56,16 @@ const Home: React.FC<HomeProps> = ({
   // --- HERO BANNER STATE ---
   const showNewYearTeaser = !searchTerm.trim() && selectedCategory === 'Todas';
   const slides: HomeBannerSlide[] = [
-    ...(showNewYearTeaser ? [{ id: 0, title: '2027 — Um novo nível está a chegar.', teaser: true as const }] : []),
-    ...(showNewYearTeaser ? [{ id: 4, title: 'Novas marcas de filamentos estão a chegar', filamentTeaser: true as const }] : []),
     {
-      id: 1,
+      id: HOME_FIRST_BANNER_ID,
       title: "Nova Xiaomi TV Box S (3ª Gen)",
       subtitle: "A revolução 4K chegou. Google TV e Processador Rápido.",
       cta: "Comprar Agora",
-      image: "https://gadget99.com.bd/wp-content/uploads/2025/04/Xiaomi-TV-Box-S-3rd-Gen-4K-UHD-image-quality.jpg",
+      image: HOME_FIRST_BANNER_IMAGE,
       linkProductId: 6
     },
+    ...(showNewYearTeaser ? [{ id: 0, title: '2027 — Um novo nível está a chegar.', teaser: true as const }] : []),
+    ...(showNewYearTeaser ? [{ id: 4, title: 'Novas marcas de filamentos estão a chegar', filamentTeaser: true as const }] : []),
     {
       id: 2,
       title: "Stock 100% Nacional 🇵🇹",

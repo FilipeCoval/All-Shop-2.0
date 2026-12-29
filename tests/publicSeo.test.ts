@@ -54,7 +54,9 @@ assert.equal(readStoreRoute(loc('/missing')), '#not-found');
 assert.equal(readStoreRoute(loc('/', '#allpoints')), '#allpoints');
 
 const template = readFileSync('dist/index.html','utf8');
+assert.match(template, /id="home-hero-preload"[^>]*fetchpriority="high"/);
 const html = renderProductHtml(template, product);
+assert.doesNotMatch(html, /id="home-hero-preload"/);
 assert.match(html, /<h1[^>]*>PLA &lt;script&gt;/);
 assert.match(html, /<link rel="canonical" href="https:\/\/www\.all-shop\.net\/p\/123">/);
 assert.equal((html.match(/rel="canonical"/g) ?? []).length, 1);
@@ -124,6 +126,7 @@ assert.equal(normalizedStoreUrl(loc('/filamentos/petg','#/')),'/#/');
 assert.equal(normalizedStoreUrl(loc('/marcas/sunlu','#product/123')),'/p/123');
 assert.ok(productCatalogPages(pla).some(p=>p.path==='/marcas/sunlu'));
 const catHtml=renderCatalogHtml(template,catalogPage('/filamentos/petg')!,catalog);
+assert.doesNotMatch(catHtml, /id="home-hero-preload"/);
 assert.match(catHtml,/<h1[^>]*>Filamentos PETG<\/h1>/);
 assert.match(catHtml,/href="\/p\/125"/);
 assert.match(catHtml,/<img[^>]+alt="Filamento SUNLU PETG 1 kg"/);
