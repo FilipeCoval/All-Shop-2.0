@@ -3,6 +3,7 @@ import type { Category } from '../types';
 import { CATEGORY_DATA_ID, validStoreCategories } from '../src/domain/initialStoreCategories';
 import { storeCategorySnapshot } from '../src/domain/storeCategorySnapshot';
 import { storeImage } from '../src/domain/storeImages';
+import { homeBannerPreloadHtml } from '../src/domain/homeBanner';
 
 const endpoint = 'https://firestore.googleapis.com/v1/projects/allshop-store-70851/databases/(default)/documents/store_categories';
 
@@ -49,13 +50,13 @@ export function storeCategoryBootstrap(): Plugin {
     name: 'allshop-initial-store-categories',
     transformIndexHtml: {
       order: 'post',
-      async handler(_html, context) {
+      async handler(html, context) {
         if (!context.filename.endsWith('/index.html')) return [];
         snapshot ??= process.env.ALLSHOP_OFFLINE_BUILD === "1" ? Promise.resolve(storeCategorySnapshot) : fetchStoreCategories().catch(error => {
           console.warn('Using last verified public category snapshot:', error.message);
           return storeCategorySnapshot;
         });
-        return categoryBootstrapTags(await snapshot);
+        return { html: html.replace('<!-- HOME_HERO_PRELOAD -->', homeBannerPreloadHtml()), tags: categoryBootstrapTags(await snapshot) };
       },
     },
   };

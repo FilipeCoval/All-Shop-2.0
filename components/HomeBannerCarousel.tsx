@@ -2,6 +2,7 @@ import { storeImage, storeImageSet } from '../src/domain/storeImages';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import NewYearTeaser from './NewYearTeaser';
+import { upcomingBannerImage } from '../src/domain/homeBanner';
 
 export type HomeBannerSlide = { id: number; title: string } & (
   { teaser: true } | { filamentTeaser: true } | { subtitle: string; cta: string; image: string; linkProductId?: number; category?: string; action?: () => void }
@@ -18,6 +19,7 @@ export default function HomeBannerCarousel({ slides, onActivate }: {
   const [current, setCurrent] = useState(0);
   const [pressing, setPressing] = useState(false);
   const [keyboardFocus, setKeyboardFocus] = useState(false);
+  const [requestedImages, setRequestedImages] = useState<Set<string>>(() => new Set());
   const gesture = useRef<Gesture | null>(null);
   const suppressClick = useRef(false);
   const count = slides.length;
@@ -29,6 +31,19 @@ export default function HomeBannerCarousel({ slides, onActivate }: {
     const timer = window.setTimeout(() => setCurrent((active + 1) % count), 'teaser' in slides[active] ? 8000 : 6000);
     return () => window.clearTimeout(timer);
   }, [active, count, pressing, keyboardFocus, slides[active]?.id]);
+
+  const activeSlide = slides[active];
+  const activeImage = activeSlide && 'image' in activeSlide ? activeSlide.image : undefined;
+  const nextImage = upcomingBannerImage(slides.map(slide => 'image' in slide ? { image: slide.image } : {}), active);
+  useEffect(() => {
+    const remember = (src: string) => setRequestedImages(previous => previous.has(src) ? previous : new Set([...previous, src]));
+    if (activeImage) remember(activeImage);
+    // Warm the next photograph before switching, at low priority and after
+    // initial visible content. Keep previously loaded images for revisits.
+    if (!nextImage || nextImage === activeImage) return;
+    const timer = window.setTimeout(() => remember(nextImage), 1500);
+    return () => window.clearTimeout(timer);
+  }, [activeImage, nextImage]);
 
   if (!count) return null;
   const buttonClass = 'flex h-11 min-w-11 items-center justify-center rounded-full text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-white';
@@ -78,7 +93,7 @@ export default function HomeBannerCarousel({ slides, onActivate }: {
               <h2 className="mt-3 text-2xl font-extrabold md:text-4xl">Novas marcas de filamentos estão a chegar</h2>
               <p className="mt-3 max-w-xl text-sm text-slate-200 md:text-lg">Estamos a preparar mais opções para os teus projetos de impressão 3D. Fica atento!</p>
             </div> : <>
-              <img src={index === active ? storeImage(slide.image, true) : undefined} srcSet={index === active ? storeImageSet(slide.image) : undefined} sizes="100vw" decoding="async" fetchPriority={index === active ? "high" : "low"} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
+              <img src={index === active || requestedImages.has(slide.image) ? storeImage(slide.image, true) : undefined} srcSet={index === active || requestedImages.has(slide.image) ? storeImageSet(slide.image) : undefined} sizes="100vw" decoding="async" {...{fetchpriority: index === active ? "high" : "low"}} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
               <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-black/35"/>
               <div className="relative mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-center px-5 py-5 text-center text-white md:px-8 md:py-7">
                 <div className="flex max-w-2xl flex-col items-center gap-2.5 md:gap-4">
