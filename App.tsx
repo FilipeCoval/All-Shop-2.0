@@ -592,7 +592,7 @@ const App: React.FC = () => {
     catch (error) { console.error("Logout error", error); alert(error instanceof Error ? error.message : 'Não foi possível terminar sessão. Verifique a ligação e tente novamente.'); }
   };
 
-  const handleCheckout = async (newOrder: Order, isAutoSave: boolean = false): Promise<boolean> => {
+  const handleCheckout = async (newOrder: Order, isAutoSave: boolean = false): Promise<boolean | Order> => {
       if (authLoading) return false;
       try {
           const cleanOrder = JSON.parse(JSON.stringify({
@@ -628,7 +628,7 @@ const App: React.FC = () => {
           } catch (backupError) {
               console.error('Falha no backup após guardar a encomenda:', backupError);
           }
-          return true;
+          return savedOrder;
       } catch (error: any) {
           console.error('Erro CRÍTICO no checkout:', error);
           alert(error?.message || 'Não foi possível concluir a encomenda. Tente novamente.');

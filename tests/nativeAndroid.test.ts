@@ -10,6 +10,7 @@ const updatePlugin = read('android/app/src/main/java/pt/allshop/app/AppUpdatePlu
 const nativeRuntime = read('src/native/nativeRuntime.ts');
 const updatePrompt = read('components/NativeUpdatePrompt.tsx');
 const orderTutorial = read('components/OrderTutorial.tsx');
+const nextSteps = read('components/OrderNextSteps.tsx');
 const installPrompt = read('components/InstallPrompt.tsx');
 const appEntry = read('index.tsx');
 const androidBuildScript = read('scripts/build-android.ps1');
@@ -42,6 +43,8 @@ assert.match(updatePrompt, /Nova versão disponível/);
 assert.match(updatePrompt, /priority >= 4/);
 assert.match(orderTutorial, /allshop:pending-external-order/);
 assert.match(orderTutorial, /allshop:native-resume/);
+assert.match(nextSteps, /isNativeAllShopApp \? '_self' : '_blank'/, 'External HTTPS links must reach the native ACTION_VIEW handler and preserve the WebView');
+assert.doesNotMatch(nextSteps, /onCheckout|fetch\(|updateDoc|requestOrderAction/, 'Opening a message must not change order or payment');
 assert.match(installPrompt, /isNativeAllShopApp/);
 assert.match(appEntry, /if \(!isNativeAllShopApp\)\s*\{/);
 assert.match(appEntry, /window\.setTimeout\(registerAllShopPwa, 1500\)/);
