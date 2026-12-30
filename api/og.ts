@@ -64,7 +64,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       const template = await readFile(resolve(process.cwd(), 'dist/index.html'), 'utf8');
       res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120');
-      return res.status(200).send(renderProductHtml(template, product, typeof req.query.variant === 'string' ? req.query.variant : undefined));
+      return res.status(200).send(renderProductHtml(template, product, typeof req.query.variant === 'string' ? req.query.variant : undefined, typeof req.query.region_id === 'string' ? req.query.region_id : undefined));
     } catch (error) {
       console.error('Public product page unavailable:', error);
       res.setHeader('Cache-Control', 'no-store');

@@ -16,6 +16,7 @@ import { collection, addDoc } from 'firebase/firestore';
 import { effectiveProductAvailability } from '../src/domain/productAvailability';
 import { productCatalogPages } from '../src/domain/catalogSeo';
 import { isNativeAllShopApp } from '../src/native/nativeRuntime';
+import { isExcludedMerchantRegion, MAINLAND_ONLY_MESSAGE } from '../src/domain/shipping';
 import { findSeoVariant, productStructuredData } from '../src/domain/productSeo';
 import { effectiveProductPrice } from '../src/domain/productPricing';
 import { formatPreorderDate, getPreorderOffer, getPreorderRemainingForVariant } from '../src/domain/preorder';
@@ -143,6 +144,8 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
     ? Number(selectedVariant.originalPrice ?? 0) > Number(selectedVariant.price) ? Number(selectedVariant.originalPrice) : null
     : !hasVariants && !promoEnded && Number(product.originalPrice ?? 0) > Number(currentPrice) ? Number(product.originalPrice) : null;
 
+  const merchantRegion = new URLSearchParams(window.location.search).get('region_id') ?? undefined;
+  const excludedRegion = isExcludedMerchantRegion(merchantRegion);
   const currentStock = getStock(product.id, selectedVariantName);
   
   const isVariantSelected = !!selectedVariantName;
@@ -155,7 +158,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   const selectedPreorderRemaining = hasVariants
     ? getPreorderRemainingForVariant(preorderOffer, selectedVariant?.name)
     : Number(preorderOffer?.remaining ?? 0);
-  const canPreorder = Boolean(preorderOffer && selectedPreorderRemaining > 0);
+  const canPreorder = !excludedRegion && Boolean(preorderOffer && selectedPreorderRemaining > 0);
   const isLowStock = currentStock > 0 && currentStock <= 3 && currentStock !== 999 && availability === 'AVAILABLE';
   const isFavorite = wishlist.includes(product.id);
   
@@ -192,7 +195,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   };
 
   const handleAddToCart = () => {
-      if (hasVariants && !isVariantSelected) return;
+      if (excludedRegion || (hasVariants && !isVariantSelected)) return;
       if (isUnavailable && canPreorder) { setIsPreorderOpen(true); return; }
       if (isUnavailable || isProcessing) return;
       if (selectedVariant) onAddToCart(product, selectedVariant);
@@ -263,9 +266,9 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   };
 
   // --- JSON-LD STRUCTURED DATA FOR GOOGLE SEARCH ---
-  const jsonLd = productStructuredData(product, currentReviews);
+  const jsonLd = productStructuredData(product, currentReviews, merchantRegion);
 
-  const buyButtonLabel = isUnavailable && canPreorder
+  const buyButtonLabel = excludedRegion ? 'Indisponível nesta região' : isUnavailable && canPreorder
     ? (hasVariants && !isVariantSelected ? 'Escolha uma opção' : 'Pré-reservar com 50%')
     : isUnavailable
     ? (isComingSoon ? 'Brevemente disponível' : 'Indisponível')
@@ -273,7 +276,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
       ? 'Escolha uma opção'
       : 'Adicionar ao carrinho';
 
-  const buyButtonDisabled = (!canPreorder && isUnavailable) || (hasVariants && !isVariantSelected) || isProcessing;
+  const buyButtonDisabled = excludedRegion || (!canPreorder && isUnavailable) || (hasVariants && !isVariantSelected) || isProcessing;
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-white dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 animate-fade-in transition-colors duration-300 pb-28 md:pb-10">
@@ -447,7 +450,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                   )}
                   {showPromo && currentOriginalPrice && <span className="mb-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-extrabold text-red-700 dark:bg-red-950 dark:text-red-300">Poupe {formatCurrency(currentOriginalPrice - currentPrice)}</span>}
                 </div>
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">IVA incluído. Custos de envio calculados antes do pagamento.</p>
+                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">IVA incluído. Custos de envio calculados antes do pagamento. {MAINLAND_ONLY_MESSAGE}</p>
               </div>
 
               {hasVariants && product.variants && (
@@ -459,9 +462,9 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                   <div className="grid gap-2 sm:grid-cols-2">
                     {product.variants.map(variant => {
                       const variantStock = getStock(product.id, variant.name);
-                      const isSoldOut = variantStock <= 0 && variantStock !== 999;
+                      const isSoldOut = excludedRegion || (variantStock <= 0 && variantStock !== 999);
                       const variantPreorderRemaining = getPreorderRemainingForVariant(preorderOffer, variant.name);
-                      const canReserveVariant = isSoldOut && variantPreorderRemaining > 0;
+                      const canReserveVariant = !excludedRegion && isSoldOut && variantPreorderRemaining > 0;
                       const isSelected = selectedVariantName === variant.name;
                       return (
                         <button
@@ -473,7 +476,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                         >
                           <span>
                             <span className="block text-sm font-bold">{variant.name}</span>
-                            <span className={`mt-0.5 block text-[11px] font-semibold ${isSoldOut && !canReserveVariant ? 'text-red-500' : canReserveVariant ? 'text-orange-600 dark:text-orange-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{canReserveVariant ? `Pré-reserva · ${variantPreorderRemaining} vaga${variantPreorderRemaining === 1 ? '' : 's'}` : isSoldOut ? 'Esgotado' : variantStock === 999 ? 'Disponível' : `${variantStock} em stock`}</span>
+                            <span className={`mt-0.5 block text-[11px] font-semibold ${isSoldOut && !canReserveVariant ? 'text-red-500' : canReserveVariant ? 'text-orange-600 dark:text-orange-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{excludedRegion ? 'Indisponível nesta região' : canReserveVariant ? `Pré-reserva · ${variantPreorderRemaining} vaga${variantPreorderRemaining === 1 ? '' : 's'}` : isSoldOut ? 'Esgotado' : variantStock === 999 ? 'Disponível' : `${variantStock} em stock`}</span>
                           </span>
                           <span className="text-right"><span className="block text-sm font-extrabold">{formatCurrency(variant.price)}</span>{Number(variant.originalPrice ?? 0) > Number(variant.price) && <span className="mt-0.5 block text-[10px] font-semibold text-slate-400 line-through">{formatCurrency(Number(variant.originalPrice))}</span>}</span>
                         </button>
@@ -487,7 +490,9 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
               <FilamentRequestPanel product={product} currentUser={currentUser} />
 
               <div className="mt-7">
-                {isUnavailable && canPreorder && preorderOffer ? (
+                {excludedRegion ? (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100"><strong>Indisponível para entrega na região selecionada.</strong><p>{MAINLAND_ONLY_MESSAGE}</p></div>
+                ) : isUnavailable && canPreorder && preorderOffer ? (
                   <div className="rounded-2xl border border-orange-200 bg-orange-50 p-5 dark:border-orange-900/60 dark:bg-orange-950/25">
                     <h4 className="flex items-center gap-2 text-lg font-bold text-orange-950 dark:text-orange-200"><PackageCheck size={20} /> Pré-reserve já com sinal de 50%</h4>
                     <p className="mb-3 mt-1 text-sm leading-relaxed text-orange-800 dark:text-orange-300">Garante o preço de {formatCurrency(currentPrice)} e a sua vaga. Expedição prevista para <strong>{formatPreorderDate(preorderOffer.estimatedDispatchDate)}</strong>.</p>
@@ -542,8 +547,8 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
               </div>
 
               <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><Truck size={21} className="shrink-0 text-orange-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">{shippingIsFree ? 'Envio grátis' : 'Envio rápido'}</p><p className="text-[11px] text-slate-500">{shippingIsFree ? 'Nesta compra' : `Grátis para clientes acima de ${FREE_SHIPPING_THRESHOLD} €`}</p></div></div>
-                <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><PackageCheck size={21} className="shrink-0 text-emerald-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">Entrega 1–3 dias</p><p className="text-[11px] text-slate-500">Stock em Portugal</p></div></div>
+                <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><Truck size={21} className="shrink-0 text-orange-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">{excludedRegion ? 'Sem envio nesta região' : shippingIsFree ? 'Envio grátis' : 'Envio rápido'}</p><p className="text-[11px] text-slate-500">{excludedRegion ? 'Apenas Portugal continental' : shippingIsFree ? 'Nesta compra' : `Grátis para clientes acima de ${FREE_SHIPPING_THRESHOLD} €`}</p></div></div>
+                <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><PackageCheck size={21} className="shrink-0 text-emerald-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">{excludedRegion ? 'Entrega indisponível' : 'Entrega estimada 2–6 dias úteis'}</p><p className="text-[11px] text-slate-500">Portugal continental</p></div></div>
                 <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><ShieldCheck size={21} className="shrink-0 text-blue-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">3 anos garantia</p><p className="text-[11px] text-slate-500">Compra protegida</p></div></div>
               </div>
             </div>
@@ -658,7 +663,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
           <img src={selectedImage} alt={product.name} className="max-h-[88vh] max-w-[90vw] object-contain" onClick={event => event.stopPropagation()} />
         </div>
       )}
-      {isPreorderOpen && preorderOffer && <PreorderModal product={product} allProducts={allProducts} selectedVariant={selectedVariant} currentUser={currentUser} offer={preorderOffer} remaining={selectedPreorderRemaining} onClose={() => setIsPreorderOpen(false)} />}
+      {!excludedRegion && isPreorderOpen && preorderOffer && <PreorderModal product={product} allProducts={allProducts} selectedVariant={selectedVariant} currentUser={currentUser} offer={preorderOffer} remaining={selectedPreorderRemaining} onClose={() => setIsPreorderOpen(false)} />}
     </div>
   );
 };

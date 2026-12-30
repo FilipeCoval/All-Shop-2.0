@@ -193,3 +193,14 @@ try {
   assert.equal(result.statusCode,503);
 } finally { globalThis.fetch = originalFetch; }
 console.log('Public SEO regressions: OK');
+
+const islandSchema = productStructuredData(variantProduct, [], 'pt_ilhas') as any;
+assert.equal(islandSchema.hasVariant[1].offers.availability, 'https://schema.org/OutOfStock');
+assert.equal(islandSchema.hasVariant[1].offers.price, 12.5);
+assert.equal(islandSchema.hasVariant[1].offers.shippingDetails, undefined);
+assert.match(islandSchema.hasVariant[1].offers.url,/region_id=pt_ilhas/);
+const islandHtml = renderProductHtml(template, variantProduct, 'Azul & Branco', 'pt_ilhas');
+assert.match(islandHtml,/Indisponível nesta região/);
+assert.match(islandHtml,/não enviamos para os Açores e Madeira/);
+assert.doesNotMatch(islandHtml,/"availability":"https:\/\/schema.org\/InStock"/);
+assert.equal((productStructuredData(variantProduct, [], 'pt_continental') as any).hasVariant[1].offers.availability,'https://schema.org/InStock');

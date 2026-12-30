@@ -2,7 +2,7 @@ import type { Product, ProductVariant } from '../../types.js';
 import { STORE_ORIGIN, productPath } from './storeRoutes.js';
 import { effectiveProductPrice } from './productPricing.js';
 import { effectiveProductAvailability } from './productAvailability.js';
-import { STANDARD_SHIPPING_COST } from './shipping.js';
+import { STANDARD_SHIPPING_COST, isExcludedMerchantRegion, MERCHANT_ISLAND_REGION } from './shipping.js';
 import { publicProductSummary } from './productPresentation.js';
 
 export const HOME_TITLE = 'Filamentos 3D, TV Boxes e Eletrónica | All-Shop';
@@ -64,20 +64,22 @@ export function variantDimension(product: Product) {
   return undefined;
 }
 
-function offer(product: Product, url: string, variant?: ProductVariant) {
+function offer(product: Product, url: string, variant?: ProductVariant, region?: string) {
   const price = variant ? variant.price : effectiveProductPrice(product);
   if (!Number.isFinite(price) || price <= 0) return undefined;
   const stock = variant ? variant.stock ?? 0 : product.stock;
-  const available = effectiveProductAvailability(product, stock) === 'AVAILABLE';
+  const excluded = isExcludedMerchantRegion(region);
+  const available = !excluded && effectiveProductAvailability(product, stock) === 'AVAILABLE';
   // A reserved future allocation is not saleable physical stock. Do not
   // advertise an ordinary in-stock merchant offer for a deposit-only preorder.
   return { '@type': 'Offer', url, priceCurrency: 'EUR', price,
     availability: 'https://schema.org/' + (available ? 'InStock' : 'OutOfStock'), seller: {'@id': STORE_ORIGIN + '/#organization'},
-    shippingDetails: {'@type':'OfferShippingDetails',shippingDestination:{'@type':'DefinedRegion',addressCountry:'PT'},shippingRate:{'@type':'MonetaryAmount',value:STANDARD_SHIPPING_COST,currency:'EUR'}} };
+    ...(!excluded ? {shippingDetails: {'@type':'OfferShippingDetails',shippingDestination:{'@type':'DefinedRegion',addressCountry:'PT'},shippingRate:{'@type':'MonetaryAmount',value:STANDARD_SHIPPING_COST,currency:'EUR'}}} : {}) };
 }
 
-export function productStructuredData(product: Product, reviews: readonly { rating: number }[] = []) {
+export function productStructuredData(product: Product, reviews: readonly { rating: number }[] = [], region?: string) {
   const canonical = STORE_ORIGIN + productPath(product.id);
+  const regionalUrl = (url:string) => isExcludedMerchantRegion(region) ? url + (url.includes('?') ? '&' : '?') + 'region_id=' + MERCHANT_ISLAND_REGION : url;
   const brand = brandName(product);
   const image = absoluteImage(product.image);
   const images = [...new Set([image, ...(product.images ?? []).map(absoluteImage), ...(product.variants ?? []).map(v=>absoluteImage(v.image))].filter(Boolean))];
@@ -91,7 +93,7 @@ export function productStructuredData(product: Product, reviews: readonly { rati
   };
   if (!product.variants?.length) return {
     '@context': 'https://schema.org', '@type': 'Product', '@id': canonical + '#product',
-    ...base, url: canonical, ...identifiers(product,String(product.id)), offers: offer(product, canonical)
+    ...base, url: canonical, ...identifiers(product,String(product.id)), offers: offer(product, regionalUrl(canonical), undefined, region)
   };
   const dimension = variantDimension(product);
   return {
@@ -99,7 +101,7 @@ export function productStructuredData(product: Product, reviews: readonly { rati
     ...base, url: canonical, productGroupID: String(product.id),
     ...(dimension ? { variesBy: ['https://schema.org/' + dimension] } : {}),
     hasVariant: product.variants.map(variant => {
-      const url = variantUrl(product, variant.name);
+      const url = regionalUrl(variantUrl(product, variant.name));
       const variantImage = absoluteImage(variant.image) || image;
       return {
         '@type': 'Product', '@id': url + '#product', name: product.name + ' — ' + variant.name,
@@ -108,7 +110,7 @@ export function productStructuredData(product: Product, reviews: readonly { rati
         ...(variantImage ? { image: variantImage } : {}),
         ...(brand ? { brand: { '@type': 'Brand', name: brand } } : {}),
         ...(dimension ? { [dimension]: variant.name } : {}),
-        offers: offer(product, url, variant)
+        offers: offer(product, url, variant, region)
       };
     })
   };
