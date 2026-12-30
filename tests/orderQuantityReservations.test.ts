@@ -106,6 +106,28 @@ seed();
 documents.set('orders/AS-123456', {id: 'AS-123456', userId: 'customer', total: 1});
 assert.equal((await call()).payload.alreadyFinalized, true);
 assert.equal(documents.has(receiptPath), false, 'An existing order cannot manufacture a trusted checkout receipt');
+// Finalized guest orders must never be returned to a different session.
+seed();
+documents.set('orders/AS-123456', {id:'AS-123456',userId:null,ownerKey:'guest:other',total:1});
+assert.equal((await call()).code,409);
+documents.set('orders/AS-123456', {id:'AS-123456',userId:null,total:1});
+assert.equal((await call()).code,409);
+seed();
+const guestHandler = (ownerKey:string) => createFinalizeOrderHandler(database,async()=>({userId:null,ownerKey,guestToken:'fixture-token-not-real',email:null,emailVerified:false}),notify,notifyTelegram);
+const guestCall=async(ownerKey:string)=>{
+ let code=0,payload:any;
+ await guestHandler(ownerKey)({method:'POST',body:{idempotencyKey:'AS-123456',items:[{productId:6,quantity:1}],shippingInfo:{name:'Guest fixture',email:'guest@example.invalid',phone:'000000000',deliveryMethod:'Pickup'}}} as any,{status:(c:number)=>{code=c;return {json:(p:any)=>{payload=p;}};}} as any);
+ return {code,payload};
+};
+assert.equal((await guestCall('guest:original')).code,200);
+assert.equal(documents.get('orders/AS-123456').ownerKey,'guest:original');
+const guestRetry=await guestCall('guest:original');
+assert.equal(guestRetry.code,200);
+assert.equal(guestRetry.payload.alreadyFinalized,true);
+assert.equal(guestRetry.payload.order.ownerKey,undefined);
+assert.equal((await guestCall('guest:attacker')).code,409);
+assert.equal(telegramNotices,1);
+
 seed();
 documents.set(receiptPath, {orderId: 'AS-123456', totalCents: 1});
 assert.equal((await call()).code, 409);

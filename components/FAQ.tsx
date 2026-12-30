@@ -10,7 +10,7 @@ const FAQ: React.FC = () => {
   const faqs = [
     {
       question: "Como faço uma encomenda?",
-      answer: "É muito simples! Adicione os produtos ao carrinho, clique em 'Finalizar Compra' e escolha se prefere enviar o pedido via WhatsApp ou Telegram. A nossa equipa irá confirmar o stock e os dados de envio consigo em tempo real."
+      answer: "É muito simples! Adicione os produtos ao carrinho, clique em 'Finalizar Compra' e confirme diretamente no site ou, se preferir, envie o pedido via WhatsApp ou Telegram. A nossa equipa entrará em contacto para combinar o pagamento e a entrega."
     },
     {
       question: "Quais são os métodos de pagamento aceites?",

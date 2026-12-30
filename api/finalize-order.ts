@@ -122,10 +122,16 @@ return async function handler(req: Request, res: Response) {
           }
           existingDraft = existing;
         } else {
-          if (existing.userId && existing.userId !== identity.userId) {
+          // Only the original customer/session can retrieve an idempotent result.
+          // Legacy anonymous orders without a provable owner must not be exposed.
+          const belongsToCurrentOwner = existing.userId
+            ? existing.userId === identity.userId
+            : typeof existing.ownerKey === 'string' && existing.ownerKey === identity.ownerKey;
+          if (!belongsToCurrentOwner) {
             throw new Error('Este número de encomenda já está em utilização. Volte ao carrinho e tente novamente.');
           }
-          return { order: { id: orderId, ...existing }, alreadyFinalized: true };
+          const { ownerKey: _ownerKey, ...safeOrder } = existing;
+          return { order: { id: orderId, ...safeOrder }, alreadyFinalized: true };
         }
       }
 
@@ -352,6 +358,7 @@ return async function handler(req: Request, res: Response) {
       };
       transaction.set(orderRef, {
         ...responseOrder,
+        ownerKey: identity.ownerKey,
         createdAt: existingDraft?.createdAt ?? FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });

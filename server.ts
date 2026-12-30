@@ -139,9 +139,9 @@ async function startServer() {
   app.all('/api/admin/:resource', handleAdminRequest);
 
   // Sitemap route
-  app.get('/sitemap.xml', async (req, res) => {
+  app.get(['/sitemap.xml','/merchant-feed.xml'], async (req, res) => {
     try {
-        await sitemapHandler(req as any, res as any);
+        await sitemapHandler({ ...req, query: req.path === '/merchant-feed.xml' ? {feed:'merchant'} : {} } as any, res as any);
     } catch (e: any) {
         res.status(500).json({ error: e.message });
     }
