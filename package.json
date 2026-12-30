@@ -51,7 +51,7 @@
     "test:pwa": "tsx tests/pwaConfig.test.ts && tsx tests/floatingAssistant.test.ts && npm run test:store-updates",
     "test:android": "tsx tests/nativeAndroid.test.ts",
     "test:brand": "tsx tests/brandIdentity.test.ts",
-    "test:checkout": "tsx tests/checkoutCore.test.ts && tsx tests/orderContact.test.ts",
+    "test:checkout": "tsx tests/checkoutCore.test.ts && tsx tests/orderContact.test.ts && tsx tests/postalAddress.test.ts",
     "test:preorder": "tsx tests/preorderOffer.test.ts && tsx tests/preorderFlow.test.ts && tsx tests/preorderRouting.test.ts",
     "test:cancelled-order-deletion": "tsx tests/cancelledOrderDeletion.test.ts",
     "test:shipping-label": "tsx tests/shippingLabel.test.ts",
@@ -67,6 +67,8 @@
     "test:initial-catalog": "node --import tsx tests/initialPublicCatalog.test.ts",
     "test:store-theme": "node --import tsx tests/storeThemeNavigation.test.ts",
     "test:home-banner-performance": "node tests/homeBannerPerformance.test.mjs",
+    "test:postal-browser": "node tests/postalAddressBrowser.test.mjs",
+    "test:postal-pwa": "node tests/postalAddressPwa.test.mjs",
     "test:checkout-browser": "node tests/checkoutConfirmationBrowser.test.mjs"
   },
   "dependencies": {
