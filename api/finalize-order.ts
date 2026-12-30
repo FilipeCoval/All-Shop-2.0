@@ -1,5 +1,6 @@
 import { couponAvailable, couponHolderAllowed, couponUsageLimit } from '../src/domain/couponPolicy.js';
 import { STORE_ADDRESS } from '../storeAddress.js';
+import { variantLabel } from '../src/domain/variantLabel.js';
 import { loyaltyWritesEnabled } from '../src/server/loyaltyActivation.js';
 import { prepareLoyaltyCheckout } from '../src/server/loyaltyWallet.js';
 import { LOYALTY_2027_START } from '../src/domain/liveLoyalty.js';
@@ -223,6 +224,7 @@ return async function handler(req: Request, res: Response) {
           description: typeof publicData.description === 'string' ? publicData.description : '',
           quantity: requested.quantity,
           selectedVariant: requested.selectedVariant,
+          ...(variant?.displayName ? { selectedVariantLabel: variantLabel(variant) } : {}),
           ...(fixedColor ? { color: fixedColor } : {}),
           addedAt: new Date().toISOString(),
         });

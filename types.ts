@@ -190,6 +190,7 @@ export interface OrderItem {
   quantity: number;
   fulfilledQuantity?: number;
   selectedVariant?: string;
+  selectedVariantLabel?: string;
   serialNumbers?: string[];
   unitIds?: string[];
   cartItemId?: string;
@@ -304,6 +305,8 @@ export interface Product {
 
 export interface ProductVariant {
   name: string;
+  /** Customer-facing name; name remains the stable stock/reservation key. */
+  displayName?: string;
   price: number;
   originalPrice?: number | null;
   image?: string;

@@ -1,4 +1,6 @@
+import { variantLabel, selectedVariantLabel } from '../src/domain/variantLabel';
 import CheckoutAddressFields from './CheckoutAddressFields';
+import { readCheckoutDraft, saveCheckoutDraft } from '../src/domain/checkoutDraft';
 
 import { excludedCampaignProduct } from '../src/domain/loyaltyCampaign';
 import { loyaltyProfileRequest } from '../services/api';
@@ -173,9 +175,12 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
 
   
   // State para o método de entrega
-  const [deliveryMethod, setDeliveryMethod] = useState<'Shipping' | 'Pickup'>('Shipping');
+  const draftKey = 'allshop-checkout-draft:' + receiptKey + ':' + JSON.stringify(cartItems.map(item => [item.cartItemId, item.id, item.quantity, item.selectedVariant || '']));
+  const readDraft = () => { try { return readCheckoutDraft(sessionStorage, draftKey, currentOrderId); } catch { return null; } };
+  const draftOwner = useRef(draftKey);
+  const [deliveryMethod, setDeliveryMethod] = useState<'Shipping' | 'Pickup'>(() => readDraft()?.deliveryMethod || 'Shipping');
   
-  const [userInfo, setUserInfo] = useState<UserCheckoutInfo>({
+  const initialInfo = (): UserCheckoutInfo => readDraft()?.info || ({
     name: user?.name || '', 
     email: user?.email || '', 
     street: '', 
@@ -186,6 +191,24 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
     nif: user?.nif || '',
     paymentMethod: 'MB Way'
   });
+  const [userInfo, setUserInfo] = useState<UserCheckoutInfo>(initialInfo);
+  useEffect(() => {
+    if (draftOwner.current !== draftKey) {
+      draftOwner.current = draftKey;
+      setUserInfo(initialInfo());
+      setDeliveryMethod(readDraft()?.deliveryMethod || 'Shipping');
+      return;
+    }
+    const save = () => {
+      try {
+        if (confirmation || !cartItems.length) sessionStorage.removeItem(draftKey);
+        else saveCheckoutDraft(sessionStorage, draftKey, currentOrderId, userInfo, deliveryMethod);
+      } catch { /* The checkout still works when storage is disabled. */ }
+    };
+    save();
+    window.addEventListener('allshop:before-update', save);
+    return () => window.removeEventListener('allshop:before-update', save);
+  }, [draftKey, userInfo, deliveryMethod, currentOrderId, confirmation, cartItems.length]);
   
   // Atualizar info se o utilizador fizer login entretanto
   useEffect(() => {
@@ -410,6 +433,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
             paymentMethod: saved.shippingInfo.paymentMethod || '',
         };
         setConfirmation(receipt);
+        try { sessionStorage.removeItem(draftKey); } catch { /* Optional draft. */ }
         try { localStorage.setItem(receiptKey, JSON.stringify(receipt)); } catch { /* The visible confirmation still works without storage. */ }
         setCheckoutStep('success');
         setCurrentOrderId('');
@@ -475,7 +499,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
                       <img src={item.image} className={`w-16 h-16 object-contain bg-gray-50 dark:bg-slate-800 rounded ${expired ? 'grayscale opacity-50' : ''}`} alt="" />
                       <div className="flex-1 min-w-0">
                         <p className="font-bold text-sm text-gray-800 dark:text-gray-100">{item.name}</p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400">{item.selectedVariant}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">{selectedVariantLabel(publicProducts, item.id, item.selectedVariant)}</p>
                         <div className="flex items-center gap-3 mt-2">
                           <button disabled={expired || renewing !== null} onClick={() => onUpdateQuantity(item.cartItemId, -1)} className="w-6 h-6 border dark:border-slate-700 rounded-full font-bold dark:text-white flex items-center justify-center disabled:opacity-30">-</button>
                           <span className="text-sm font-bold dark:text-white">{item.quantity}</span>
@@ -534,7 +558,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
                                           onChange={(e) => setSelectedVariantForFreebie(e.target.value)}
                                       >
                                           {selectedFreebieForSelection.variants.map((v: any) => (
-                                              <option key={v.name} value={v.name}>{v.name}</option>
+                                              <option key={v.name} value={v.name}>{variantLabel(v)}</option>
                                           ))}
                                       </select>
                                   )}
@@ -693,7 +717,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
                 <p className="text-sm">Ao confirmar, a encomenda fica registada na loja. A nossa equipa entrará em contacto para combinar o pagamento e a entrega. Não é necessário enviar mensagem para concluir a compra.</p>
               </div>
               <div className="text-left space-y-2 rounded-xl border border-gray-200 dark:border-slate-700 p-4 text-sm dark:text-slate-200">
-                {cartItems.map(item => <div key={item.cartItemId} className="flex justify-between gap-3"><span>{item.quantity}× {item.name}{item.selectedVariant ? ' — '+item.selectedVariant : ''}</span><span className="shrink-0">{formatCurrency(item.price*item.quantity)}</span></div>)}
+                {cartItems.map(item => <div key={item.cartItemId} className="flex justify-between gap-3"><span>{item.quantity}× {item.name}{item.selectedVariant ? ' — '+selectedVariantLabel(publicProducts, item.id, item.selectedVariant) : ''}</span><span className="shrink-0">{formatCurrency(item.price*item.quantity)}</span></div>)}
                 {discountAmount > 0 && <div className="flex justify-between"><span>Desconto</span><span>-{formatCurrency(discountAmount)}</span></div>}
                 <div className="flex justify-between"><span>Portes</span><span>{formatCurrency(shippingCost)}</span></div>
                 <div className="flex justify-between font-black text-lg border-t border-gray-200 dark:border-slate-700 pt-2"><span>Total a pagar</span><span>{formatCurrency(finalTotal)}</span></div>

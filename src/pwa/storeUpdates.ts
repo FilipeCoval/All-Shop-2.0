@@ -6,11 +6,12 @@ export function watchStoreUpdates(registration: ServiceWorkerRegistration, optio
   workers: Pick<ServiceWorkerContainer, 'addEventListener'>;
 }) {
   const exposeWaiting = () => {
-    if (!registration.waiting || !options.standalone()) return;
+    if (!registration.waiting) return;
     options.updateAvailable(async () => {
       const waiting = registration.waiting;
       if (!waiting) return;
-      options.workers.addEventListener('controllerchange', options.reload, { once: true });
+      // The worker activates automatically and navigates its clients. Do not
+      // race it with a second controllerchange reload.
       waiting.postMessage({ type: 'SKIP_WAITING' });
     });
   };

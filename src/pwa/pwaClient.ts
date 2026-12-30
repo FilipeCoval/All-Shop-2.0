@@ -130,6 +130,7 @@ export function registerAllShopPwa() {
         updateAvailable: apply => {
           updateServiceWorker = async () => { await apply(); };
           publish({ needRefresh: true });
+          void apply();
         },
         reload: () => window.location.reload(),
         workers: navigator.serviceWorker,

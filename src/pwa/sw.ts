@@ -6,6 +6,7 @@ import { ExpirationPlugin } from 'workbox-expiration';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 
 declare let self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<PrecacheEntry | string> };
+importScripts('/automatic-worker.js');
 
 // Register navigation BEFORE precaching: even /index.html must use the current
 // server HTML online. Only the store shell falls back offline; real product,
@@ -24,8 +25,7 @@ registerRoute(({ request }) => request.destination === 'image', new CacheFirst({
     new CacheableResponsePlugin({ statuses: [0, 200] })],
 }));
 
-// No automatic takeover/reload of open forms. Installed PWAs activate a waiting
-// worker explicitly; normal browser pages get fresh HTML on their next visit.
+// Compatibility with clients from the previous release.
 self.addEventListener('message', event => {
   if (event.data?.type === 'SKIP_WAITING') void self.skipWaiting();
 });

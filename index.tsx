@@ -7,8 +7,10 @@ import { captureInitialStoreContent } from './src/components/InitialStoreContent
 import { normalizedStoreUrl, readStoreRoute } from './src/domain/storeRoutes';
 import { registerAllShopPwa } from './src/pwa/pwaClient';
 import { initializeNativeRuntime, isNativeAllShopApp, notifyNativeAppReady } from './src/native/nativeRuntime';
+import { startRequiredBuildUpdates } from './src/pwa/requiredBuild';
 
 initializeNativeRuntime();
+startRequiredBuildUpdates(isNativeAllShopApp);
 if (!isNativeAllShopApp) {
   const registerOffline = () => window.setTimeout(registerAllShopPwa, 1500);
   if (document.readyState === 'complete') registerOffline();
@@ -87,8 +89,13 @@ if (!rootElement) {
 captureInitialStoreContent(rootElement, readStoreRoute(window.location));
 
 const root = ReactDOM.createRoot(rootElement);
+function StoreMounted() {
+  React.useLayoutEffect(() => { document.documentElement.dataset.storeReady = 'true'; }, []);
+  return null;
+}
 root.render(
   <React.StrictMode>
+    <StoreMounted />
     <ErrorBoundary>
       <App />
     </ErrorBoundary>

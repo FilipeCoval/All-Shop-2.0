@@ -5,6 +5,7 @@ import { getAdminDb } from '../firebaseAdmin.js';
 import { normalizeProductAvailabilityMode } from '../../domain/productAvailability.js';
 import { CATALOG_COPY_REVIEW, CATALOG_COPY_REVIEW_VERSION } from '../catalogCopyReview.js';
 import { adminAuditEntry, adminRequestId } from '../adminAudit.js';
+import { updateVariantPublicText } from '../../domain/variantLabel.js';
 
 const text = (value: unknown, max = 2000) => String(value ?? '').trim().slice(0, max);
 const number = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -84,6 +85,30 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const action = text(request.body?.action, 40);
     const database = getAdminDb();
     const requestId = adminRequestId(request.headers);
+    if (action === 'set_variant_label') {
+      const id = Number(request.body?.productId);
+      if (!Number.isSafeInteger(id) || id < 1) throw new ApiError(400, 'Produto inválido.');
+      const reference = database.collection('products_public').doc(String(id));
+      await database.runTransaction(async transaction => {
+        const snapshot = await transaction.get(reference);
+        if (!snapshot.exists) throw new ApiError(404, 'Produto não encontrado.');
+        const before = snapshot.data()!;
+        let variants;
+        try {
+          variants = updateVariantPublicText(Array.isArray(before.variants) ? before.variants : [], text(request.body?.variantName, 120), {
+            displayName: text(request.body?.displayName, 120),
+            ...(Object.prototype.hasOwnProperty.call(request.body, 'description') ? { description: text(request.body.description, 500) } : {}),
+            ...(Array.isArray(request.body?.features) ? { features: strings(request.body.features) } : {}),
+          });
+        } catch (error) { throw new ApiError(409, error instanceof Error ? error.message : 'Verifique o nome da opção.'); }
+        transaction.set(reference, { variants, updatedAt: FieldValue.serverTimestamp(), updatedBy: admin.uid }, { merge: true });
+        transaction.set(database.collection('admin_audit_log').doc(), adminAuditEntry({ action: 'set_variant_label', actor: admin, requestId,
+          target: { type: 'Produto', id, label: before.name }, before, after: { ...before, variants },
+          summary: 'Nome e texto público de uma opção corrigidos, preservando a referência e o stock.',
+        }));
+      });
+      return response.status(200).json({ success: true });
+    }
     if (action === 'delete_store_review') {
       const reviewId = text(request.body?.reviewId, 100);
       if (!/^AS-\d{6,16}$/.test(reviewId)) throw new ApiError(400, 'Avaliação da loja inválida.');
@@ -201,6 +226,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
         const existing = currentVariants.find((item: Record<string, unknown>) => text(item.name, 120).toLowerCase() === name.toLowerCase());
         return {
           name,
+          displayName: Object.prototype.hasOwnProperty.call(variant, 'displayName') ? text(variant.displayName, 120) : text(existing?.displayName, 120),
           price: Math.max(0, number(variant.price)),
           originalPrice: variant.originalPrice === '' || variant.originalPrice == null ? null : Math.max(0, number(variant.originalPrice)),
           image: text(variant.image, 1000),
@@ -211,6 +237,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
       }).filter((variant: { name: string }) => variant.name) : currentVariants;
       const variantKeys = variants.map((variant: Record<string, unknown>) => normalize(variant.name));
       if (new Set(variantKeys).size !== variantKeys.length) throw new ApiError(400, 'Existem opções do produto com o mesmo nome.');
+      const publicNames = variants.map((variant: Record<string, unknown>) => normalize(variant.displayName || variant.name));
+      if (new Set(publicNames).size !== publicNames.length) throw new ApiError(400, 'Existem opções com o mesmo nome apresentado.');
       const removedVariantKeys = new Set(currentVariants
         .map((variant: Record<string, unknown>) => normalize(variant.name))
         .filter((name: string) => name && !variantKeys.includes(name)));

@@ -16,7 +16,7 @@ for (const html of pages) {
   assert.ok(html.indexOf(match[0]) < html.indexOf('<body>'));
   for (const [saved, system, expected] of [['dark', false, true], ['light', true, false], [null, true, true], [null, false, false], ['blocked', true, true]] as const) {
     let dark = false, color = '', href = '';
-    const documentElement = { dataset: { storeTheme: '' }, classList: { toggle(name: string, value: boolean) { assert.equal(name, 'dark'); dark = value; } } };
+    const documentElement = { dataset: { storeTheme: '' }, classList: { add() {}, toggle(name: string, value: boolean) { assert.equal(name, 'dark'); dark = value; } } };
     runInNewContext(match[1], {
       localStorage: { getItem() { if (saved === 'blocked') throw Error('Storage disabled'); return saved; } },
       window: { matchMedia: () => ({ matches: system }) },

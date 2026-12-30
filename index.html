@@ -23,9 +23,23 @@
       html { color-scheme: light; background: #f9fafb; color: #111827; }
       html.dark { color-scheme: dark; background: #020617; color: #f3f4f6; }
       body { margin: 0; background: inherit; color: inherit; }
+      .store-js #root > [data-static-store-intro] { display: none; }
+      #store-startup, #store-update-gate { display: none; }
+      .store-js:not([data-store-ready]) #store-startup,
+      html[data-required-update] #store-update-gate {
+        display: flex; position: fixed; inset: 0; z-index: 99999;
+        align-items: center; justify-content: center; flex-direction: column;
+        gap: 20px; padding: 24px; box-sizing: border-box; background: inherit;
+        text-align: center; font: 15px/1.5 system-ui, sans-serif;
+      }
+      html[data-required-update] #root { visibility: hidden; pointer-events: none; }
+      #store-update-message { max-width: 32rem; }
+      #store-startup img, #store-update-gate img { object-fit: contain; }
+      html.dark .store-boot-light, html:not(.dark) .store-boot-dark { display: none; }
     </style>
     <script id="store-theme-bootstrap">
       (function () {
+        document.documentElement.classList.add('store-js');
         var saved;
         try { saved = localStorage.getItem('theme'); } catch (_) {}
         var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -73,7 +87,9 @@
 
 </head>
 <body>
-    <div id="root"><main class="max-w-6xl mx-auto p-6"><h1>All-Shop</h1><p>Loja online em Portugal de filamentos para impressão 3D, TV Boxes, cabos, carregadores e acessórios de eletrónica. Consulte os preços e a disponibilidade.</p><nav aria-label="Categorias do catálogo"><a href="/filamentos-3d">Filamentos 3D</a> <a href="/filamentos/pla">PLA</a> <a href="/filamentos/pla-plus">PLA+</a> <a href="/filamentos/petg">PETG</a> <a href="/filamentos/silk">Silk</a> <a href="/filamentos/multicolor">Multicolor</a> <a href="/marcas/sunlu">SUNLU</a> <a href="/marcas/elegoo">ELEGOO</a> <a href="/tv-boxes">TV Boxes</a></nav><noscript>Ative JavaScript para explorar a loja e utilizar o carrinho.</noscript></main></div>
+    <div id="store-startup" aria-hidden="true"><img class="store-boot-light" src="/brand/all-shop-logo.png" width="160" height="160" alt="" /><img class="store-boot-dark" src="/brand/all-shop-logo-dark.png" width="160" height="160" alt="" /></div>
+    <div id="store-update-gate" role="status" aria-live="polite"><img class="store-boot-light" src="/brand/all-shop-logo.png" width="160" height="160" alt="All-Shop" /><img class="store-boot-dark" src="/brand/all-shop-logo-dark.png" width="160" height="160" alt="All-Shop" /><p id="store-update-message">A verificar a versão da loja…</p></div>
+    <div id="root"><main data-static-store-intro class="max-w-6xl mx-auto p-6"><h1>All-Shop</h1><p>Loja online em Portugal de filamentos para impressão 3D, TV Boxes, cabos, carregadores e acessórios de eletrónica. Consulte os preços e a disponibilidade.</p><nav aria-label="Categorias do catálogo"><a href="/filamentos-3d">Filamentos 3D</a> <a href="/filamentos/pla">PLA</a> <a href="/filamentos/pla-plus">PLA+</a> <a href="/filamentos/petg">PETG</a> <a href="/filamentos/silk">Silk</a> <a href="/filamentos/multicolor">Multicolor</a> <a href="/marcas/sunlu">SUNLU</a> <a href="/marcas/elegoo">ELEGOO</a> <a href="/tv-boxes">TV Boxes</a></nav><noscript>Ative JavaScript para explorar a loja e utilizar o carrinho.</noscript></main></div>
     <script type="module" src="/index.tsx"></script>
 </body>
 </html>

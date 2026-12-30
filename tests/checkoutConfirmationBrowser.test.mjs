@@ -92,6 +92,17 @@ try{
   assert.equal(lookups.length,1);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.screenshot({path:'.tools/checkout-address-'+name+'.png',fullPage:true});
+  if(name==='pwa'){
+   const orderId=await page.evaluate(()=>localStorage.getItem('as_cart_order_id'));
+   await page.reload();
+   await page.getByRole('button',{name:'Continuar Compra'}).click();
+   assert.equal(await page.getByLabel('Localidade *',{exact:true}).inputValue(),'Leiria');
+   assert.equal(await page.getByLabel('N.\u00ba de porta *',{exact:true}).inputValue(),'25');
+   assert.equal(await page.getByPlaceholder('Nome Completo *').inputValue(),'Cliente fict\u00edcio');
+   assert.equal(await page.evaluate(()=>localStorage.getItem('as_cart_order_id')),orderId);
+   assert.equal((await page.evaluate(()=>window.checkoutCalls)).length,0,'Restoring a draft never submits it');
+  }
+
   await page.getByRole('button',{name:'Continuar Compra'}).click();
   const confirm=page.getByRole('button',{name:'Confirmar encomenda',exact:true});
   assert.equal(await confirm.count(),1);
@@ -104,6 +115,7 @@ try{
   for(const [key,value] of Object.entries({zip:'2400-135',city:'Leiria',street:'Travessa da Escola Técnica',doorNumber:'25',addressExtra:'2.º esquerdo',deliveryMethod:'Shipping'}))assert.equal(info[key],value,key);
   assert.equal(calls[0].order.status,'Processamento');
   assert.equal(calls[0].draft,false);
+  assert.equal(await page.evaluate(()=>Object.keys(sessionStorage).filter(key=>key.startsWith('allshop-checkout-draft:')).length),0,'Confirmed checkout removes its private session draft');
   await context.close();
  }
  const context=await browser.newContext({viewport:{width:390,height:900}});
