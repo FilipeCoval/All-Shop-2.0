@@ -18,21 +18,27 @@ O servidor local carrega `.env`. Para carregar um ficheiro local separado, execu
 
 ## Utilização
 
-Nos detalhes de uma encomenda paga/em processamento, o painel IziGO permite escolher CTT/DPD, confirmar peso total com embalagem e volumes, criar envio e abrir o PDF oficial. A CTT usa `recolha: depois`; a DPD usa `agora`. A morada de recolha vem da conta IziGO.
+Nos detalhes de uma encomenda paga/em processamento, o painel IziGO aproveita os dados do cliente guardados na encomenda. Escolher CTT/DPD, peso total com embalagem e volumes; usar **Rever dados do envio**, confirmar nome, morada, código postal, localidade, telefone e os restantes dados apresentados, e só depois criar. O servidor volta a validar a cópia confirmada: alterações entretanto feitas obrigam a rever novamente. A CTT usa `recolha: depois`; a DPD usa `agora`. A morada de recolha vem da conta IziGO.
 
-O painel permite recolher um envio CTT, fechar um DPD e anular. A recolha CTT individual pede confirmação: não se podem acrescentar envios à mesma recolha depois. Para recolhas CTT conjuntas, usar a plataforma IziGO; o cliente da API e o ensaio sandbox já validam lotes, mas a seleção de várias encomendas na interface fica para uma próxima etapa.
+O painel permite abrir o PDF oficial, recolher um envio CTT, fechar um DPD e anular. A área administrativa **Envios e recolhas** consulta os envios da loja, com pesquisa, filtros e paginação, e abre a encomenda correspondente. Permite selecionar até 50 CTT pendentes com `recolha: depois`, rever a lista completa, confirmar a mesma morada de recolha da conta e marcar uma única recolha. O servidor valida e bloqueia o lote antes do pedido; todos recebem o mesmo número/data de recolha. Não mistura dados fictícios de Preview com encomendas da loja. Não se podem acrescentar envios a uma recolha marcada nem forçar uma segunda recolha no mesmo dia.
 
-O envio IziGO é independente da preparação física da loja: não altera stock, pagamento, estado ou rastreios dos clientes. Em testes os números DEMO ficam apenas no painel. O rastreio real pode ser copiado para os campos existentes da encomenda. Não existe consulta automática de estados na API v1.
+Cada envio guarda a referência e o caminho canónico da encomenda, o administrador e a cópia confirmada dos dados. Em modo `live`, a resposta associa automaticamente o envio e o rastreio à encomenda; a área do cliente e a consulta de encomendas usam o link IziGO. A criação de etiqueta, o fecho ou a marcação de recolha não alteram stock, pagamento nem estado físico da encomenda. O envio continua a ser preparado e expedido pelo fluxo normal da loja. Não existe consulta automática de estados de percurso na API v1.
+
+Em modo `test`, a associação fica apenas no registo administrativo; a encomenda original e o rastreio dos clientes não são alterados. O e-mail do destinatário é omitido do pedido sandbox. Nenhum número DEMO é exposto ao cliente. A associação de produção foi testada com respostas controladas, sem chave de produção ou pedidos reais.
+
+Os dois painéis incluem **Abrir simulador IziGO**, com acesso a <https://izigoexpress.pt/>. Os preços não vêm automaticamente pela API; é preciso consultar o simulador e confirmar as condições da conta. Criar uma etiqueta não é uma cotação.
 
 Cobrança não está disponível na API v1 e é bloqueada nesta integração. A integração respeita a regra atual da loja: apenas Portugal continental, em ambas as transportadoras. Reutiliza a validação de código postal da loja; não permite ilhas nem Espanha, mesmo quando a transportadora os suporta. Não são truncadas moradas para caber nos limites da API.
 
 ## Persistência e falhas
 
-`POST /api/admin?resource=shipping` exige autenticação administrativa e disponibiliza `load`, `create`, `label`, `pickup`, `close`, `cancel` e `discard_draft`. Os PDFs são descarregados pelo servidor autenticado; a chave IziGO nunca chega ao browser.
+`POST /api/admin?resource=shipping` exige autenticação administrativa e disponibiliza `load`, `prepare`, `create`, `label`, `pickup`, `pickup_batch`, `list`, `close`, `cancel`, `sync_order` e `discard_draft`. Os PDFs são descarregados pelo servidor autenticado; a chave IziGO nunca chega ao browser.
 
-A coleção `izigo_shipments` é acedida apenas pelo Firebase Admin. As regras atuais não concedem acesso direto pelo cliente. Cada documento é separado por ambiente e encomenda. Não é preciso alterar as regras Firestore para esta coleção.
+As coleções `izigo_shipments` e `izigo_pickups` são acedidas apenas pelo Firebase Admin. As regras atuais não concedem acesso direto pelo cliente. Os envios e a paginação são separados por ambiente; a consulta usa o índice existente de ID do documento, sem índice composto novo. Não é preciso alterar as regras Firestore para estas coleções.
 
-Antes de criar, guardar a referência determinística de 16 caracteres e uma cópia exata do pedido. Repetições usam esses mesmos dados, mesmo após falha do processo. Tentativas simultâneas são limitadas e as respostas antigas não substituem um envio mais recente. Um pedido recusado com HTTP 400/403 pode ser descartado para corrigir dados. Referências incertas bloqueiam até confirmação pela IziGO.
+Antes de criar, guardar a referência determinística de 16 caracteres e uma cópia exata do pedido. Repetições usam esses mesmos dados, mesmo após falha do processo. Tentativas simultâneas são limitadas e as respostas antigas não substituem um envio mais recente. Após anulação, um novo envio usa outra referência e arquiva o anterior, preservando o histórico. Um pedido recusado com HTTP 400/403 pode ser descartado para corrigir dados. Referências incertas bloqueiam até confirmação pela IziGO.
+
+A gravação do envio e a associação de produção usam transação. Não substituem outro rastreio, um envio ativo ou uma encomenda cancelada/devolvida; um conflito mantém a resposta IziGO guardada e pede intervenção administrativa. `sync_order` permite repetir apenas a associação, sem chamar a transportadora. Enquanto existe associação ativa, a alteração manual do rastreio e da morada é bloqueada. Anular limpa apenas o rastreio que continua a pertencer ao envio, preservando alterações posteriores.
 
 Recolhas e fechos não têm repetição automática. Falha de comunicação, resultado incerto, falha de persistência ou processo interrompido deixam uma operação bloqueada. Confirmar com a IziGO antes de desbloquear no servidor; não há botão de repetição forçada. A confirmação de uma segunda recolha no mesmo dia também não é enviada automaticamente.
 
@@ -40,7 +46,7 @@ Recolhas e fechos não têm repetição automática. Falha de comunicação, res
 
 `npm run test:izigo` valida limites, proteção de encomendas, configuração, erros e ausência de repetição automática. Os testes da rota confirmam autenticação obrigatória, persistência antes do pedido, recuperação com os mesmos dados após alterações de morada, bloqueio de recolhas incertas e criação concorrente sem duplicação, usando uma base de dados em memória.
 
-`npm run test:izigo-browser` verifica o painel a 540 e 390 píxeis: falha simulada, repetição do pedido guardado, anulação e ausência de transbordamento horizontal. Usa Playwright e Chrome; pode indicar o módulo Playwright instalado através de `PLAYWRIGHT_MODULE`.
+`npm run test:izigo-browser` verifica o painel a 540 e 390 píxeis: revisão e confirmação obrigatórias, acesso ao simulador, falha simulada, repetição do pedido guardado, anulação, seleção/recolha conjunta e ausência de transbordamento horizontal. Usa Playwright e Chrome; pode indicar o módulo Playwright instalado através de `PLAYWRIGHT_MODULE`.
 
 `npm run test:izigo-sandbox`, com chave de testes no ambiente, executou com sucesso 12 verificações na API:
 
@@ -60,9 +66,9 @@ Depois de integrar a `main`, passaram `npm run check` (verificação TypeScript,
 
 ## Validação administrativa autenticada local
 
-`npm run test:izigo-authenticated` passou 13 verificações com a interface IziGO, o cliente HTTP administrativo e a rota real `/api/admin?resource=shipping`. Não usa substitutos da autenticação, do Firestore ou das respostas IziGO. Usa Firebase Auth e Firestore **emulados localmente** no projeto descartável `demo-allshop-izigo`, e a **API sandbox real da IziGO**. Não inicia sessão numa conta Firebase de produção nem valida o alojamento Vercel.
+`npm run test:izigo-authenticated` valida a interface IziGO, o cliente HTTP administrativo e a rota real `/api/admin?resource=shipping`. Não usa substitutos da autenticação, do Firestore ou das respostas IziGO. Usa Firebase Auth e Firestore **emulados localmente** no projeto descartável `demo-allshop-izigo`, e a **API sandbox real da IziGO**. Não inicia sessão numa conta Firebase de produção nem valida o alojamento Vercel.
 
-Resultados: pedido sem sessão rejeitado com 401; utilizador autenticado sem privilégios rejeitado com 403; entrada de administrador; criação CTT; persistência com UID do administrador; repetição sem novo envio; PDF pelo proxy autenticado; sessão e envio recuperados ao recarregar; anulação CTT; recolha CTT; criação e fecho DPD; encomendas/pagamentos/stock/rastreios inalterados; ausência de erros JavaScript. Foram criados três envios simulados: um CTT anulado, um CTT com recolha e um DPD fechado.
+O cenário usa quatro encomendas fictícias e cinco envios simulados: um CTT anulado e substituído por outro também anulado, dois CTT numa recolha conjunta e um DPD fechado. Verifica pedidos sem sessão (401), utilizador sem privilégios (403), entrada administrativa, confirmação dos dados, persistência com UID/caminho da encomenda, repetição sem novo envio, PDF pelo proxy autenticado, recuperação de sessão, listagem, histórico de anulações e recolha conjunta real na sandbox. Confirma que encomendas, pagamentos, stock e rastreios permanecem exatamente iguais e que não há erros JavaScript. A paginação e a separação de ambientes são também cobertas nos testes da rota.
 
 Evidência local: `.tools/izigo-authenticated.json`, `.tools/izigo-authenticated-session.png` e `.tools/izigo-authenticated-label.pdf`. O teste interrompe antes de qualquer pedido se receber chave de produção ou configuração fora dos emuladores previstos. O browser só pode contactar os serviços locais; apenas o servidor contacta a sandbox IziGO. Não foram utilizadas credenciais nem dados reais de clientes.
 
@@ -87,6 +93,8 @@ npm run test:izigo-authenticated
 O teste cria uma identidade administrativa apenas no emulador e configura as listas de administradores só no seu processo. Não modifica as permissões das contas reais ou as regras Firestore. Ao terminar, parar os emuladores; os dados locais não são exportados.
 
 ## Publicação e produção
+
+Nesta atualização, `vercel.json` desativa os deployments automáticos por Git exclusivamente para `codex/izigo-integration`, para permitir enviar o commit para revisão sem publicar. Não foi executado nenhum comando de deployment. O preview anterior permanece na versão anterior; para publicar esta atualização futuramente, será necessário autorizar um novo preview e remover/ajustar esta opção. A `main` e os deployments das outras branches mantêm a configuração existente.
 
 ### Preview Vercel isolado
 

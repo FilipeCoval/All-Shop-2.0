@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Search, Package, Truck, CheckCircle, Clock, AlertCircle, Copy, ArrowRight } from 'lucide-react';
 import { trackOrder } from '../services/api';
 import { Order } from '../types';
+import { orderTrackingUrl } from '../src/domain/izigoShipping';
 
 const OrderTracker: React.FC = () => {
   const [searchId, setSearchId] = useState('');
@@ -149,7 +150,7 @@ const OrderTracker: React.FC = () => {
                     </div>
 
                     {/* Tracking Info */}
-                    {order.packages && order.packages.length > 0 ? (
+                    {order.packages && order.packages.length > 0 && order.trackingProvider !== 'IZIGO' ? (
                         <div className="space-y-4 mb-8">
                             <h3 className="font-bold text-gray-800 border-b pb-2">Volumes da Encomenda</h3>
                             {order.packages.map((pkg, idx) => (
@@ -198,8 +199,8 @@ const OrderTracker: React.FC = () => {
                                     <Truck size={24} />
                                 </div>
                                 <div>
-                                    <h3 className="font-bold text-green-900">Encomenda em Trânsito</h3>
-                                    <p className="text-green-700 text-sm">Operadora: CTT Expresso</p>
+                                    <h3 className="font-bold text-green-900">{order.trackingProvider === 'IZIGO' && !['Enviado', 'Entregue'].includes(order.status) ? 'Envio preparado' : 'Encomenda em Trânsito'}</h3>
+                                    <p className="text-green-700 text-sm">Operadora: {order.trackingProvider === 'IZIGO' ? 'IziGO Express' : 'CTT Expresso'}</p>
                                 </div>
                             </div>
                             <div className="flex items-center gap-2 bg-white px-4 py-2 rounded-lg border border-green-200 shadow-sm w-full md:w-auto">
@@ -209,12 +210,12 @@ const OrderTracker: React.FC = () => {
                                 </button>
                             </div>
                             <a 
-                                href={`https://www.ctt.pt/feapl_2/app/open/objectSearch/objectSearch.jspx?objects=${order.trackingNumber}`} 
+                                href={orderTrackingUrl(order)}
                                 target="_blank" 
                                 rel="noreferrer"
                                 className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow flex items-center gap-2"
                             >
-                                Seguir no site CTT <ArrowRight size={16} />
+                                Seguir envio <ArrowRight size={16} />
                             </a>
                         </div>
                     ) : null}

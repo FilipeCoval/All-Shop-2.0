@@ -16,6 +16,7 @@ const publicOrderView = (id: string, data: Record<string, any>) => ({
   date: typeof data.date === 'string' ? data.date : null,
   status: typeof data.status === 'string' ? data.status : 'Processamento',
   trackingNumber: typeof data.trackingNumber === 'string' ? data.trackingNumber : undefined,
+  trackingProvider: data.trackingProvider === 'IZIGO' ? 'IZIGO' : undefined,
   packages: Array.isArray(data.packages)
     ? data.packages.map((pkg: any) => ({
         id: String(pkg?.id || ''),

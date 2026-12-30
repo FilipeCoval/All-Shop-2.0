@@ -52,6 +52,8 @@ export interface OrderPackage {
 }
 
 export interface Order {
+  trackingProvider?: 'IZIGO';
+  izigoShipment?: import('./src/domain/izigoShipping').IzigoOrderAssociation;
   allCoinsUsedCents?: number;
   referralCode?: string;
   storeReviewedAt?: string;

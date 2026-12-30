@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
 const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')) as {
+  git?: { deploymentEnabled?: Record<string, boolean> };
   functions?: Record<string, unknown>;
   rewrites?: Array<{ source?: string; destination?: string }>;
 };
@@ -9,6 +10,7 @@ const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url
 assert.equal(existsSync(new URL('../api/admin.ts', import.meta.url)), true);
 assert.equal(existsSync(new URL('../api/admin/[resource].ts', import.meta.url)), false);
 assert.ok(config.functions?.['api/admin.ts']);
+assert.equal(config.git?.deploymentEnabled?.['codex/izigo-integration'], false, 'Pushing this integration branch must not publish a preview');
 assert.ok(config.rewrites?.some((rewrite) => rewrite.source === '/api/admin/:resource'
   && rewrite.destination === '/api/admin?resource=:resource'));
 

@@ -10,6 +10,7 @@ export type OrderAddress = {
 
 export const canEditOrderAddress = (order: {
   status?: string;
+  izigoShipment?: { state?: string } | null;
   shippingInfo?: { deliveryMethod?: string };
   fulfillmentStatus?: string;
   fulfilledAt?: unknown;
@@ -18,7 +19,8 @@ export const canEditOrderAddress = (order: {
   && ['A confirmar', 'Pendente', 'Processamento', 'Pago'].includes(String(order.status || ''))
   && order.fulfillmentStatus !== 'COMPLETED'
   && !order.fulfilledAt
-  && !order.shippedAt;
+  && !order.shippedAt
+  && (!order.izigoShipment || order.izigoShipment.state === 'anulado');
 
 const clean = (value: unknown, max: number) => typeof value === 'string'
   ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)

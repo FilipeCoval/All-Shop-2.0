@@ -1,4 +1,5 @@
 import { sendEmailVerification } from 'firebase/auth';
+import { orderTrackingUrl } from '../src/domain/izigoShipping';
 import NotificationPreferences from './NotificationPreferences';
 import LiveAchievementCollection from '../src/features/achievements/LiveAchievementCollection';
 import React, { useState, useRef, useMemo, useEffect } from 'react';
@@ -933,7 +934,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                                 )}
 
                                 {/* Tracking Link Box (NOVO) */}
-                                {order.packages && order.packages.length > 0 ? (
+                                {order.packages && order.packages.length > 0 && order.trackingProvider !== 'IZIGO' ? (
                                     <div className="mt-8 space-y-4">
                                         <h4 className="font-bold text-gray-800 dark:text-gray-200 border-b border-gray-100 dark:border-slate-800 pb-2">Volumes da Encomenda</h4>
                                         {order.packages.map((pkg, idx) => (
@@ -972,7 +973,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                                         <div className="flex items-center gap-3">
                                             <div className="bg-white dark:bg-slate-800 p-2 rounded-lg text-green-600 dark:text-green-400 border border-green-100 dark:border-green-800"><Truck size={20} /></div>
                                             <div>
-                                                <p className="text-xs text-green-800 dark:text-green-300 font-bold uppercase">Código de Rastreio CTT</p>
+                                                <p className="text-xs text-green-800 dark:text-green-300 font-bold uppercase">Código de Rastreio {order.trackingProvider === 'IZIGO' ? 'IziGO' : 'CTT'}</p>
                                                 <div className="font-mono text-lg font-bold text-green-900 dark:text-green-100 tracking-wider">{order.trackingNumber}</div>
                                             </div>
                                         </div>
@@ -981,7 +982,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                                                 {copyTrackingSuccess ? 'Copiado!' : <><Copy size={16}/> Copiar</>}
                                             </button>
                                             <a 
-                                                href={`https://www.ctt.pt/feapl_2/app/open/objectSearch/objectSearch.jspx?objects=${order.trackingNumber}`} 
+                                                href={orderTrackingUrl(order)}
                                                 target="_blank" 
                                                 rel="noreferrer"
                                                 className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-bold flex-1 sm:flex-none flex items-center justify-center gap-2 shadow-sm transition-colors"

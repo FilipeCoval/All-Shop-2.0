@@ -23,6 +23,7 @@ import { reviewCatalogContent } from './adminMutations';
 import { isPreorderWorkflowOrder } from './preorderRouting';
 import { AdminAdvancedTools } from './AdminAdvancedTools';
 import { TrafficSection } from './TrafficSection';
+import { IzigoShipmentsSection } from './IzigoShipmentsSection';
 
 interface AdminDashboardProps {
   email: string;
@@ -35,8 +36,8 @@ const AnnualRecap = lazy(() => import('./recap-preview/AnnualRecap'));
 const LiveLoyaltySection = lazy(() => import('./LiveLoyaltySection'));
 const LiveCampaignMargin = lazy(() => import('./LiveCampaignMargin'));
 
-type AdminTab = 'loyalty' | 'recap-preview' | 'overview' | 'products' | 'orders' | 'preorders' | 'clients' | 'coupons' | 'support' | 'marketing' | 'waitlist' | 'imports' | 'cashback' | 'categories' | 'reports' | 'traffic' | 'reviews' | 'audit' | 'backups' | 'advanced';
-const adminTabs = new Set<AdminTab>(['loyalty', 'recap-preview', 'overview', 'products', 'orders', 'preorders', 'clients', 'coupons', 'support', 'marketing', 'waitlist', 'imports', 'cashback', 'categories', 'reports', 'traffic', 'reviews', 'audit', 'backups', 'advanced']);
+type AdminTab = 'loyalty' | 'recap-preview' | 'overview' | 'products' | 'orders' | 'shipping' | 'preorders' | 'clients' | 'coupons' | 'support' | 'marketing' | 'waitlist' | 'imports' | 'cashback' | 'categories' | 'reports' | 'traffic' | 'reviews' | 'audit' | 'backups' | 'advanced';
+const adminTabs = new Set<AdminTab>(['loyalty', 'recap-preview', 'overview', 'products', 'orders', 'shipping', 'preorders', 'clients', 'coupons', 'support', 'marketing', 'waitlist', 'imports', 'cashback', 'categories', 'reports', 'traffic', 'reviews', 'audit', 'backups', 'advanced']);
 const tabFromLocation = (): AdminTab => {
   const requested = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('tab');
   return requested && adminTabs.has(requested as AdminTab) ? requested as AdminTab : 'overview';
@@ -48,12 +49,14 @@ const orderDateValue = (date?: AdminOrder['date']) => {
   return Number.isFinite(value) ? value : 0;
 };
 const tabTitles: Record<AdminTab, string> = {
+  shipping: 'Envios e recolhas',
   loyalty: 'Fidelização',
   'recap-preview': 'Recap 2026',
   overview: 'Hoje na loja', products: 'Produtos e stock', orders: 'Encomendas', preorders: 'Pré-reservas', clients: 'Clientes', advanced: 'Ferramentas avançadas',
   coupons: 'Cupões', support: 'Suporte', marketing: 'Marketing', waitlist: 'Lista de espera', imports: 'Importações', cashback: 'Cashback', categories: 'Categorias', reports: 'Relatórios', traffic: 'Visitantes', reviews: 'Avaliações da loja', audit: 'Histórico', backups: 'Backups',
 };
 const tabDescriptions: Record<AdminTab, string> = {
+  shipping: 'Envios associados às encomendas e recolhas CTT conjuntas.',
   loyalty: 'Progressão, contribuição e conferência de vendas reais.',
   'recap-preview': 'O ano da All-Shop e dos seus administradores, em retrospectiva.',
   overview: 'O que precisa da sua atenção, sem ruído.',
@@ -227,6 +230,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
           <button className={tab === 'overview' ? 'active' : ''} onClick={() => setTab('overview')}><LayoutDashboard /> Hoje</button>
           <button className={tab === 'products' ? 'active' : ''} onClick={() => setTab('products')}><Boxes /> Produtos e stock</button>
           <button className={tab === 'orders' ? 'active' : ''} onClick={() => setTab('orders')}><ClipboardList /> Encomendas</button>
+          <button className={tab === 'shipping' ? 'active' : ''} onClick={() => setTab('shipping')}><PackageCheck /> Envios e recolhas</button>
           <button className={tab === 'preorders' ? 'active' : ''} onClick={() => { setTab('preorders'); setSearch(''); }}><PackageCheck /> Pré-reservas{activePreorders + pendingProductRequests > 0 && <span className="admin-nav-count">{activePreorders + pendingProductRequests}</span>}</button>
           <button className={tab === 'clients' ? 'active' : ''} onClick={() => setTab('clients')}><UsersRound /> Clientes</button>
           <button className={tab === 'loyalty' ? 'active' : ''} onClick={() => { setTab('loyalty'); setSearch(''); }}><Star /> Fidelização</button>
@@ -324,6 +328,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
 
         {data && tab === 'products' && <ProductsSection products={data.products} groups={stockGroups} search={search} onCreateProduct={() => { setEditingProduct(null); setCatalogEditorOpen(true); }} onEditProduct={(product) => { setEditingProduct(product); setCatalogEditorOpen(true); }} onCreateLot={(productId) => { setEditingLot(null); setInitialLotProductId(productId); setLotEditorOpen(true); }} onOpenStock={(group) => { setSelectedStock(group); setSelectedOrder(null); }} />}
         {data && tab === 'traffic' && <TrafficSection />}
+        {data && tab === 'shipping' && <IzigoShipmentsSection orders={data.orders} search={search} onOrder={(order) => { setSelectedStock(null); setSelectedOrder(order); }} onChanged={refresh} />}
         {data && tab === 'orders' && <OrdersSection orders={data.orders.filter((order) => !isPreorderWorkflowOrder(order))} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} />}
         {data && tab === 'preorders' && <div className="stacked-tables"><PreordersSection orders={data.orders} users={data.users} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} /><ProductRequestsSection requests={data.requests} search={search} onRequest={(request) => setActionTarget({ kind: 'request', value: request })}/></div>}
         {data && tab === 'clients' && <ClientsSection users={data.users} search={search} onOpen={(user) => setActionTarget({ kind: 'client', value: user })} />}

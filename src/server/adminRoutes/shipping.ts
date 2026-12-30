@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { ApiError, handleApiError, requireAdmin, requirePost } from '../adminAuth.js';
 import { getAdminDb } from '../firebaseAdmin.js';
 import { buildIzigoRequest, izigoCall, izigoConfig, IzigoError, type IzigoShipment } from '../izigo.js';
+import { izigoConfirmation, linkedOrderUpdate, listIzigoJobs, pickupIzigoBatch } from '../izigoManagement.js';
+import { hasActiveIzigoShipment } from '../../domain/izigoShipping.js';
 
 export function createShippingHandler(dependencies = { getDatabase: getAdminDb, authenticate: requireAdmin, call: izigoCall, config: izigoConfig }) {
  return async function handler(request: VercelRequest, response: VercelResponse) {
@@ -14,6 +16,8 @@ export function createShippingHandler(dependencies = { getDatabase: getAdminDb, 
     const { mode } = dependencies.config();
     const body = request.body || {};
     const action = String(body.action || '');
+    if (action === 'list') return response.json({ success: true, mode, ...await listIzigoJobs(database, mode, body.cursor) });
+    if (action === 'pickup_batch') return response.json({ success: true, mode, ...await pickupIzigoBatch(database, body, mode, admin.uid, dependencies.call) });
     const previewEnabled = process.env.VERCEL_ENV === 'preview' && mode === 'test' && process.env.IZIGO_PREVIEW_VALIDATION_ENABLED === 'true';
     if (action === 'preview_status' || action === 'preview_start') {
       if (!previewEnabled) throw new ApiError(403, 'A validação isolada exige um Preview Vercel com a chave de testes e a configuração de validação ativa.');
@@ -29,7 +33,7 @@ export function createShippingHandler(dependencies = { getDatabase: getAdminDb, 
       });
       return response.json({ success: true, mode, orderId, preview: true });
     }
-    if (!['load', 'create', 'label', 'pickup', 'close', 'cancel', 'discard_draft'].includes(action)) throw new ApiError(400, 'Operação de envio inválida.');
+    if (!['load', 'prepare', 'create', 'label', 'pickup', 'close', 'cancel', 'discard_draft', 'sync_order'].includes(action)) throw new ApiError(400, 'Operação de envio inválida.');
     const orderId = String(body.orderId || '').replace(/^#+/, '');
     if (!orderId || orderId.includes('/') || orderId.length > 100) throw new ApiError(400, 'Referência de encomenda inválida.');
     const previewOrder = orderId.startsWith('IZG-PREVIEW-');
@@ -42,9 +46,18 @@ export function createShippingHandler(dependencies = { getDatabase: getAdminDb, 
     if (matches.length !== 1) throw new ApiError(409, 'Encomenda não encontrada ou referência duplicada.');
     const order = matches[0];
     const jobRef = database.collection('izigo_shipments').doc(`${mode}_${order.id}`);
+    const makePayload = (data: Record<string, any>, previous?: Record<string, any>) => {
+      if (mode === 'live' && !previewOrder && (data.trackingNumber || hasActiveIzigoShipment(data))) throw new ApiError(409, 'A encomenda já tem rastreio ou um envio ativo. Confirme-o antes de criar outra etiqueta.');
+      const referencePath = `${mode}/${order.ref.path}${previous?.shipment?.estado === 'anulado' ? `/after/${previous.shipment.id}` : ''}`;
+      return buildIzigoRequest(referencePath, mode === 'test' ? { ...data, shippingInfo: { ...data.shippingInfo, email: '' } } : data, body.carrier, body.weight, body.volumes);
+    };
     if (action === 'load') {
       const job = (await jobRef.get()).data();
-      return response.json({ success: true, mode, job: job || null });
+      return response.json({ success: true, mode, job: job ? { id: jobRef.id, ...job } : null, customer: order.data()?.shippingInfo || null });
+    }
+    if (action === 'prepare') {
+      const payload = makePayload(order.data() || {}, (await jobRef.get()).data());
+      return response.json({ success: true, mode, payload, confirmation: izigoConfirmation(payload) });
     }
     if (action === 'discard_draft') {
       await database.runTransaction(async (transaction) => {
@@ -68,9 +81,14 @@ export function createShippingHandler(dependencies = { getDatabase: getAdminDb, 
           transaction.update(jobRef, { canDiscard: false, creationStartedAt: Date.now(), creationAttempt: attemptId });
           return { payload: previous.payload, generation: previous.generation };
         }
-        const payload = buildIzigoRequest(`${mode}/${order.ref.path}`, currentOrder.data() || {}, body.carrier, body.weight, body.volumes);
+        const payload = makePayload(currentOrder.data() || {}, previous);
+        if (body.confirmed !== true || body.confirmation !== izigoConfirmation(payload)) throw new ApiError(409, 'Reveja e confirme os dados atuais do destinatário, peso e volumes antes de criar o envio.');
+        if (previous?.shipment?.estado === 'anulado') {
+          const archiveId = `${jobRef.id}__history_${izigoConfirmation(previous.shipment.id).slice(0, 24)}`;
+          transaction.set(database.collection('izigo_shipments').doc(archiveId), { ...previous, orderId, archived: true, originalJobId: jobRef.id });
+        }
         const generation = randomUUID();
-        transaction.set(jobRef, { payload, generation, mode, creationStartedAt: Date.now(), creationAttempt: attemptId, canDiscard: false, createdBy: admin.uid, createdAt: new Date().toISOString(), shipment: null, operation: null, blocked: false });
+        transaction.set(jobRef, { payload, confirmation: body.confirmation, generation, mode, orderId, orderPath: order.ref.path, source: previewOrder ? 'preview' : 'order', confirmedAt: new Date().toISOString(), creationStartedAt: Date.now(), creationAttempt: attemptId, canDiscard: false, createdBy: admin.uid, createdAt: new Date().toISOString(), shipment: null, operation: null, blocked: false });
         return { payload, generation };
       });
       if (payload) {
@@ -78,8 +96,13 @@ export function createShippingHandler(dependencies = { getDatabase: getAdminDb, 
           const shipment = await dependencies.call('/criar-envio', payload.payload) as IzigoShipment;
           if (!shipment?.id || !shipment.numero_envio || !['pendente', 'enviado'].includes(shipment.estado)) throw new IzigoError(502, 'resultado_incerto', 'Resposta incompleta. Repita a criação com a referência guardada.', true);
           await database.runTransaction(async (transaction) => {
-            const current = (await transaction.get(jobRef)).data();
-            if (current?.generation === payload.generation && !current?.shipment) transaction.update(jobRef, { shipment, creationStartedAt: null, canDiscard: false, blocked: false, updatedAt: new Date().toISOString() });
+            const [savedJob, savedOrder] = await Promise.all([transaction.get(jobRef), transaction.get(order.ref)]);
+            const current = savedJob.data();
+            if (current?.generation === payload.generation && !current?.shipment) {
+              const link = !previewOrder && savedOrder.exists ? linkedOrderUpdate(savedOrder.data() || {}, jobRef.id, shipment, mode) : { patch: {}, conflict: null };
+              transaction.update(jobRef, { shipment, creationStartedAt: null, canDiscard: false, blocked: false, linkConflict: link.conflict, updatedAt: new Date().toISOString() });
+              if (Object.keys(link.patch).length) transaction.update(order.ref, link.patch);
+            }
           });
         } catch (error) {
           if (error instanceof IzigoError) await database.runTransaction(async (transaction) => {
@@ -96,13 +119,28 @@ export function createShippingHandler(dependencies = { getDatabase: getAdminDb, 
     const job = (await jobRef.get()).data();
     const shipment = job?.shipment as IzigoShipment | undefined;
     if (!shipment?.id) throw new ApiError(409, 'Crie o envio primeiro.');
+    if (action === 'sync_order') {
+      if (mode !== 'live' || previewOrder) throw new ApiError(409, 'Os rastreios de teste ficam apenas na administração.');
+      await database.runTransaction(async (transaction) => {
+        const [savedJob, savedOrder] = await Promise.all([transaction.get(jobRef), transaction.get(order.ref)]);
+        const current = savedJob.data();
+        if (current?.operation || current?.blocked) throw new ApiError(409, 'Há uma operação por confirmar.');
+        const link = linkedOrderUpdate(savedOrder.data() || {}, jobRef.id, current?.shipment, mode);
+        if (link.conflict) throw new ApiError(409, link.conflict);
+        if (Object.keys(link.patch).length) transaction.update(order.ref, link.patch);
+        transaction.update(jobRef, { linkConflict: null });
+      });
+      return response.json({ success: true, mode, job: (await jobRef.get()).data() });
+    }
     if (action === 'label') {
       const bytes = await dependencies.call(`/etiqueta/${encodeURIComponent(shipment.id)}`, undefined, true) as Buffer;
       return response.json({ success: true, pdf: bytes.toString('base64') });
     }
     const operationId = randomUUID();
     await database.runTransaction(async (transaction) => {
-      const current = (await transaction.get(jobRef)).data();
+      const [jobSnapshot, latestOrder] = await Promise.all([transaction.get(jobRef), transaction.get(order.ref)]);
+      const current = jobSnapshot.data();
+      if (['pickup', 'close'].includes(action) && ['Cancelado', 'Devolvido'].includes(latestOrder.data()?.status)) throw new ApiError(409, 'A encomenda já não está pronta para recolha. Anule ou confirme o envio.');
       if (current?.blocked || current?.operation) throw new ApiError(409, 'Há uma operação por confirmar. Contacte a IziGO antes de repetir recolha ou fecho.');
       const saved = current?.shipment as IzigoShipment;
       if (!saved || saved.id !== shipment.id) throw new ApiError(409, 'O envio mudou. Atualize os dados antes de continuar.');
@@ -125,7 +163,13 @@ export function createShippingHandler(dependencies = { getDatabase: getAdminDb, 
         if (![...(result?.envios || []), ...(result?.ja_fechados || [])].includes(shipment.id)) throw new IzigoError(502, 'resultado_incerto', 'Fecho por confirmar com a IziGO.', true);
         updated.estado = 'enviado';
       }
-      await jobRef.update({ shipment: updated, operation: null, updatedAt: new Date().toISOString() });
+      await database.runTransaction(async (transaction) => {
+        const [savedJob, savedOrder] = await Promise.all([transaction.get(jobRef), transaction.get(order.ref)]);
+        if (savedJob.data()?.operation?.id !== operationId) throw new Error('A operação de envio mudou durante a confirmação.');
+        const link = !previewOrder && savedOrder.exists ? linkedOrderUpdate(savedOrder.data() || {}, jobRef.id, updated, mode) : { patch: {}, conflict: null };
+        transaction.update(jobRef, { shipment: updated, operation: null, linkConflict: link.conflict, updatedAt: new Date().toISOString() });
+        if (Object.keys(link.patch).length) transaction.update(order.ref, link.patch);
+      });
     } catch (error) {
       // A server crash leaves the operation locked too. Never silently retry a
       // pickup or close after an uncertain result or a failed persistence write.

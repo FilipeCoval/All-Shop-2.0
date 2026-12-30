@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { buildIzigoRequest, izigoConfig, izigoCall, IzigoError } from '../src/server/izigo.js';
+import { izigoOrderPatch, orderTrackingUrl } from '../src/domain/izigoShipping.js';
+import { canEditOrderAddress } from '../src/domain/orderAddress.js';
 const order = { status: 'Pago', shippingInfo: { name: 'Cliente de teste', street: 'Rua de Testes', doorNumber: '1', city: 'Lisboa', zip: '1250-146', phone: '+351 912 345 678' } };
 const payload = buildIzigoRequest('test/orders/abc', order, 'CTT', 2, 1);
 assert.match(payload.referencia, /^[a-f0-9]{16}$/);
@@ -28,3 +30,12 @@ try {
   await assert.rejects(() => izigoCall('/etiqueta/test', undefined, true, (async () => new Response('<html>bad gateway</html>')) as typeof fetch), /PDF/);
 } finally { if (original === undefined) delete process.env.IZIGO_API_KEY; else process.env.IZIGO_API_KEY = original; }
 console.log('IziGO validation and uncertainty tests passed.');
+const associated = { ...order, trackingProvider: 'IZIGO', trackingNumber: 'LIVE-123', izigoShipment: { jobId: 'live_ORDER', trackingNumber: 'LIVE-123', state: 'pendente' } };
+const shipment = { id: 'shipment', numero_envio: 'LIVE-123', estado: 'anulado', transportadora: 'CTT' };
+assert.equal(izigoOrderPatch(associated, 'live_ORDER', shipment, 'live').trackingNumber, null);
+assert.equal(izigoOrderPatch({ ...associated, trackingNumber: 'MANUAL-NEW' }, 'live_ORDER', shipment, 'live').trackingNumber, undefined, 'Cancellation must preserve later manual tracking');
+assert.deepEqual(izigoOrderPatch(order, 'test_ORDER', { ...shipment, numero_envio: 'DEMO-123' }, 'test'), {});
+assert.throws(() => izigoOrderPatch(order, 'live_ORDER', { ...shipment, numero_envio: 'DEMO-123' }, 'live'));
+assert.match(orderTrackingUrl({ trackingProvider: 'IZIGO', trackingNumber: 'ABC 123' }), /^https:\/\/izigoexpress.pt\/#\/tracking\?id=ABC%20123$/);
+assert.match(orderTrackingUrl({ trackingNumber: 'ABC 123' }), /ctt.pt.*ABC%20123/);
+assert.equal(canEditOrderAddress({ ...associated, shippingInfo: { ...associated.shippingInfo, deliveryMethod: 'Shipping' } }), false);

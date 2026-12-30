@@ -23,6 +23,7 @@ import { mutateAfterSales } from '../afterSales.js';
 import { applyQuantityRelease, orderQuantityHolds, ownsOrderHold, prepareQuantityRelease, QUANTITY_RESERVATION_MODE } from '../orderQuantityReservations.js';
 import { allocateReservationSummaries, syncInventoryReservedSummary, toReservationRecord } from '../../../services/server/stock-utils.js';
 import { releasePendingSerials } from '../releasePendingSerials.js';
+import { hasActiveIzigoShipment } from '../../domain/izigoShipping.js';
 
 const STATUSES = new Set(['Pendente', 'Processamento', 'Pago', 'Enviado', 'Entregue', 'Cancelado', 'Reclamação', 'Devolvido', 'Levantamento em Loja']);
 const text = (value: unknown, max = 1200) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -913,7 +914,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
           packageTrackingNumbers,
           fallbackTrackingNumber: requestedTrackingNumber,
         }) : [];
-        const trackingNumber = requestedTrackingNumber
+        const trackingNumber = (hasActiveIzigoShipment(order) ? text(order.trackingNumber, 150) : requestedTrackingNumber)
           || updatedPackages.map((pkg) => text(pkg.trackingNumber, 150)).find(Boolean)
           || '';
         const customProductCost = orderItems.filter((item) => item.isCustom === true).reduce((sum, item) => sum + Math.max(0, Number(item.unitCost ?? 0)) * Math.max(0, Number(item.quantity ?? 0)), 0);
@@ -961,6 +962,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
       let manualConfirmation = false;
 
       if (action === 'update_tracking') {
+        if (hasActiveIzigoShipment(order)) throw new ApiError(409, 'O rastreio é gerido pelo envio IziGO. Anule o envio antes de o substituir manualmente.');
         const requestedTrackingNumber = text(request.body?.trackingNumber, 150);
         const orderPackages = Array.isArray(order.packages) ? order.packages.filter((pkg: unknown) => pkg && typeof pkg === 'object') as DocumentData[] : [];
         const packageTrackingNumbers = Array.isArray(request.body?.packageTrackingNumbers)

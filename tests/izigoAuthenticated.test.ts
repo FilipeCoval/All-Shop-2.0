@@ -36,7 +36,7 @@ const playwrightPath = process.env.PLAYWRIGHT_MODULE;
 const { chromium } = await import(playwrightPath ? pathToFileURL(playwrightPath).href : 'playwright');
 const report: Array<{ test: string; passed: boolean; detail?: string }> = [];
 const pass = (test: string, detail?: string) => { report.push({ test, passed: true, ...(detail ? { detail } : {}) }); console.log(`PASS ${test}`); };
-const orders = ['cancel', 'pickup', 'dpd'].map((suffix) => `${run}-${suffix}`);
+const orders = ['cancel', 'pickup', 'dpd', 'pickup2'].map((suffix) => `${run}-${suffix}`);
 await auth.createUser({ uid, email, password, emailVerified: true });
 const baseline = { status: 'Pago', total: 25, items: [{ productId: 1, name: 'Artigo fictício', quantity: 1 }], shippingInfo: { name: 'All-Shop Teste API', street: 'Avenida da Liberdade', doorNumber: '100', zip: '1250-146', city: 'Lisboa', phone: '912345678', deliveryMethod: 'Shipping', paymentMethod: 'MB WAY' } };
 for (const id of orders) await database.collection('orders').doc(id).set({ id, ...baseline });
@@ -68,6 +68,11 @@ await context.route('**/*', (route: any) => /^http:\/\/127\.0\.0\.1:(5194|9299|8
 const page = await context.newPage(); page.setDefaultTimeout(130_000);
 page.on('dialog', (dialog: any) => dialog.accept());
 const pageErrors: string[] = []; page.on('pageerror', (error: Error) => { pageErrors.push(error.message); console.error('Browser error:', error.message); });
+const confirmRecipient = async () => {
+  await page.getByRole('button', { name: 'Rever dados do envio' }).click();
+  await page.getByText('All-Shop Teste API', { exact: true }).waitFor();
+  await page.getByLabel('Confirmo o destinatário, peso e volumes').check();
+};
 await mkdir('.tools', { recursive: true });
 try {
   const denied = await fetch('http://127.0.0.1:5194/api/admin?resource=shipping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'load', orderId: orders[0] }) });
@@ -84,6 +89,7 @@ try {
   await page.getByRole('button', { name: 'Entrar no ambiente local' }).click();
   await page.getByRole('status').filter({ hasText: `Sessão autenticada: ${email}` }).waitFor();
   pass('Admin authenticated with Firebase Auth emulator');
+  await confirmRecipient();
   await page.getByRole('button', { name: 'Criar envio IziGO', exact: true }).click();
   await page.getByText(/CTT · DEMO-.* · pendente/).waitFor(); pass('Admin sign-in and CTT creation through real UI/API');
   const first = (await database.collection('izigo_shipments').doc(`test_${orders[0]}`).get()).data()!;
@@ -100,29 +106,49 @@ try {
   await page.getByText(/CTT · DEMO-.* · pendente/).waitFor(); pass('Session and saved shipment survive page reload');
   await page.getByRole('button', { name: 'Anular envio IziGO' }).click();
   await page.getByText(/CTT · DEMO-.* · anulado/).waitFor(); pass('CTT cancellation through authenticated UI');
-  for (const [index, carrier] of [[1, 'CTT'], [2, 'DPD']] as const) {
+  await confirmRecipient();
+  await page.getByRole('button', { name: 'Criar envio IziGO', exact: true }).click();
+  await page.getByText(/CTT · DEMO-.* · pendente/).waitFor();
+  const replacement = (await database.collection('izigo_shipments').doc(`test_${orders[0]}`).get()).data()!;
+  assert.notEqual(replacement.shipment.id, first.shipment.id);
+  assert.notEqual(replacement.payload.referencia, first.payload.referencia);
+  const histories = await database.collection('izigo_shipments').where('originalJobId', '==', `test_${orders[0]}`).get();
+  assert.equal(histories.size, 1); assert.equal(histories.docs[0].data().shipment.estado, 'anulado');
+  await page.getByRole('button', { name: 'Anular envio IziGO' }).click();
+  await page.getByText(/CTT · DEMO-.* · anulado/).waitFor();
+  pass('Replacement after cancellation uses a new reference and retains canceled history');
+  for (const [index, carrier] of [[1, 'CTT'], [3, 'CTT'], [2, 'DPD']] as const) {
     await page.goto(`http://127.0.0.1:5194/__izigo-auth?order=${orders[index]}`);
     await page.getByLabel('Transportadora').selectOption(carrier);
+    await confirmRecipient();
     await page.getByRole('button', { name: 'Criar envio IziGO', exact: true }).click();
     await page.getByText(new RegExp(`${carrier} · DEMO-.* · pendente`)).waitFor();
-    if (carrier === 'CTT') {
-      // Avoid collections left by previous sandbox exercises. Never force a
-      // repeated collection and never retry an uncertain operation.
-      let completed = false;
-      for (let offset = 2; offset <= 10; offset++) {
-        const date = new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
-        await page.getByLabel('Data da recolha (opcional)').fill(date);
-        const resultPromise = page.waitForResponse((response: any) => response.url().includes('resource=shipping') && response.request().postDataJSON().action === 'pickup');
-        await page.getByRole('button', { name: 'Marcar recolha deste envio' }).click();
-        const result = await (await resultPromise).json();
-        if (result.success) { completed = true; break; }
-        assert.equal(result.code, 'recolha_no_mesmo_dia', 'Do not retry uncertain collection outcomes');
-      }
-      assert.ok(completed, 'Available sandbox collection date');
-    } else await page.getByRole('button', { name: 'Fechar envio DPD' }).click();
-    await page.getByText(new RegExp(`${carrier} · DEMO-.* · enviado`)).waitFor();
-    pass(carrier === 'CTT' ? 'CTT collection through authenticated UI' : 'DPD creation and closing through authenticated UI');
+    if (carrier === 'DPD') {
+      await page.getByRole('button', { name: 'Fechar envio DPD' }).click();
+      await page.getByText(/DPD · DEMO-.* · enviado/).waitFor();
+      pass('DPD creation and closing through authenticated UI');
+    }
   }
+  await page.goto('http://127.0.0.1:5194/__izigo-auth?management=1');
+  await page.getByRole('heading', { name: 'Preparar recolha CTT conjunta' }).waitFor();
+  let completed = false;
+  for (let offset = 5; offset <= 20; offset++) {
+    for (const index of [1, 3]) await page.getByLabel(`Selecionar ${orders[index]}`, { exact: true }).check();
+    await page.getByLabel('Data da recolha (opcional)').fill(new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10));
+    await page.getByLabel('Confirmo os envios selecionados e a mesma morada de recolha na conta IziGO').check();
+    const resultPromise = page.waitForResponse((response: any) => response.url().includes('resource=shipping') && response.request().postDataJSON().action === 'pickup_batch');
+    await page.getByRole('button', { name: 'Marcar recolha CTT conjunta' }).click();
+    const result = await (await resultPromise).json();
+    if (result.success) { completed = true; break; }
+    assert.equal(result.code, 'recolha_no_mesmo_dia', 'Never retry uncertain pickup outcomes');
+    await page.getByRole('alert').waitFor();
+  }
+  assert.ok(completed, 'Available sandbox collection date');
+  await page.getByRole('status').filter({ hasText: /Recolha DEMO-.*2 envio/ }).waitFor();
+  const joint = await Promise.all([1, 3].map(async index => (await database.collection('izigo_shipments').doc(`test_${orders[index]}`).get()).data()!));
+  assert.equal(joint[0].shipment.numero_recolha, joint[1].shipment.numero_recolha);
+  for (const job of joint) { assert.equal(job.shipment.estado, 'enviado'); assert.equal(job.source, 'order'); assert.match(job.orderPath, /^orders\//); }
+  pass('Two CTT shipments collected together through authenticated UI and real sandbox API');
   for (const id of orders) {
     const saved = (await database.collection('orders').doc(id).get()).data();
     assert.deepEqual(saved, { id, ...baseline }, 'Shipping must not change customer order, stock or payment');

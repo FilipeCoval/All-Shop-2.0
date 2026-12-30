@@ -1,0 +1,12 @@
+.izigo-workspace { display: grid; gap: 20px; min-width: 0; }
+.izigo-workspace .table-scroll { overflow-x: auto; }
+.izigo-workspace table { width: 100%; border-collapse: collapse; min-width: 740px; background: var(--surface); }
+.izigo-workspace th, .izigo-workspace td { padding: 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.izigo-workspace td p { max-width: 230px; }
+.izigo-workspace a, .izigo-recipient a { color: #c2410c; text-decoration: underline; }
+.izigo-workspace label { display: grid; gap: 6px; margin: 8px 0; }
+.izigo-workspace input[type=checkbox], .account-link-panel input[type=checkbox] { width: 18px; height: 18px; flex-shrink: 0; }
+.izigo-recipient { border: 1px solid var(--line); border-radius: 12px; padding: 14px; overflow-wrap: anywhere; }
+.izigo-recipient dl { display: grid; grid-template-columns: minmax(100px, 1fr) 2fr; gap: 8px 16px; }
+.izigo-recipient dt { color: var(--muted); }.izigo-recipient dd { margin: 0; }
+@media(max-width:480px) { .izigo-recipient dl { grid-template-columns: 1fr; gap: 3px; }.izigo-recipient dd { margin-bottom: 9px; } }

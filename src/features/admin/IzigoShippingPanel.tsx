@@ -1,14 +1,21 @@
 import { useEffect, useState } from 'react';
 import { izigoOperation, adminMutationsAvailable } from './adminMutations';
 import type { AdminOrder } from './adminTypes';
+import { IZIGO_SIMULATOR_URL, IZIGO_PRICE_NOTICE, type IzigoJob, type IzigoPayload, type IzigoRecipient } from '../../domain/izigoShipping';
+import '../../styles/izigoShipping.css';
 
-type Job = {
-  payload?: { referencia: string; peso_kg: number; volumes: number; transportadora: string };
-  blocked?: boolean; operation?: unknown; canDiscard?: boolean;
-  shipment?: { id: string; estado: string; transportadora: string; numero_envio: string; numero_recolha?: string; data_recolha?: string; aviso?: string };
-};
-export function IzigoShippingPanel({ order, estimatedWeight }: { order: AdminOrder; estimatedWeight: number }) {
-  const [job, setJob] = useState<Job | null>(null);
+export function IzigoRecipientCard({ recipient }: { recipient: IzigoRecipient }) {
+  return <div className="izigo-recipient"><strong>Destinatário a confirmar</strong><dl>
+    <dt>Nome</dt><dd>{recipient.nome || '—'}</dd><dt>Morada</dt><dd>{recipient.morada || '—'}</dd>
+    <dt>Código postal e localidade</dt><dd>{recipient.codigo_postal} {recipient.localidade}</dd>
+    <dt>Telefone</dt><dd>{recipient.telefone || '—'}</dd><dt>E-mail no pedido</dt><dd>{recipient.email || 'Não incluído'}</dd>
+  </dl></div>;
+}
+export function IzigoShippingPanel({ order, estimatedWeight, onChanged }: { order: AdminOrder; estimatedWeight: number; onChanged?: () => Promise<void> }) {
+  const [job, setJob] = useState<IzigoJob | null>(null);
+  const [customer, setCustomer] = useState(order.shippingInfo);
+  const [review, setReview] = useState<{ payload: IzigoPayload; confirmation: string } | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
   const [mode, setMode] = useState('test');
   const [carrier, setCarrier] = useState('CTT');
   const [weight, setWeight] = useState(estimatedWeight > 0 ? String(estimatedWeight) : '');
@@ -18,12 +25,15 @@ export function IzigoShippingPanel({ order, estimatedWeight }: { order: AdminOrd
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
+    setBusy(true); setJob(null); setReview(null); setConfirmed(false); setError(''); setCustomer(order.shippingInfo);
+    setCarrier('CTT'); setWeight(estimatedWeight > 0 ? String(estimatedWeight) : ''); setVolumes(String(order.packages?.length || 1)); setPickupDate('');
     if (!adminMutationsAvailable) { setBusy(false); return; }
     izigoOperation(order.id, 'load').then((result) => {
-      if (active) { setJob(result.job as Job | null); setMode(String(result.mode)); }
+      if (active) { setJob(result.job as IzigoJob | null); setMode(String(result.mode)); setCustomer(result.customer as AdminOrder['shippingInfo'] || order.shippingInfo); }
     }).catch((cause) => { if (active) setError(cause.message); }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [order.id]);
+  useEffect(() => { setReview(null); setConfirmed(false); }, [carrier, weight, volumes, JSON.stringify(order.shippingInfo)]);
   const operate = async (action: string) => {
     if (action === 'create' && !window.confirm(mode === 'test' ? 'Criar um envio simulado IziGO, sem faturação?' : 'Criar um envio real e faturado na IziGO? A DPD marca a recolha ao criar.')) return;
     if (action === 'pickup' && !window.confirm('Marcar a recolha apenas deste envio? Não será possível juntar outros envios a esta recolha.')) return;
@@ -32,39 +42,54 @@ export function IzigoShippingPanel({ order, estimatedWeight }: { order: AdminOrd
     const popup = action === 'label' ? window.open('', '_blank') : null;
     setBusy(true); setError('');
     try {
-      const result = await izigoOperation(order.id, action, { carrier, weight: Number(weight), volumes: Number(volumes), ...(pickupDate ? { date: pickupDate } : {}) });
-      if (action === 'label') {
+      const result = await izigoOperation(order.id, action, { carrier, weight: Number(weight), volumes: Number(volumes), confirmed, confirmation: review?.confirmation, ...(pickupDate ? { date: pickupDate } : {}) });
+      if (action === 'prepare') { setReview({ payload: result.payload as IzigoPayload, confirmation: String(result.confirmation) }); setConfirmed(false); }
+      else if (action === 'label') {
         const bytes = Uint8Array.from(atob(String(result.pdf)), (char) => char.charCodeAt(0));
         const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
         if (popup) { popup.opener = null; popup.location.href = url; }
         else { const link = document.createElement('a'); link.href = url; link.download = `izigo-${order.id}.pdf`; link.click(); }
         window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      } else setJob(result.job as Job);
+      } else { setJob(result.job as IzigoJob); setReview(null); setConfirmed(false); await onChanged?.(); }
     } catch (cause) {
       popup?.close();
       setError(cause instanceof Error ? cause.message : 'Não foi possível concluir o pedido.');
       // Reload the durable snapshot, including any lock or uncertain operation.
-      try { const result = await izigoOperation(order.id, 'load'); setJob(result.job as Job); } catch { /* Keep the original error. */ }
+      if (action === 'create') { setReview(null); setConfirmed(false); }
+      try { const result = await izigoOperation(order.id, 'load'); setJob(result.job as IzigoJob); setCustomer(result.customer as AdminOrder['shippingInfo'] || order.shippingInfo); } catch { /* Keep the original error. */ }
     } finally { setBusy(false); }
   };
   const shipment = job?.shipment;
   const locked = Boolean(job?.blocked || job?.operation);
   const pendingRequest = Boolean(job?.payload && !shipment);
   const canCreate = ['Pago', 'Processamento'].includes(order.status) && !order.awaitingCustomerConfirmation;
+  const recipient = review?.payload.destinatario || job?.payload?.destinatario || {
+    nome: customer?.name || '', morada: [customer?.street, customer?.doorNumber, customer?.addressExtra].filter(Boolean).join(', '),
+    codigo_postal: customer?.zip || '', localidade: customer?.city || '', telefone: customer?.phone || '', pais: 'PT' as const,
+    ...(mode !== 'test' && customer?.email ? { email: customer.email } : {}),
+  };
   return <section className="account-link-panel" aria-label="Envios IziGO">
     <div><strong>IziGO · {mode === 'test' ? 'Testes — sem faturação' : 'Produção — envios faturados'}</strong><p>A morada de recolha é a da conta IziGO. Confirme o peso com a embalagem.</p></div>
+    <p>Encomenda #{order.id.replace(/^#+/, '')} · <a href="/admin?tab=shipping">Consultar envios e recolhas conjuntas</a></p>
+    <p><a href={IZIGO_SIMULATOR_URL} target="_blank" rel="noreferrer">Abrir simulador IziGO</a> · {IZIGO_PRICE_NOTICE}</p>
+    <IzigoRecipientCard recipient={recipient} />
+    {mode === 'test' && <p>Modo simulado: o e-mail do cliente não é enviado à IziGO.</p>}
     {error && <p role="alert" className="admin-error">{error}</p>}
     {job?.payload && <p>Referência: {job.payload.referencia} · {job.payload.transportadora} · {job.payload.peso_kg} kg · {job.payload.volumes} volume(s)</p>}
     {locked && <p role="alert">Operação por confirmar. Contacte a IziGO antes de repetir recolha ou fecho.</p>}
+    {job?.linkConflict && <p role="alert">Envio criado, associação por confirmar: {job.linkConflict} <button type="button" className="save-button secondary" disabled={busy || locked} onClick={() => void operate('sync_order')}>Voltar a associar rastreio</button></p>}
     {(!shipment || shipment.estado === 'anulado') && <>
       {!pendingRequest && <div className="admin-form-row">
         <label>Transportadora<select value={carrier} disabled={busy} onChange={(event) => setCarrier(event.target.value)}><option>CTT</option><option>DPD</option></select></label>
         <label>Peso total (kg)<input type="number" min="0.01" max="1000" step="0.01" value={weight} disabled={busy} onChange={(event) => setWeight(event.target.value)} /></label>
         <label>Volumes<input type="number" min="1" max="99" step="1" value={volumes} disabled={busy} onChange={(event) => setVolumes(event.target.value)} /></label>
       </div>}
+      {!pendingRequest && <><button type="button" className="save-button secondary" disabled={busy || locked || !adminMutationsAvailable || !canCreate} onClick={() => void operate('prepare')}>Rever dados do envio</button>
+        {review && <><p>Confirmar {review.payload.transportadora} · {review.payload.peso_kg} kg · {review.payload.volumes} volume(s), com os dados apresentados acima.</p><label><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> Confirmo o destinatário, peso e volumes</label></>}
+      </>}
       {pendingRequest && <p>O pedido está guardado. A repetição usa exatamente os mesmos dados e referência.</p>}
       {pendingRequest && job?.canDiscard && <button type="button" className="save-button secondary" disabled={busy || locked} onClick={() => void operate('discard_draft')}>Corrigir pedido recusado</button>}
-      <button type="button" className="save-button" disabled={busy || locked || !adminMutationsAvailable || (!pendingRequest && !canCreate)} onClick={() => void operate('create')}>{busy ? 'A processar…' : pendingRequest ? 'Repetir pedido guardado' : 'Criar envio IziGO'}</button>
+      <button type="button" className="save-button" disabled={busy || locked || !adminMutationsAvailable || (!pendingRequest && (!canCreate || !review || !confirmed))} onClick={() => void operate('create')}>{busy ? 'A processar…' : pendingRequest ? 'Repetir pedido guardado' : 'Criar envio IziGO'}</button>
       {!canCreate && !pendingRequest && <p>Confirme o pagamento e os dados da encomenda antes de criar o envio.</p>}
     </>}
     {shipment && <>

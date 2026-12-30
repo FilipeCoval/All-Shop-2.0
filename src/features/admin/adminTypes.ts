@@ -91,6 +91,8 @@ export interface AdminOrderPackage {
 }
 
 export interface AdminOrder {
+  trackingProvider?: 'IZIGO';
+  izigoShipment?: import('../../domain/izigoShipping').IzigoOrderAssociation;
   amendmentPayment?: import('../../domain/orderAmendment').OrderAmendmentPayment;
   amendmentRevision?: number;
   afterSalesCount?: number;
