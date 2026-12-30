@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { normalizeAchievements, appendAnnualAchievement } from '../src/domain/annualAchievements';
+const source = readFileSync('components/LoyaltyPage.tsx', 'utf8');
+assert.equal((source.match(/<TierCards user=/g) || []).length, 1, 'Only one tier grid');
+assert(!source.includes('loyaltyPreview') && !source.includes('LoyaltyNextLevels'));
+assert(source.includes('1% em AllCoins nas próprias compras elegíveis') && source.includes('1% da contribuição'));
+assert(source.includes('01/01/2027') && source.includes('100 AllPoints') && source.includes('50 €'));
+assert.deepEqual(normalizeAchievements([{year:2026,level:'Platina'},{year:2027,level:'Mestre'}]), [{year:2027,level:'Mestre'}]);
+assert.throws(()=>appendAnnualAchievement([],2026,'Mestre'),/inválida/);
+assert.deepEqual(appendAnnualAchievement([],2026,'Ouro'), [{year:2026,level:'Ouro'}]);
+console.log('One approved level grid, 2027 benefits, and 2026 Ouro medal maximum: OK');

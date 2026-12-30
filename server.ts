@@ -139,9 +139,9 @@ async function startServer() {
   app.all('/api/admin/:resource', handleAdminRequest);
 
   // Sitemap route
-  app.get('/sitemap.xml', async (req, res) => {
+  app.get(['/sitemap.xml','/merchant-feed.xml','/merchant-regional-feed.xml'], async (req, res) => {
     try {
-        await sitemapHandler(req as any, res as any);
+        await sitemapHandler({ ...req, query: req.path === '/merchant-regional-feed.xml' ? {feed:'merchant-regional'} : req.path === '/merchant-feed.xml' ? {feed:'merchant'} : {} } as any, res as any);
     } catch (e: any) {
         res.status(500).json({ error: e.message });
     }
@@ -149,26 +149,21 @@ async function startServer() {
 
   app.get('/robots.txt', (req, res) => {
     res.setHeader('Content-Type', 'text/plain');
-    res.send(`User-agent: *\nAllow: /\nSitemap: https://www.all-shop.net/sitemap.xml`);
+    res.sendFile(path.join(__dirname, 'public/robots.txt'));
   });
 
-  // Replicate Vercel rewrites
+  // Replicate Vercel public SEO rewrites without mutating Express 5's query getter.
   app.get(["/product/:id", "/p/:id"], async (req, res) => {
-    req.query.id = req.params.id;
-    try {
-        await ogHandler(req as any, res as any);
-    } catch (e: any) {
-        res.status(500).json({ error: e.message });
-    }
+    const query = { ...req.query, id: req.params.id, ...(req.path.startsWith('/p/') ? { canonical: '1' } : { legacy: '1' }) };
+    await ogHandler({ query } as any, res as any);
+  });
+
+  app.get(["/filamentos-3d", "/filamentos/:slug", "/marcas/:slug", "/tv-boxes"], async (req,res) => {
+    await ogHandler({query:{...req.query,collection:req.path.slice(1)}} as any,res as any);
   });
 
   app.get("/home", async (req, res) => {
-    req.query.id = 'home';
-    try {
-        await ogHandler(req as any, res as any);
-    } catch (e: any) {
-        res.status(500).json({ error: e.message });
-    }
+    await ogHandler({ query: { ...req.query, id: 'home' } } as any, res as any);
   });
 
   // Vite middleware for development
@@ -187,10 +182,8 @@ async function startServer() {
         }
       }
     }));
-    app.get('*', (req, res) => {
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+    app.get('/admin', (_req, res) => res.sendFile(path.join(distPath, 'admin.html')));
+    app.use((_req, res) => res.status(404).send('Página não encontrada.'));
   }
 
   app.listen(PORT, "0.0.0.0", () => {

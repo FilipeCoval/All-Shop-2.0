@@ -1,3 +1,5 @@
+import { LoadingNotice } from '../src/components/LoadingNotice';
+import { storeImage, storeImageSet } from '../src/domain/storeImages';
 
 import React, { useState, useMemo, useEffect } from 'react';
 // Force rebuild
@@ -13,6 +15,8 @@ import { filamentFacets, FILAMENT_MATERIALS, matchesCatalogSearch, normalizeCata
 
 interface ProductListProps {
   products: Product[];
+  loading?: boolean;
+  loadError?: string | null;
   onAddToCart: (product: Product, variant?: ProductVariant) => void;
   getStock: (productId: number, variant?: string) => number;
   wishlist: number[];
@@ -25,10 +29,13 @@ interface ProductListProps {
   onToggleCompare: (id: number) => void;
   onOpenComparator: () => void;
   isAdmin?: boolean;
+  fixedCollection?: boolean;
 }
 
 const ProductList: React.FC<ProductListProps> = ({ 
-    products = [], 
+    products = [],
+    loading = false,
+    loadError = null,
     onAddToCart, 
     getStock, 
     wishlist = [], 
@@ -40,7 +47,8 @@ const ProductList: React.FC<ProductListProps> = ({
     compareList = [],
     onToggleCompare,
     onOpenComparator,
-    isAdmin = false
+    isAdmin = false,
+    fixedCollection = false
 }) => {
   const [sortOption, setSortOption] = useState<'default' | 'price-asc' | 'price-desc'>('default');
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
@@ -67,6 +75,7 @@ const ProductList: React.FC<ProductListProps> = ({
   const itemsPerPage = 9; 
 
   const handleProductClick = (id: number) => (e: React.MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     window.location.hash = `product/${id}`;
   };
@@ -76,7 +85,7 @@ const ProductList: React.FC<ProductListProps> = ({
     setBrand('');
   }, [searchTerm, selectedCategory]);
 
-  const { categories: storeCategories } = useStoreCategories();
+  const { categories: storeCategories } = useStoreCategories(true);
 
   const visibleProducts = useMemo(() => products.filter(product => !product.isPrivate || isAdmin), [products, isAdmin]);
 
@@ -228,7 +237,7 @@ const ProductList: React.FC<ProductListProps> = ({
             {/* ... (Keep existing category filter UI) ... */}
             <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-white dark:bg-[#0f172a] p-4 rounded-xl shadow-sm border border-gray-200 dark:border-slate-800 transition-colors">
                 <div className="flex flex-wrap justify-center md:justify-start gap-2">
-                    {categories.map(cat => (
+                    {fixedCollection ? <a href="/" className="text-sm font-bold text-primary hover:underline">Ver catálogo completo</a> : categories.map(cat => (
                         <button
                             key={cat}
                             aria-pressed={selectedCategory === cat}
@@ -315,7 +324,7 @@ const ProductList: React.FC<ProductListProps> = ({
             </button>
         )}
 
-        {filteredAndSortedProducts.length === 0 ? (
+        {loading || loadError ? <LoadingNotice pending={loading} error={loadError} /> : filteredAndSortedProducts.length === 0 ? (
             <div className="text-center py-16 bg-white dark:bg-[#0f172a] rounded-2xl border border-gray-100 dark:border-slate-800 shadow-sm max-w-4xl mx-auto transition-colors">
                 <Search size={48} className="text-gray-400 mx-auto mb-4" />
                 <h3 className="text-xl font-bold text-gray-900 dark:text-white">Sem resultados</h3>
@@ -354,8 +363,8 @@ const ProductList: React.FC<ProductListProps> = ({
                 if (viewMode === 'list') {
                     return (
                         <div key={product.id} className="bg-white dark:bg-[#0f172a] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all border border-gray-100 dark:border-slate-800 flex items-stretch group animate-fade-in relative">
-                            <a href={`#product/${product.id}`} onClick={handleProductClick(product.id)} className="w-1/3 sm:w-56 self-stretch bg-gray-50 dark:bg-slate-900 relative shrink-0 p-2 sm:p-4 flex items-center justify-center min-h-[8rem]">
-                                <img src={product.image} alt={product.name} className={`max-w-[110%] max-h-[110%] object-contain scale-110 transition-transform group-hover:scale-125 ${isOutOfStock && !preorderAvailable ? 'grayscale opacity-70' : ''}`} />
+                            <a href={`/p/${product.id}`} onClick={handleProductClick(product.id)} className="w-1/3 sm:w-56 self-stretch bg-gray-50 dark:bg-slate-900 relative shrink-0 p-2 sm:p-4 flex items-center justify-center min-h-[8rem]">
+                                <img src={storeImage(product.image)} loading="lazy" decoding="async" alt={product.name} className={`max-w-[110%] max-h-[110%] object-contain scale-110 transition-transform group-hover:scale-125 ${isOutOfStock && !preorderAvailable ? 'grayscale opacity-70' : ''}`} />
                                 {isOutOfStock && !preorderAvailable && <span className="absolute top-2 left-2 bg-red-600 text-white text-[10px] font-bold px-2 py-1 rounded">ESGOTADO</span>}
                                 {badge && <span className={`absolute top-2 left-2 ${badge.color} text-white text-[10px] font-bold px-2 py-1 rounded flex items-center gap-1 shadow-sm`}>{badge.icon}{badge.text}</span>}
                             </a>
@@ -372,7 +381,7 @@ const ProductList: React.FC<ProductListProps> = ({
                                             </button>
                                         </div>
                                     </div>
-                                    <a href={`#product/${product.id}`} onClick={handleProductClick(product.id)} className="block hover:text-primary transition-colors">
+                                    <a href={`/p/${product.id}`} onClick={handleProductClick(product.id)} className="block hover:text-primary transition-colors">
                                         <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">{product.name}</h3>
                                     </a>
                                     <p className="text-sm text-gray-500 dark:text-slate-400 line-clamp-2 mb-3">{publicDescription}</p>

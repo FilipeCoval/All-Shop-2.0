@@ -1,3 +1,10 @@
+import { couponAvailable, couponHolderAllowed, couponUsageLimit } from '../src/domain/couponPolicy.js';
+import { STORE_ADDRESS } from '../storeAddress.js';
+import { loyaltyWritesEnabled } from '../src/server/loyaltyActivation.js';
+import { prepareLoyaltyCheckout } from '../src/server/loyaltyWallet.js';
+import { LOYALTY_2027_START } from '../src/domain/liveLoyalty.js';
+import { checkCampaign } from '../src/server/loyaltyCampaigns.js';
+import { excludedCampaignProduct } from '../src/domain/loyaltyCampaign.js';
 import type { Request, Response } from 'express';
 import { FieldValue } from 'firebase-admin/firestore';
 import { db } from '../services/firebase-admin.js';
@@ -17,7 +24,7 @@ import {
 } from '../services/server/stock-utils.js';
 import { normalizeProductAvailabilityMode } from '../src/domain/productAvailability.js';
 import { notifyAdminsOfNewOrder } from '../services/server/admin-push.js';
-import { notifyTelegramOfRecordedOrder } from '../services/server/order-telegram.js';
+import { fixedFilamentColor, notifyTelegramOfRecordedOrder } from '../services/server/order-telegram.js';
 import { adminAuditEntry } from '../src/server/adminAudit.js';
 import { orderQuantityHolds, QUANTITY_RESERVATION_MODE } from '../src/server/orderQuantityReservations.js';
 import { calculateShippingCost } from '../src/domain/shipping.js';
@@ -54,8 +61,8 @@ const validateShippingInfo = (value: any) => {
     }
   } else {
     info.street = 'Levantamento na Loja (All-Shop)';
-    info.city = 'Leiria';
-    info.zip = '2400-135';
+    info.city = STORE_ADDRESS.city;
+    info.zip = STORE_ADDRESS.zip;
     info.doorNumber = '-';
   }
 
@@ -115,12 +122,24 @@ return async function handler(req: Request, res: Response) {
           }
           existingDraft = existing;
         } else {
-          if (existing.userId && existing.userId !== identity.userId) {
+          // Only the original customer/session can retrieve an idempotent result.
+          // Legacy anonymous orders without a provable owner must not be exposed.
+          const belongsToCurrentOwner = existing.userId
+            ? existing.userId === identity.userId
+            : typeof existing.ownerKey === 'string' && existing.ownerKey === identity.ownerKey;
+          if (!belongsToCurrentOwner) {
             throw new Error('Este número de encomenda já está em utilização. Volte ao carrinho e tente novamente.');
           }
-          return { order: { id: orderId, ...existing }, alreadyFinalized: true };
+          const { ownerKey: _ownerKey, ...safeOrder } = existing;
+          return { order: { id: orderId, ...safeOrder }, alreadyFinalized: true };
         }
       }
+
+      // A server-owned snapshot proves checkout provenance, not payment or delivery.
+      // Never recreate one for an existing legacy order or reuse a finalized reference.
+      const receiptRef = firestore.collection('loyalty_checkout_receipts_v1').doc(orderId);
+      const existingReceipt = await transaction.get(receiptRef);
+      if (existingReceipt.exists) throw new Error('Este número de encomenda já está em utilização. Volte ao carrinho e tente novamente.');
 
       const productContexts = new Map<number, any>();
       for (const productId of [...new Set(requestedItems.map((item) => item.productId))]) {
@@ -195,6 +214,7 @@ return async function handler(req: Request, res: Response) {
 
         if (isFreebie) requestedFreebies += requested.quantity;
         subtotal += unitPrice * requested.quantity;
+        const fixedColor = !requested.selectedVariant ? fixedFilamentColor(publicData) : '';
         canonicalItems.push({
           productId: requested.productId,
           name: String(publicData.name || 'Produto'),
@@ -203,6 +223,7 @@ return async function handler(req: Request, res: Response) {
           description: typeof publicData.description === 'string' ? publicData.description : '',
           quantity: requested.quantity,
           selectedVariant: requested.selectedVariant,
+          ...(fixedColor ? { color: fixedColor } : {}),
           addedAt: new Date().toISOString(),
         });
 
@@ -242,7 +263,9 @@ return async function handler(req: Request, res: Response) {
         freebieUpdate = { ref: freebieUserRef, quota: Number(userSnapshot.data()?.freebieQuota || 0) - requestedFreebies };
       }
 
-      let discountValue = 0;
+      const loyalty = await prepareLoyaltyCheckout(firestore,transaction,identity.userId,req.body?.order?.allCoinsUsedCents,req.body?.order?.referralCode,Math.round(subtotal*100),!!req.body?.order?.couponCode,now,orderId);
+      let couponUse: {id:string;campaign:boolean;points:number}|null=null;
+      let discountValue = loyalty.coins/100;
       let couponCode: string | undefined;
       const requestedCouponCode = String(req.body?.order?.couponCode || '').trim().toUpperCase();
       if (requestedCouponCode) {
@@ -251,25 +274,41 @@ return async function handler(req: Request, res: Response) {
         if (couponSnapshot.empty) throw new Error('O cupão deixou de ser válido.');
         const couponDoc = couponSnapshot.docs[0];
         const coupon = couponDoc.data();
-        if (!coupon.isActive || (coupon.maxUsages && Number(coupon.usageCount || 0) >= Number(coupon.maxUsages))) throw new Error('O cupão já não está disponível.');
-        if (coupon.userId && coupon.userId !== identity.userId) throw new Error('Este cupão é exclusivo de outro cliente.');
+        if (!couponAvailable(coupon)) throw new Error('O cupão já não está disponível.');
+        if (!couponHolderAllowed(coupon, identity.userId)) throw new Error('Este cupão é exclusivo de outro cliente.');
         if (subtotal < Number(coupon.minPurchase || 0)) throw new Error('O valor mínimo do cupão deixou de ser atingido.');
 
-        const couponBase = coupon.validProductId
-          ? canonicalItems.filter((item) => Number(item.productId) === Number(coupon.validProductId)).reduce((sum, item) => sum + item.price * item.quantity, 0)
-          : subtotal;
-        if (coupon.validProductId && couponBase <= 0) throw new Error('O cupão não se aplica aos produtos deste carrinho.');
+        let campaignCheck: Awaited<ReturnType<typeof checkCampaign>> = null;
+        if(coupon.loyaltyCampaign){
+          if(!identity.userId)throw new Error('Esta campanha exige uma conta de cliente.');
+          campaignCheck=await checkCampaign(firestore,couponDoc.id,coupon,identity.userId,transaction,now);
+          if(!campaignCheck?.access)throw new Error('Esta campanha não está disponível para o teu escalão ou já atingiste o limite.');
+        }
+        const couponBase = !campaignCheck&&!coupon.validProductId ? subtotal : canonicalItems.filter(item=>(!coupon.validProductId||Number(item.productId)===Number(coupon.validProductId))&&(!campaignCheck||!excludedCampaignProduct(campaignCheck.campaign,productContexts.get(item.productId).publicSnapshot.data()||{}))).reduce((sum,item)=>sum+item.price*item.quantity,0);
+        if(campaignCheck&&couponBase<Number(coupon.minPurchase||0))throw new Error('O valor mínimo de artigos elegíveis da campanha deixou de ser atingido.');
+        if ((coupon.validProductId||campaignCheck) && couponBase <= 0) throw new Error('O cupão não se aplica aos produtos deste carrinho.');
         discountValue = coupon.type === 'PERCENTAGE' ? couponBase * (Number(coupon.value || 0) / 100) : Number(coupon.value || 0);
         if (coupon.maxDiscount) discountValue = Math.min(discountValue, Number(coupon.maxDiscount));
         discountValue = roundMoney(Math.max(0, Math.min(discountValue, couponBase)));
         couponCode = requestedCouponCode;
         const nextUsageCount = Number(coupon.usageCount || 0) + 1;
+        const limit = couponUsageLimit(coupon);
+        const campaignPoints=campaignCheck?.campaign.pointsCost||0;
+        if(campaignPoints){
+          const ref=firestore.collection('users').doc(identity.userId!);
+          const snapshot=await transaction.get(ref);
+          if(!snapshot.exists||Number(snapshot.data()?.loyaltyPoints||0)<campaignPoints)throw new Error('AllPoints insuficientes para esta recompensa.');
+          transaction.update(ref,{loyaltyPoints:FieldValue.increment(-campaignPoints),pointsHistory:FieldValue.arrayUnion({id:'campaign-'+orderId,date:new Date(now).toISOString(),amount:-campaignPoints,reason:'Recompensa '+coupon.code})});
+        }
+        couponUse={id:couponDoc.id,campaign:!!campaignCheck,points:campaignPoints};
+        if(campaignCheck)transaction.set(campaignCheck.usage,{count:campaignCheck.used+1},{merge:true});
         transaction.update(couponDoc.ref, {
           usageCount: nextUsageCount,
-          ...(coupon.maxUsages && nextUsageCount >= Number(coupon.maxUsages) ? { isActive: false } : {}),
+          ...(limit !== undefined && nextUsageCount >= limit ? { isActive: false, ...(loyaltyWritesEnabled()&&now>=LOYALTY_2027_START?{loyaltyAutoExhausted:true}:{}) } : {}),
         });
       }
 
+      loyalty.apply();
       const shippingCost = calculateShippingCost({
         subtotal: roundMoney(subtotal - discountValue),
         deliveryMethod: shippingInfo.deliveryMethod,
@@ -314,12 +353,30 @@ return async function handler(req: Request, res: Response) {
         storeShippingCost: 5.4,
         ...(discountValue > 0 ? { discountValue } : {}),
         ...(couponCode ? { couponCode } : {}),
+        ...(loyalty.coins ? {allCoinsUsedCents:loyalty.coins} : {}),
         schemaVersion: 2,
       };
       transaction.set(orderRef, {
         ...responseOrder,
+        ownerKey: identity.ownerKey,
         createdAt: existingDraft?.createdAt ?? FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
+      });
+      transaction.set(receiptRef, {
+        version: 1,
+        ...(loyaltyWritesEnabled()&&now>=LOYALTY_2027_START?{loyaltyVersion:2,eligibility:loyalty.eligibility,coinsUsedCents:loyalty.coins,couponUse}:{}),
+        orderId,
+        userId: identity.userId || null,
+        recordedAt: FieldValue.serverTimestamp(),
+        productsCents: Math.round(responseOrder.subtotal * 100),
+        shippingCents: Math.round(shippingCost * 100),
+        totalCents: Math.round(total * 100),
+        discountCents: Math.round(discountValue * 100),
+        deliveryMethod: shippingInfo.deliveryMethod,
+        items: canonicalItems.map(item => ({
+          productId: item.productId, selectedVariant: item.selectedVariant,
+          quantity: item.quantity, unitPriceCents: Math.round(item.price * 100),
+        })),
       });
       transaction.set(firestore.collection('admin_audit_log').doc(), adminAuditEntry({
         action: 'checkout_order_confirmed',

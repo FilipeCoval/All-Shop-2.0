@@ -7,7 +7,7 @@ import { canAmendOrder, amendmentTotals, money } from '../domain/orderAmendment.
 import { normalizeProductAvailabilityMode } from '../domain/productAvailability.js';
 import { effectiveProductPrice } from '../domain/productPricing.js';
 import { adminAuditEntry } from './adminAudit.js';
-import { notifyTelegramOfAmendedOrder } from '../../services/server/order-telegram.js';
+import { fixedFilamentColor, notifyTelegramOfAmendedOrder } from '../../services/server/order-telegram.js';
 import { notifyAdminsOfNewOrder } from '../../services/server/admin-push.js';
 
 export function createOrderAmendmentHandler(database: Firestore, identify = getRequestIdentity, telegram = notifyTelegramOfAmendedOrder, push = notifyAdminsOfNewOrder) {
@@ -76,7 +76,8 @@ export function createOrderAmendmentHandler(database: Firestore, identify = getR
             if (needed > 0) throw new Error(`Stock insuficiente para ${data.name}.`);
             const price = variant ? Number(variant.price) : effectiveProductPrice(data);
             if (!Number.isFinite(price) || price <= 0) throw new Error('Preço inválido. Contacte a loja.');
-            additions.push({ ...item, name: String(data.name || 'Produto'), price: money(price), image: variant?.image || data.image || '', addedAt: now });
+            const fixedColor = !item.selectedVariant ? fixedFilamentColor(data) : '';
+            additions.push({ ...item, ...(fixedColor ? { color: fixedColor } : {}), name: String(data.name || 'Produto'), price: money(price), image: variant?.image || data.image || '', addedAt: now });
           }
           contexts.push({ productId, productRef, product, lots, active });
         }

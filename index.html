@@ -6,9 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 
     <!-- SEO & Metadata -->
-    <title>All-Shop | Eletrónica e Gadgets</title>
-    <meta name="description" content="A sua loja virtual de confiança. Smartphones, TV Boxes e Cabos. Portes grátis a partir de 65€ para clientes registados." />
+    <title>Filamentos 3D, TV Boxes e Eletrónica | All-Shop</title>
+    <meta name="description" content="Loja online em Portugal de filamentos para impressão 3D, TV Boxes, cabos, carregadores e acessórios de eletrónica. Consulte os preços e a disponibilidade." />
+    <link rel="canonical" href="https://www.all-shop.net/" />
     <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
+    <!-- HOME_HERO_PRELOAD -->
     
     <!-- Mobile App Standalone Mode -->
     <meta name="mobile-web-app-capable" content="yes">
@@ -16,27 +18,48 @@
     <meta name="apple-mobile-web-app-title" content="All-Shop">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#f97316">
+    <!-- Set the saved theme before the first paint, including server-rendered pages. -->
+    <style>
+      html { color-scheme: light; background: #f9fafb; color: #111827; }
+      html.dark { color-scheme: dark; background: #020617; color: #f3f4f6; }
+      body { margin: 0; background: inherit; color: inherit; }
+    </style>
+    <script id="store-theme-bootstrap">
+      (function () {
+        var saved;
+        try { saved = localStorage.getItem('theme'); } catch (_) {}
+        var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        document.documentElement.dataset.storeTheme = dark ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#111827' : '#f97316');
+        var logo = document.createElement('link');
+        logo.rel = 'preload';
+        logo.as = 'image';
+        logo.href = dark ? '/optimized/51926a2851155e25-480.webp' : '/optimized/1082119d3cac0f71-480.webp';
+        logo.setAttribute('fetchpriority', 'high');
+        document.head.appendChild(logo);
+      })();
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     
     <!-- Open Graph / Facebook / Telegram -->
     <meta property="og:site_name" content="All-Shop" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://www.all-shop.net/" />
-    <meta property="og:title" content="All-Shop - Tecnologia ao Melhor Preço" />
-    <meta property="og:description" content="Descubra as melhores ofertas em gadgets e eletrónica. Entrega rápida em Portugal." />
+    <meta property="og:title" content="Filamentos 3D, TV Boxes e Eletrónica | All-Shop" />
+    <meta property="og:description" content="Loja online em Portugal de filamentos para impressão 3D, TV Boxes, cabos, carregadores e acessórios de eletrónica. Consulte os preços e a disponibilidade." />
     <meta property="og:image" content="https://www.all-shop.net/brand/all-shop-share-1200x630.png" />
     <meta property="og:image:secure_url" content="https://www.all-shop.net/brand/all-shop-share-1200x630.png" />
-    <meta property="og:image:type" content="image/png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="All-Shop" />
 
     <!-- Twitter -->
-    <meta property="twitter:card" content="summary_large_image" />
-    <meta property="twitter:title" content="All-Shop - Tecnologia do Futuro Hoje" />
-    <meta property="twitter:description" content="Smartphones, TV Boxes e muito mais com entrega rápida." />
-    <meta property="twitter:image" content="https://www.all-shop.net/brand/all-shop-share-1200x630.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Filamentos 3D, TV Boxes e Eletrónica | All-Shop" />
+    <meta name="twitter:description" content="Loja online em Portugal de filamentos para impressão 3D, TV Boxes, cabos, carregadores e acessórios de eletrónica. Consulte os preços e a disponibilidade." />
+    <meta name="twitter:image" content="https://www.all-shop.net/brand/all-shop-share-1200x630.png" />
 
     <!-- Favicon & App Icons -->
+    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://www.all-shop.net/#organization","name":"All-Shop","url":"https://www.all-shop.net/","logo":"https://www.all-shop.net/brand/all-shop-logo.png","hasMerchantReturnPolicy":{"@type":"MerchantReturnPolicy","applicableCountry":"PT","returnPolicyCategory":"https://schema.org/MerchantReturnFiniteReturnWindow","merchantReturnDays":14,"returnMethod":"https://schema.org/ReturnByMail","merchantReturnLink":"https://www.all-shop.net/#returns","returnFees":"https://schema.org/ReturnFeesCustomerResponsibility"}},{"@type":"WebSite","@id":"https://www.all-shop.net/#website","name":"All-Shop","url":"https://www.all-shop.net/","inLanguage":"pt-PT","publisher":{"@id":"https://www.all-shop.net/#organization"}}]}</script>
     <link rel="icon" type="image/png" sizes="32x32" href="/brand/all-shop-favicon-32.png?v=2">
     <link rel="icon" type="image/png" sizes="48x48" href="/brand/all-shop-favicon-48.png?v=2">
     <link rel="icon" type="image/png" sizes="192x192" href="/brand/all-shop-icon-192.png">
@@ -50,7 +73,7 @@
 
 </head>
 <body>
-    <div id="root"></div>
+    <div id="root"><main class="max-w-6xl mx-auto p-6"><h1>All-Shop</h1><p>Loja online em Portugal de filamentos para impressão 3D, TV Boxes, cabos, carregadores e acessórios de eletrónica. Consulte os preços e a disponibilidade.</p><nav aria-label="Categorias do catálogo"><a href="/filamentos-3d">Filamentos 3D</a> <a href="/filamentos/pla">PLA</a> <a href="/filamentos/pla-plus">PLA+</a> <a href="/filamentos/petg">PETG</a> <a href="/filamentos/silk">Silk</a> <a href="/filamentos/multicolor">Multicolor</a> <a href="/marcas/sunlu">SUNLU</a> <a href="/marcas/elegoo">ELEGOO</a> <a href="/tv-boxes">TV Boxes</a></nav><noscript>Ative JavaScript para explorar a loja e utilizar o carrinho.</noscript></main></div>
     <script type="module" src="/index.tsx"></script>
 </body>
 </html>

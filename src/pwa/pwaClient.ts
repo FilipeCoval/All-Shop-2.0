@@ -1,4 +1,4 @@
-import { registerSW } from 'virtual:pwa-register';
+import { watchStoreUpdates } from './storeUpdates';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -66,7 +66,7 @@ const bindWindowLifecycle = () => {
   });
   window.addEventListener('appinstalled', () => {
     installPrompt = null;
-    publish({ installable: false, standalone: true });
+    publish({ installable: false, standalone: isStandalone() });
   });
 };
 
@@ -122,15 +122,21 @@ export function registerAllShopPwa() {
   initialized = true;
   bindWindowLifecycle();
 
-  updateServiceWorker = registerSW({
-    immediate: true,
-    onOfflineReady: () => publish({ offlineReady: true }),
-    onNeedRefresh: () => publish({ needRefresh: true }),
-    onRegisterError: () => publish({ error: 'Não foi possível ativar a aplicação offline.' }),
-    onRegisteredSW: (_serviceWorkerUrl, registration) => {
-      if (registration) bindUpdateChecks(registration);
-    },
-  });
+  void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+    .then(registration => {
+      watchStoreUpdates(registration, {
+        standalone: isStandalone,
+        offlineReady: () => publish({ offlineReady: true }),
+        updateAvailable: apply => {
+          updateServiceWorker = async () => { await apply(); };
+          publish({ needRefresh: true });
+        },
+        reload: () => window.location.reload(),
+        workers: navigator.serviceWorker,
+      });
+      bindUpdateChecks(registration);
+    })
+    .catch(() => publish({ error: 'Não foi possível ativar a aplicação offline.' }));
 }
 
 function registerDedicatedAdminPwa(scope: '/admin' | '/') {

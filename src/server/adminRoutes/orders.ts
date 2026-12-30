@@ -1,3 +1,6 @@
+import { STORE_ADDRESS } from '../../../storeAddress.js';
+import { prepareLoyaltyReversal, prepareRegisteredSaleProof } from '../loyaltyWallet.js';
+import { loyaltyMultiplier, greaterTier } from '../../domain/loyaltyRewards.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -14,7 +17,8 @@ import { amendmentBlocksDispatch, settledAmendmentPayment } from '../../domain/o
 import { cancelledOrderDeletionIssue } from '../cancelledOrderDeletion.js';
 import { adminAuditEntry, adminRequestId } from '../adminAudit.js';
 import { notifyTelegramOfFulfilledPreorder } from '../../../services/server/preorder-telegram.js';
-import { notifyTelegramOfRecordedOrder } from '../../../services/server/order-telegram.js';
+import { confirmedOrderColorUpdate } from '../../domain/filamentColor.js';
+import { fixedFilamentColor, notifyTelegramOfRecordedOrder } from '../../../services/server/order-telegram.js';
 import { mutateAfterSales } from '../afterSales.js';
 import { applyQuantityRelease, orderQuantityHolds, ownsOrderHold, prepareQuantityRelease, QUANTITY_RESERVATION_MODE } from '../orderQuantityReservations.js';
 import { allocateReservationSummaries, syncInventoryReservedSummary, toReservationRecord } from '../../../services/server/stock-utils.js';
@@ -87,7 +91,7 @@ async function notifyFulfillment(database: ReturnType<typeof getAdminDb>, order:
   return sendPushToUsers(database, [userSnapshot], {
       title: pickup ? 'Encomenda pronta para levantamento' : 'Encomenda enviada',
       body: pickup ? `A encomenda #${order.id} foi preparada e está pronta.` : `A encomenda #${order.id} já foi expedida.${order.trackingNumber ? ` Rastreio: ${order.trackingNumber}` : ''}`,
-      link: `https://www.all-shop.net/#order/${order.id}`, data: { type: 'order_fulfilled', orderId: String(order.id) },
+      link: `https://www.all-shop.net/#order/${order.id}`, data: { type: order.preorder?'preorder_fulfilled':'order_fulfilled', orderId: String(order.id) },
   });
 }
 
@@ -142,6 +146,8 @@ type ManualConfirmationContext = {
  * or serial number is selected here; that still happens during preparation.
  */
 async function prepareManualConfirmation(transaction: Transaction, database: ReturnType<typeof getAdminDb>, orderId: string, order: DocumentData): Promise<ManualConfirmationContext[]> {
+  if(order.hasNewLoyaltyTerms||order.allCoinsUsedCents)throw new ApiError(409,'O cliente tem de confirmar esta encomenda no carrinho para validar os AllCoins ou a recomendação.');
+  if(order.couponCode)throw new ApiError(409,'O cliente tem de confirmar esta encomenda pelo carrinho para validar e registar a utilização do cupão.');
   const grouped = new Map<string, { productId: number; quantity: number; variant: string }>();
   for (const item of cleanItems(order)) {
     const key = `${item.productId}:${normalizeVariant(item.variant)}`;
@@ -293,15 +299,15 @@ export default async function handler(request: VercelRequest, response: VercelRe
       const result = await mutateAfterSales(await resolveExistingOrderRef(database, orderId), { ...request.body, orderId }, admin);
       return response.status(200).json({ success: true, ...result });
     }
-    if (!['set_status', 'update_tracking', 'review_request', 'recover_telegram_order', 'create_manual_order', 'fulfill_order', 'correct_fulfillment_serials', 'link_customer_account', 'confirm_preorder_deposit', 'confirm_preorder_balance', 'cancel_preorder', 'delete_cancelled_order'].includes(action)) throw new ApiError(400, 'Ação de encomenda inválida.');
+    if (!['set_status', 'update_tracking', 'review_request', 'recover_telegram_order', 'create_manual_order', 'fulfill_order', 'correct_fulfillment_serials', 'link_customer_account', 'confirm_preorder_deposit', 'confirm_preorder_balance', 'cancel_preorder', 'delete_cancelled_order', 'confirm_fixed_color'].includes(action)) throw new ApiError(400, 'Ação de encomenda inválida.');
     const creatingOrder = action === 'recover_telegram_order' || action === 'create_manual_order';
 
     // Uma compra feita como convidado pode ter um e-mail de entrega diferente
     // do e-mail de login. Neste caso só um administrador pode confirmar a
     // ligação; nunca tentamos adivinhar ou substituir uma conta existente.
     let accountToLink: { uid: string; email: string; name: string } | null = null;
-    if (action === 'link_customer_account') {
-      const accountEmail = normalize(request.body?.accountEmail);
+    if (action === 'link_customer_account' || (action === 'create_manual_order' && request.body?.associateAccount === true)) {
+      const accountEmail = normalize(action==='create_manual_order' ? request.body?.email : request.body?.accountEmail);
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountEmail)) {
         throw new ApiError(400, 'Indique o e-mail usado pelo cliente para iniciar sessão.');
       }
@@ -371,6 +377,13 @@ export default async function handler(request: VercelRequest, response: VercelRe
         const customerName = text(request.body?.name, 140); const phone = text(request.body?.phone, 50); const email = text(request.body?.email, 180).toLowerCase();
         if (!customerName || !phone) throw new ApiError(400, 'Nome e telemóvel são obrigatórios.');
         const manualSource = action === 'create_manual_order';
+        const linkedUid=manualSource&&accountToLink?accountToLink.uid:null;
+        if(linkedUid){
+          const profile=await transaction.get(database.collection('users').doc(linkedUid));
+          if(!profile.exists||profile.data()?.isGuest||profile.data()?.isMerged)throw new ApiError(409,'A conta ainda não está disponível. Confirme o cliente antes de criar a encomenda.');
+        }
+        const recordLoyaltyProof=await prepareRegisteredSaleProof(database,transaction,linkedUid,orderId,Date.parse(now),'manual');
+
 
         // Firestore exige que todas as leituras da transação aconteçam antes da primeira escrita.
         // O fluxo anterior lia/escrevia produto a produto; pedidos com 2+ artigos falhavam no segundo artigo.
@@ -433,7 +446,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
           const variant = Array.isArray(product.variants) ? product.variants.find((entry: DocumentData) => normalizeVariant(entry?.name) === normalizeVariant(item.variantName)) : null;
           if (item.variantName && !variant) throw new ApiError(409, `A variante “${item.variantName}” já não existe em ${String(product.name ?? 'produto')}.`);
           const price = Number.isFinite(item.overridePrice) && item.overridePrice >= 0 ? item.overridePrice : Number(variant?.price ?? product.price ?? 0);
-          return { productId, name: String(product.name ?? 'Produto'), quantity: item.quantity, price: Math.round(price * 100) / 100, selectedVariant: item.variantName, image: String(variant?.image ?? product.image ?? ''), unitIds: [], serialNumbers: [] };
+          const fixedColor = !item.variantName ? fixedFilamentColor(product) : '';
+          return { productId, ...(fixedColor ? { color: fixedColor } : {}), name: String(product.name ?? 'Produto'), quantity: item.quantity, price: Math.round(price * 100) / 100, selectedVariant: item.variantName, image: String(variant?.image ?? product.image ?? ''), unitIds: [], serialNumbers: [] };
         });
         const touchedProducts = new Set<number>();
         const stockDeducted = false;
@@ -515,16 +529,18 @@ export default async function handler(request: VercelRequest, response: VercelRe
           ? Math.max(0, itemSubtotal - discountValue + customerShippingCost)
           : Math.max(0, Number(request.body?.total ?? itemSubtotal + customerShippingCost));
         const shippingAddress = deliveryMethod === 'Pickup'
-          ? { street: 'Levantamento na Loja (All-Shop)', doorNumber: '-', zip: '2400-135', city: 'Leiria' }
+          ? { street: 'Levantamento na Loja (All-Shop)', doorNumber: '-', zip: STORE_ADDRESS.zip, city: STORE_ADDRESS.city }
           : { street: text(request.body?.street, 180), doorNumber: text(request.body?.doorNumber, 60), zip: text(request.body?.zip, 30), city: text(request.body?.city, 100) };
         if (deliveryMethod === 'Shipping' && (!shippingAddress.street || !shippingAddress.zip || !shippingAddress.city)) throw new ApiError(400, 'Preencha a morada, código postal e localidade do envio.');
         const order: DocumentData = {
           date: now, status: initialStatus, total: Math.round(total * 100) / 100, subtotal: Math.round(itemSubtotal * 100) / 100, discountValue: Math.round(discountValue * 100) / 100, shippingCost: Math.round(customerShippingCost * 100) / 100, storeShippingCost: Math.round(storeShippingCost * 100) / 100, stockDeducted, stockReconciliationRequired,
           ...(quantityReserved ? { stockReservationMode: QUANTITY_RESERVATION_MODE } : {}),
+          ...(linkedUid?{userId:linkedUid,customerAccountEmail:accountToLink!.email}:{}),
           ...(manualSource ? { createdManually: true, manualOrderCreatedAt: now, manualOrderCreatedBy: admin.uid } : { recoveredFromTelegram: true, recoveredAt: now, recoveredByUserId: admin.uid }),
           shippingInfo: { name: customerName, phone, email, paymentMethod: text(request.body?.paymentMethod, 60) || 'MB Way', deliveryMethod, ...shippingAddress },
           items: canonicalItems, statusHistory: [{ status: initialStatus, date: now, notes: quantityReserved ? 'Quantidade reservada. S/N por escolher na preparação da encomenda.' : 'Encomenda criada sem reserva; inventário requer acerto manual.' }], createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         };
+        recordLoyaltyProof();
         transaction.set(orderRef, order);
         transaction.set(database.collection('admin_audit_log').doc(), adminAuditEntry({
           action,
@@ -541,11 +557,41 @@ export default async function handler(request: VercelRequest, response: VercelRe
 
       if (!orderSnapshot.exists) throw new ApiError(404, 'Encomenda não encontrada.');
       const order = orderSnapshot.data() ?? {};
+      let reverseLoyalty=()=>{};
+      if(action==='set_status'&&['Cancelado','Devolvido'].includes(String(request.body?.status)))reverseLoyalty=await prepareLoyaltyReversal(database,transaction,orderId,Date.now(),true);
+      if(action==='review_request'&&request.body?.decision==='approve'){
+        const cancellation=request.body?.requestKind==='cancellation';
+        const req=order[cancellation?'cancellationRequest':'returnRequest'];
+        const full=cancellation&&(req?.type!=='PARCIAL'||(Array.isArray(req?.items)&&req.items.reduce((n:number,i:DocumentData)=>n+Number(i.quantity||0),0)>=cleanItems(order).reduce((n,i)=>n+i.quantity,0)));
+        reverseLoyalty=await prepareLoyaltyReversal(database,transaction,orderId,Date.now(),full);
+      }
       if (Number(order.afterSalesCount ?? 0) > 0 && (
         ['correct_fulfillment_serials', 'delete_cancelled_order', 'cancel_preorder'].includes(action)
         || (action === 'set_status' && !['Enviado', 'Entregue'].includes(String(request.body?.status)))
         || (action === 'review_request' && request.body?.requestKind === 'cancellation' && request.body?.decision === 'approve')
       )) throw new ApiError(409, 'Esta encomenda tem pós-venda registado. Use Devoluções e trocas para preservar os S/N, o stock e os movimentos financeiros.');
+
+      if (action === 'confirm_fixed_color') {
+        const productId = Number(request.body?.productId);
+        if (!Number.isSafeInteger(productId) || productId <= 0) throw new ApiError(400, 'Produto inválido.');
+        const productSnapshot = await transaction.get(database.collection('products_public').doc(String(productId)));
+        if (!productSnapshot.exists) throw new ApiError(404, 'Produto não encontrado.');
+        let result;
+        try {
+          result = confirmedOrderColorUpdate(order, { ...productSnapshot.data(), id: productId }, text(request.body?.color, 120));
+        } catch (cause) {
+          throw new ApiError(409, cause instanceof Error ? cause.message : 'Não foi possível confirmar a cor.');
+        }
+        if (!result.changed) return withDocument({ ...order, id: orderId }, false);
+        transaction.update(orderRef, result.update);
+        transaction.set(database.collection('admin_audit_log').doc(), adminAuditEntry({
+          action, actor: { uid: admin.uid, email: admin.email },
+          target: { type: 'Encomenda', id: orderId, label: `#${orderId}` },
+          before: { productId, color: null }, after: { productId, color: result.color },
+          summary: 'Cor fixa do artigo confirmada pelo administrador. Sem alteração de stock ou variante.', requestId,
+        }));
+        return withDocument({ ...order, ...result.update, id: orderId });
+      }
 
       if (action === 'link_customer_account') {
         const account = accountToLink!;
@@ -888,7 +934,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
         if (!correctingSerials && preorder?.kind === 'PREORDER') update.preorder = { ...preorder, status: 'FULFILLED', capacityHeld: false, capacityReleasedAt: now };
         if (userSnapshot?.exists && userRef) {
           const user = userSnapshot.data() ?? {};
-          const multiplier = user.tier === 'Ouro' ? 1.5 : user.tier === 'Prata' ? 1.25 : 1;
+          const multiplier = loyaltyMultiplier(user.tier);
           const points = Math.floor(Math.max(0, Number(order.total ?? 0)) * multiplier);
           transaction.update(userRef, { loyaltyPoints: Math.max(0, Number(user.loyaltyPoints ?? 0)) + points });
           update.pointsAwarded = true;
@@ -983,14 +1029,14 @@ export default async function handler(request: VercelRequest, response: VercelRe
         if (userSnapshot?.exists && userRef) {
           const user = userSnapshot.data() ?? {};
           const total = Math.max(0, Number(order.total ?? 0));
-          const multiplier = user.tier === 'Ouro' ? 1.5 : user.tier === 'Prata' ? 1.25 : 1;
+          const multiplier = loyaltyMultiplier(user.tier);
           const points = Math.floor(total * multiplier);
           if (status === 'Entregue' && !order.pointsAwarded) {
             transaction.update(userRef, { loyaltyPoints: Math.max(0, Number(user.loyaltyPoints ?? 0)) + points });
             update.pointsAwarded = true;
           } else if (status === 'Cancelado') {
             const totalSpent = Math.max(0, Number(user.totalSpent ?? 0) - total);
-            transaction.update(userRef, { loyaltyPoints: Math.max(0, Number(user.loyaltyPoints ?? 0) - (order.pointsAwarded ? points : 0)), totalSpent, tier: totalSpent >= 600 ? 'Ouro' : totalSpent >= 250 ? 'Prata' : 'Bronze' });
+            transaction.update(userRef, { loyaltyPoints: Math.max(0, Number(user.loyaltyPoints ?? 0) - (order.pointsAwarded ? points : 0)), totalSpent, tier: greaterTier(user.tier,totalSpent >= 600 ? 'Ouro' : totalSpent >= 250 ? 'Prata' : 'Bronze') });
             if (order.pointsAwarded) update.pointsAwarded = false;
           }
         }
@@ -1040,8 +1086,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
           if (typeof order.userId === 'string' && order.userId) {
             const userRef = database.collection('users').doc(order.userId); const userSnapshot = await transaction.get(userRef);
             if (userSnapshot.exists) {
-              const user = userSnapshot.data() ?? {}; const totalSpent = Math.max(0, Number(user.totalSpent ?? 0) - refund); const multiplier = user.tier === 'Ouro' ? 1.5 : user.tier === 'Prata' ? 1.25 : 1;
-              transaction.update(userRef, { totalSpent, loyaltyPoints: Math.max(0, Number(user.loyaltyPoints ?? 0) - (order.pointsAwarded ? Math.floor(refund * multiplier) : 0)), tier: totalSpent >= 600 ? 'Ouro' : totalSpent >= 250 ? 'Prata' : 'Bronze' });
+              const user = userSnapshot.data() ?? {}; const totalSpent = Math.max(0, Number(user.totalSpent ?? 0) - refund); const multiplier = loyaltyMultiplier(user.tier);
+              transaction.update(userRef, { totalSpent, loyaltyPoints: Math.max(0, Number(user.loyaltyPoints ?? 0) - (order.pointsAwarded ? Math.floor(refund * multiplier) : 0)), tier: greaterTier(user.tier,totalSpent >= 600 ? 'Ouro' : totalSpent >= 250 ? 'Prata' : 'Bronze') });
               if (!partial && order.pointsAwarded) update.pointsAwarded = false;
             }
           }
@@ -1049,6 +1095,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
         }
       }
 
+      reverseLoyalty();
       applyRestock(transaction, restockContexts);
       applyQuantityRelease(transaction, database, quantityRelease);
       if (quantityRelease.length && update.status === 'Cancelado') update.stockReservationReleasedAt = now;

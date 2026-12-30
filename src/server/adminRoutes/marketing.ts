@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { acceptsCustomerNotification } from '../../domain/customerNotifications.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { sendPushToUsers, acceptsMarketing, pushTokens } from '../../../services/server/push-delivery.js';
 import { isAllowedAdminIdentity, ApiError, handleApiError, requireAdmin, requirePost } from '../adminAuth.js';
@@ -6,7 +7,7 @@ import { getAdminDb } from '../firebaseAdmin.js';
 import { adminAuditEntry, adminRequestId } from '../adminAudit.js';
 
 const clean = (value: unknown, max: number) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
-const sendPush = (database: ReturnType<typeof getAdminDb>, users: FirebaseFirestore.QueryDocumentSnapshot[], title: string, body: string, image: string, link: string) => sendPushToUsers(database, users, { title, body, image, link, data: { type: 'campaign' } });
+const sendPush = (database: ReturnType<typeof getAdminDb>, users: FirebaseFirestore.QueryDocumentSnapshot[], title: string, body: string, image: string, link: string, type='campaign') => sendPushToUsers(database, users, { title, body, image, link, data: { type } });
 
 const alertIdsFrom = (value: unknown) => Array.isArray(value)
   ? [...new Set(value.map((id) => clean(id, 180)).filter(Boolean))].slice(0, 300)
@@ -62,7 +63,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
       if (!emails.size) return response.status(200).json({ success: true, sentCount: 0, failureCount: 0, message: 'Estes pedidos já foram fechados ou não têm email.' });
       const usersSnapshot = await database.collection('users').get();
       const targetUsers = usersSnapshot.docs.filter((document) => emails.has(clean(document.data()?.email, 180).toLowerCase()));
-      const result = await sendPush(database, targetUsers, title, body, '', link);
+      const result = await sendPush(database, targetUsers, title, body, '', link, 'stock_alert');
       await database.collection('admin_audit_log').add(adminAuditEntry({ action: 'notify_stock_waitlist_push', actor: { uid: admin.uid, email: admin.email }, target: { type: 'Lista de espera', id: `${emails.size}`, label: 'Aviso de reposição' }, before: null, after: result, summary: 'Aviso de reposição enviado aos clientes selecionados.', details: { matchedCustomers: targetUsers.length }, requestId }));
       return response.status(200).json({ success: true, ...result, matchedCustomers: targetUsers.length, bcc: [...emails].join(', ') });
     }
@@ -72,6 +73,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const image = clean(request.body?.image, 2000);
     const link = clean(request.body?.link, 2000) || 'https://www.all-shop.net';
     const target = request.body?.target;
+    const kind = target==='admins'?'admin_marketing_test':request.body?.notificationKind==='news'?'store_news':request.body?.notificationKind==='stock'?'stock_alert':'campaign';
     if (!['admins', 'all', 'specific', 'segment'].includes(target)) throw new ApiError(400, 'Escolha explicitamente o público: administradores ou clientes.');
     const selectedIds = target === 'specific' ? [request.body?.specificUserId] : target === 'segment' && Array.isArray(request.body?.userIds) ? request.body.userIds : [];
     if (['specific', 'segment'].includes(target) && (!selectedIds.length || selectedIds.length > 500 || selectedIds.some((id: unknown) => typeof id !== 'string' || !id || id.includes('/')))) throw new ApiError(400, 'Destinatários inválidos.');
@@ -81,7 +83,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const users = await database.collection('users').get();
     const targetUsers = users.docs.filter((document) => {
       const user = document.data();
-      if (user.isMerged) return false;
+      if (user.isMerged || !acceptsCustomerNotification(user,kind)) return false;
       if (target === 'specific') return selectedIds.includes(document.id);
       if (target === 'segment') return selectedIds.includes(document.id) && acceptsMarketing(user);
       return target === 'admins'
@@ -92,7 +94,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
       const devices = new Set(targetUsers.flatMap(document => pushTokens(document.data()))).size;
       return response.status(200).json({ success: true, devices, accounts: targetUsers.length, message: `${devices} dispositivos registados neste público. Nenhuma notificação foi enviada. Abra a loja/admin e ative notificações em cada aparelho que falta.` });
     }
-    const result = await sendPush(database, targetUsers, title, body, image, link);
+    const result = await sendPush(database, targetUsers, title, body, image, link,kind);
     if (!result.devices) return response.status(200).json({ success: true, ...result, message: 'Não existem dispositivos registados para este público.' });
     await database.collection('admin_audit_log').add(adminAuditEntry({ action: 'send_marketing_push', actor: { uid: admin.uid, email: admin.email }, target: { type: 'Campanha', id: target, label: target === 'admins' ? 'Administradores' : 'Clientes' }, before: null, after: result, summary: 'Notificação de marketing enviada.', details: { title, link, target }, requestId }));
     return response.status(200).json({ success: true, ...result });

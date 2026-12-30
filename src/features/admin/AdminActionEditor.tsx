@@ -1,3 +1,4 @@
+import { ACHIEVEMENT_LEVELS } from '../../domain/annualAchievements';
 import { Calculator, CheckCircle2, Clock, ExternalLink, Headphones, Image as ImageIcon, MessageSquare, Save, Send, UserRound, X } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -9,7 +10,7 @@ import { buildSupportConversation } from './supportConversation';
 import { ClientDetailsEditor } from './ClientDetailsEditor';
 
 export type AdminActionTarget =
-  | { kind: 'coupon'; value: AdminCoupon | null }
+  | { kind: 'coupon'; value: AdminCoupon | null; campaign?:boolean }
   | { kind: 'ticket'; value: SupportTicket }
   | { kind: 'request'; value: ProductRequest }
   | { kind: 'client'; value: AdminUser; advancedTools?: boolean }
@@ -22,7 +23,10 @@ export function AdminActionEditor({ target, orders = [], users = [], products = 
   useEffect(() => {
     if (!target) return;
     if (target.kind === 'coupon') {
-      setForm({ code: target.value?.code ?? '', type: target.value?.type ?? 'PERCENTAGE', value: String(target.value?.value ?? ''), minPurchase: String(target.value?.minPurchase ?? 0), maxUsages: String(target.value?.maxUsages ?? ''), maxDiscount: String(target.value?.maxDiscount ?? ''), validProductId: target.value?.validProductId ? String(target.value.validProductId) : '', isActive: target.value?.isActive !== false });
+      setForm({ code: target.value?.code ?? '', type: target.value?.type ?? 'PERCENTAGE', value: String(target.value?.value ?? ''), minPurchase: String(target.value?.minPurchase ?? 0), maxUsages: String(target.value ? (target.value.maxUsages ?? '') : target.campaign ? '' : 1), maxDiscount: String(target.value?.maxDiscount ?? ''), validProductId: target.value?.validProductId ? String(target.value.validProductId) : '', isActive: target.value?.isActive !== false,
+        campaignEnabled:!!target.value?.loyaltyCampaign||!!target.campaign, campaignTitle:target.value?.loyaltyCampaign?.title??'', campaignLevel:target.value?.loyaltyCampaign?.minLevel??'Prata', campaignExact:target.value?.loyaltyCampaign?.exactLevel??false,
+        campaignStart:target.value?.loyaltyCampaign?.startsAt.slice(0,16)??'2027-01-01T00:00', campaignEnd:target.value?.loyaltyCampaign?.endsAt.slice(0,16)??'2027-01-31T23:59',
+        campaignPoints:String(target.value?.loyaltyCampaign?.pointsCost??0),campaignCategory:target.value?.loyaltyCampaign?.category??'',campaignEarly:String(target.value?.loyaltyCampaign?.earlyDays??0), campaignLimit:String(target.value?.loyaltyCampaign?.perCustomerLimit??1), campaignExclude:target.value?.loyaltyCampaign?.excludeFilaments!==false });
       setCalculator({ original: '', final: '' });
     }
     if (target.kind === 'request') setForm({ status: target.value.status ?? 'Análise', adminComment: target.value.adminComment ?? '' });
@@ -38,7 +42,10 @@ export function AdminActionEditor({ target, orders = [], users = [], products = 
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError(null);
     try {
-      if (target.kind === 'coupon') await saveCoupon({ ...target.value, ...form, value: Number(form.value), minPurchase: Number(form.minPurchase), maxUsages: form.maxUsages ? Number(form.maxUsages) : null, maxDiscount: form.maxDiscount ? Number(form.maxDiscount) : null, validProductId: form.validProductId ? Number(form.validProductId) : null });
+      if (target.kind === 'coupon') await saveCoupon({ ...target.value, ...form, loyaltyCampaign: form.campaignEnabled?{
+        title:String(form.campaignTitle),minLevel:String(form.campaignLevel),exactLevel:!!form.campaignExact,
+        startsAt:String(form.campaignStart)+'Z',endsAt:String(form.campaignEnd)+'Z',earlyDays:Number(form.campaignEarly),perCustomerLimit:Number(form.campaignLimit),pointsCost:Number(form.campaignPoints),category:String(form.campaignCategory||''),excludeFilaments:!!form.campaignExclude
+      }:null, value: Number(form.value), minPurchase: Number(form.minPurchase), maxUsages: form.maxUsages ? Number(form.maxUsages) : null, maxDiscount: form.maxDiscount ? Number(form.maxDiscount) : null, validProductId: form.validProductId ? Number(form.validProductId) : null });
       if (target.kind === 'request') await updateProductRequest(target.value.id, String(form.status), String(form.adminComment));
       if (target.kind === 'category') await saveCategory({ ...target.value, ...form, order: Number(form.order) });
       await onSaved(); onClose();
@@ -55,6 +62,17 @@ export function AdminActionEditor({ target, orders = [], users = [], products = 
       <Field label="Aplicar apenas a um produto"><select value={String(form.validProductId)} onChange={(event) => set('validProductId', event.target.value)}><option value="">Toda a loja</option>{products.map((product) => <option key={product.id} value={product.id}>{product.name}{product.isPrivate ? ' (privado)' : ''}</option>)}</select></Field>
       <div className="form-grid"><Field label="Compra mínima"><input type="number" min="0" step="0.01" value={String(form.minPurchase)} onChange={(event) => set('minPurchase', event.target.value)} /></Field><Field label="Limite de utilizações"><input type="number" min="1" value={String(form.maxUsages)} onChange={(event) => set('maxUsages', event.target.value)} /></Field></div>
       {form.type === 'PERCENTAGE' && <Field label="Desconto máximo em euros (opcional)"><input type="number" min="0" step="0.01" value={String(form.maxDiscount)} onChange={(event) => set('maxDiscount', event.target.value)} /></Field>}
+      <section className="space-y-3 rounded-xl border border-slate-400/30 p-3">
+        <label className="check-row"><input type="checkbox" checked={!!form.campaignEnabled} onChange={e=>set('campaignEnabled',e.target.checked)}/> Campanha e recompensas de fidelização</label>
+        {!!form.campaignEnabled&&<>
+        <Field label="Nome da campanha"><input required value={String(form.campaignTitle??'')} onChange={e=>set('campaignTitle',e.target.value)}/></Field>
+        <Field label="Escalão mínimo"><select value={String(form.campaignLevel)} onChange={e=>set('campaignLevel',e.target.value)}>{ACHIEVEMENT_LEVELS.map(level=><option key={level}>{level}</option>)}</select></Field>
+        <label className="check-row"><input type="checkbox" checked={!!form.campaignExact} onChange={e=>set('campaignExact',e.target.checked)}/> Apenas este escalão</label>
+        <div className="form-grid"><Field label="Início (UTC)"><input type="datetime-local" required value={String(form.campaignStart)} onChange={e=>set('campaignStart',e.target.value)}/></Field><Field label="Fim (UTC)"><input type="datetime-local" required value={String(form.campaignEnd)} onChange={e=>set('campaignEnd',e.target.value)}/></Field></div>
+        <div className="form-grid"><Field label="Acesso antecipado Ouro+ (dias)"><input type="number" min="0" max="30" value={String(form.campaignEarly)} onChange={e=>set('campaignEarly',e.target.value)}/></Field><Field label="Limite por cliente"><input type="number" min="1" max="100" value={String(form.campaignLimit)} onChange={e=>set('campaignLimit',e.target.value)}/></Field></div>
+        <div className="form-grid"><Field label="Custo em AllPoints (0 = oferta)"><input type="number" min="0" max="100000" value={String(form.campaignPoints)} onChange={e=>set('campaignPoints',e.target.value)}/></Field><Field label="Categoria"><select value={String(form.campaignCategory)} onChange={e=>set('campaignCategory',e.target.value)}><option value="">Todas</option>{[...new Set(products.map(p=>p.category))].filter(Boolean).map(c=><option key={c}>{c}</option>)}</select></Field></div><label className="check-row"><input type="checkbox" checked={!!form.campaignExclude} onChange={e=>set('campaignExclude',e.target.checked)}/> Excluir filamentos</label><p className="text-sm opacity-75">Disponível a partir de 2027, para escalões confirmados. Os limites são verificados pelo servidor.</p>
+        </>}
+      </section>
       <section className="coupon-calculator"><header><Calculator /><div><strong>Calculadora de promoção</strong><small>Indique o preço normal e o preço pretendido.</small></div></header><div className="form-grid"><Field label="Preço normal"><input type="number" min="0" step="0.01" value={calculator.original} onChange={(event) => setCalculator({ ...calculator, original: event.target.value })} /></Field><Field label="Preço final"><input type="number" min="0" step="0.01" value={calculator.final} onChange={(event) => setCalculator({ ...calculator, final: event.target.value })} /></Field></div>{calculated && <div className="coupon-calculator-result"><span><small>Valor fixo</small><strong>{calculated.fixed.toFixed(2)} €</strong><button type="button" onClick={() => setForm({ ...form, type: 'FIXED', value: calculated.fixed.toFixed(2) })}>Usar</button></span><span><small>Percentagem</small><strong>{calculated.percentage.toFixed(2)}%</strong><button type="button" onClick={() => setForm({ ...form, type: 'PERCENTAGE', value: calculated.percentage.toFixed(2) })}>Usar</button></span></div>}</section>
       <div className="check-row"><label><input type="checkbox" checked={Boolean(form.isActive)} onChange={(event) => set('isActive', event.target.checked)} /> Cupão ativo</label></div>
     </>}

@@ -1,0 +1,22 @@
+/* The standalone admin app does not load the storefront's Tailwind stylesheet. */
+.loyalty-live{display:grid;gap:18px;min-width:0;color:var(--navy)}
+.loyalty-live .admin-table-card,.loyalty-margin{padding:20px;min-width:0}
+.loyalty-live .space-y-3,.loyalty-margin{display:grid;gap:12px}
+.loyalty-live h2,.loyalty-live h3,.loyalty-live p{margin:0}
+.loyalty-live h2{font-size:18px;font-weight:800}.loyalty-live h3{font-size:15px}
+.loyalty-live .flex{display:flex;align-items:center;gap:8px}.loyalty-live .flex-wrap{flex-wrap:wrap}.loyalty-live .justify-between{justify-content:space-between}
+.loyalty-live .grid{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.loyalty-live .grid-cols-1{grid-template-columns:1fr}
+.loyalty-live .grid>div.rounded-xl,.loyalty-live .grid>div.rounded-lg{border:1px solid var(--line);border-radius:11px;padding:12px}
+.loyalty-live .text-sm{font-size:13px}.loyalty-live .text-xs{font-size:11px;line-height:1.55}.loyalty-live .text-xl,.loyalty-live .text-2xl{font-size:21px;font-weight:800}
+.loyalty-live .font-bold,.loyalty-live .font-semibold{font-weight:750}.loyalty-live .opacity-70,.loyalty-live .opacity-75,.loyalty-live .opacity-80{color:var(--muted)}
+.loyalty-live input,.loyalty-live select{min-width:0;max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--navy);padding:9px;font:inherit}
+.loyalty-margin label{display:grid;gap:5px;min-width:0}.loyalty-margin label>input,.loyalty-margin label>select{width:100%}
+.loyalty-live button{border:0;background:#eaf1ff;color:#1854b3;padding:8px 11px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:750;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.loyalty-live button:disabled{opacity:.5;cursor:wait}.loyalty-live button.underline{padding:4px;background:none;text-decoration:underline}.loyalty-live .text-red-500{color:#c63838}.loyalty-live .text-amber-600{color:#ad690e}
+.loyalty-live .overflow-x-auto{overflow-x:auto;max-width:100%}.loyalty-live .overflow-x-auto table{min-width:700px}.loyalty-live .overflow-x-auto td{white-space:normal;line-height:1.5}.loyalty-live .overflow-x-auto td:first-child{min-width:135px}.loyalty-live .overflow-x-auto td:last-child{min-width:105px}
+html.dark .loyalty-live{color:#e2e8f0}html.dark .loyalty-live input,html.dark .loyalty-live select{background:#152136;color:#e2e8f0;border-color:#354259}html.dark .loyalty-live button{background:#22385c;color:#b9d1ff}html.dark .loyalty-live button.underline{background:none}html.dark .loyalty-live .text-red-500{color:#fca5a5}html.dark .loyalty-live .text-amber-600{color:#fbbf24}
+@media(min-width:640px){.loyalty-live .sm\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.loyalty-live .sm\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:900px){.loyalty-live .md\:grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}.loyalty-live .md\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.loyalty-live .md\:col-span-2{grid-column:span 2}}
+@media(min-width:1200px){.loyalty-live .lg\:grid-cols-6{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:600px){.loyalty-live .admin-table-card,.loyalty-margin{padding:13px}.loyalty-live .overflow-x-auto{margin:0 -4px}}

@@ -1,3 +1,5 @@
+import { storeImage, storeImageSet } from '../src/domain/storeImages';
+import { readStoreRoute } from '../src/domain/storeRoutes';
 
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, Loader2, Move } from 'lucide-react';
@@ -37,7 +39,7 @@ const rofiSize = () => typeof window !== 'undefined' && window.matchMedia('(min-
 
 const productBarClearance = () => typeof window !== 'undefined'
   && window.innerWidth < 768
-  && /^#\/?product\//.test(window.location.hash)
+  && /^#\/?product\//.test(readStoreRoute(window.location))
     ? PRODUCT_BAR_CLEARANCE
     : 8;
 
@@ -113,10 +115,12 @@ const AIChat: React.FC<AIChatProps> = ({ isOpen, onToggle }) => {
     };
     window.addEventListener('resize', placeRofi);
     window.addEventListener('hashchange', placeRofi);
+    window.addEventListener('popstate', placeRofi);
     window.visualViewport?.addEventListener('resize', placeRofi);
     return () => {
       window.removeEventListener('resize', placeRofi);
       window.removeEventListener('hashchange', placeRofi);
+      window.removeEventListener('popstate', placeRofi);
       window.visualViewport?.removeEventListener('resize', placeRofi);
     };
   }, []);
@@ -274,7 +278,7 @@ const AIChat: React.FC<AIChatProps> = ({ isOpen, onToggle }) => {
 
                 {/* Imagem Visual (Não clicável, passa o clique para o botão se estiver por baixo, mas aqui o botão está por cima) */}
                 <img 
-                  src={BOT_AVATAR_URL} 
+                  src={storeImage(BOT_AVATAR_URL)} loading="lazy" decoding="async"
                   alt={BOT_NAME} 
                   className="w-full h-full object-contain drop-shadow-2xl filter relative z-10 pointer-events-none transition-transform duration-300 group-hover:scale-110" 
                 />
@@ -292,7 +296,7 @@ const AIChat: React.FC<AIChatProps> = ({ isOpen, onToggle }) => {
               {/* Avatar no Header (Silhueta Média) */}
               <div className="w-14 h-14 flex items-center justify-center -my-2">
                 <img 
-                    src={BOT_AVATAR_URL} 
+                    src={storeImage(BOT_AVATAR_URL)} loading="lazy" decoding="async"
                     alt={BOT_NAME} 
                     className="w-full h-full object-contain drop-shadow-lg"
                 />
@@ -327,7 +331,7 @@ const AIChat: React.FC<AIChatProps> = ({ isOpen, onToggle }) => {
                 {msg.role === 'model' && (
                     <div className="w-12 h-12 flex-shrink-0 flex items-end -mb-1">
                         <img 
-                            src={BOT_AVATAR_URL} 
+                            src={storeImage(BOT_AVATAR_URL)} loading="lazy" decoding="async"
                             alt="Bot" 
                             className="w-full h-full object-contain drop-shadow-sm transform scale-110 origin-bottom-left" 
                         />
@@ -350,7 +354,7 @@ const AIChat: React.FC<AIChatProps> = ({ isOpen, onToggle }) => {
             {isLoading && (
               <div className="flex justify-start items-end gap-1">
                  <div className="w-12 h-12 flex-shrink-0 flex items-end -mb-1">
-                    <img src={BOT_AVATAR_URL} alt="Bot" className="w-full h-full object-contain drop-shadow-sm transform scale-110 origin-bottom-left" />
+                    <img src={storeImage(BOT_AVATAR_URL)} loading="lazy" decoding="async" alt="Bot" className="w-full h-full object-contain drop-shadow-sm transform scale-110 origin-bottom-left" />
                 </div>
                 <div className="bg-white border border-gray-200 p-3 rounded-2xl rounded-bl-none shadow-sm">
                   <Loader2 size={20} className="animate-spin text-primary" />

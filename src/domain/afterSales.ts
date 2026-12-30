@@ -17,6 +17,8 @@ export type AfterSalesCase = {
   replacement?: { source: 'STOCK' | 'DIRECT'; serial: string; lotId: string; name: string; cost: number; date: string; tracking: string };
   money: AfterSalesMoney[];
   history: Array<{ date: string; actor: string; text: string }>;
+  // Server-only snapshot before the first stock mutation; absent for pre-launch legacy cases.
+  loyaltyBasis?: { totalCents: number; shippingCents: number; grossCostCents: number; netCostCents: number; lotIds: string[]; userId: string };
   baseline: { revenue: number; productCost: number; shippingExpense: number; profit: number };
 };
 export type AfterSalesPublicUnit = {

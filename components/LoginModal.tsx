@@ -1,10 +1,11 @@
+import { loyaltyProfileRequest } from '../services/api';
 
 import React, { useState, useEffect } from 'react';
 import { X, Mail, Lock, Eye, EyeOff, CheckCircle, AlertCircle, ArrowRight } from 'lucide-react';
 import { User as UserType } from '../types';
 import {  auth, db , modularDb } from '../services/firebaseConfig';
-import { doc, getDoc, setDoc, updateDoc, increment, arrayUnion } from 'firebase/firestore';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile } from 'firebase/auth';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, sendEmailVerification } from 'firebase/auth';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -51,6 +52,12 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin }) => 
         const firebaseUser = userCredential.user;
 
         if (!firebaseUser) throw new Error("Falha ao obter utilizador");
+
+        const referrerId=localStorage.getItem('allshop_referrer');
+        if(firebaseUser.emailVerified&&referrerId&&!/^AS[A-Z0-9]{10}$/.test(referrerId)&&Date.now()<Date.parse('2027-01-01T00:00:00Z')){
+            try{await loyaltyProfileRequest('claim_legacy_invite',{referrer:referrerId});localStorage.removeItem('allshop_referrer');}
+            catch(error){console.warn('Não foi possível confirmar o convite antigo.',error);}
+        }
 
         let userData: UserType;
         
@@ -140,41 +147,13 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin }) => 
         };
 
         try {
-            await setDoc(doc(modularDb, "users", firebaseUser.uid), newUser);
-            
-            // Check Referral System!
+            // The profile listener may have created the account first. Never overwrite balances.
+            await setDoc(doc(modularDb, "users", firebaseUser.uid), {uid:firebaseUser.uid,name,email:safeEmail}, {merge:true});
             const referrerId = localStorage.getItem('allshop_referrer');
-            if (referrerId && referrerId !== firebaseUser.uid) {
-                // Give 50 points to inviter!
-                try {
-                    await updateDoc(doc(modularDb, "users", referrerId), {
-                        loyaltyPoints: increment(50),
-                        pointsHistory: arrayUnion({
-                            id: `ref-inv-${Date.now()}`,
-                            date: new Date().toISOString(),
-                            amount: 50,
-                            reason: 'Convidou um novo Amigo!'
-                        })
-                    });
-                    
-                    // Give 25 points to the new user!
-                    await updateDoc(doc(modularDb, "users", firebaseUser.uid), {
-                        loyaltyPoints: increment(25),
-                        pointsHistory: arrayUnion({
-                            id: `ref-new-${Date.now()}`,
-                            date: new Date().toISOString(),
-                            amount: 25,
-                            reason: 'Bónus de Boas-Vindas (Convite)'
-                        })
-                    });
-                    
-                    newUser.loyaltyPoints = 25;
-                    localStorage.removeItem('allshop_referrer'); // Clear it
-                } catch(refErr) {
-                    console.log("Failed to process referral", refErr);
-                }
+            if (Date.now()<Date.parse('2027-01-01T00:00:00Z') && referrerId && !/^AS[A-Z0-9]{10}$/.test(referrerId) && referrerId !== firebaseUser.uid) {
+                try { await sendEmailVerification(firebaseUser); alert('Confirma o email que te enviámos e volta a iniciar sessão para receberes o bónus de convite antes de 1 de janeiro.'); }
+                catch { alert('Não foi possível enviar a confirmação do email. Podes pedir novamente na área de cliente.'); }
             }
-            
         } catch(dbErr) { console.debug("Database sync on register restricted."); }
 
         onLogin(newUser);

@@ -1,9 +1,11 @@
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { loadReviewMedals, loyaltyProfileRequest } from '../services/api';
+import { AchievementBadges } from '../src/features/achievements/AchievementBadge';
+import type { AnnualAchievement } from '../src/domain/annualAchievements';
 import { Star, Upload, Image as ImageIcon, X, ThumbsUp, CheckCircle, Loader2, Coins } from 'lucide-react';
-import { Review, User, PointHistory } from '../types';
-import {  storage, db , modularDb } from '../services/firebaseConfig';
-import { doc, updateDoc, increment, arrayUnion } from 'firebase/firestore';
+import { Review, User } from '../types';
+import { storage } from '../services/firebaseConfig';
 import { ref, uploadString, getDownloadURL } from 'firebase/storage';
 
 interface ReviewSectionProps {
@@ -23,12 +25,16 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({ productId, reviews = [], 
   const [images, setImages] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [pointsEarned, setPointsEarned] = useState(false);
+  const [pointsEarned, setPointsEarned] = useState(0);
+  const [submitError, setSubmitError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Filtra reviews apenas deste produto
   const productReviews = (reviews || []).filter(r => r.productId === productId).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   
+  const reviewIds=JSON.stringify(productReviews.map(review=>review.id));
+  const [badgeResult,setBadgeResult]=useState<{key:string;medals:Record<string,AnnualAchievement[]>}|null>(null);
+  useEffect(()=>{let active=true;const ids=JSON.parse(reviewIds) as string[];if(ids.length)loadReviewMedals(ids).then(medals=>{if(active)setBadgeResult({key:reviewIds,medals});}).catch(()=>{if(active)setBadgeResult(null);});return()=>{active=false;};},[reviewIds]);
   // Verifica se o utilizador já fez review deste produto
   const alreadyReviewed = currentUser ? productReviews.some(r => r.userId === currentUser.uid) : false;
 
@@ -68,7 +74,7 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({ productId, reviews = [], 
           
           try {
               // Upload para Firebase Storage
-              const filename = `reviews/${Date.now()}_${Math.random().toString(36).substring(7)}.jpg`;
+              const filename = `reviews/${currentUser?.uid}/${Date.now()}_${Math.random().toString(36).substring(7)}.jpg`;
               const storageRef = ref(storage, filename);
               
               await uploadString(storageRef, dataUrl, 'data_url');
@@ -120,54 +126,16 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({ productId, reviews = [], 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!comment || !rating) return;
+    if (!comment.trim() || !rating || !currentUser || isSubmitting) return;
     setIsSubmitting(true);
-
-    const newReview: Review = {
-      id: Date.now().toString(),
-      productId,
-      userId: currentUser?.uid || undefined,
-      userName: userName || 'Cliente Anónimo',
-      rating,
-      comment,
-      date: new Date().toISOString(),
-      images
-    };
-
-    // GAMIFICAÇÃO: Dar pontos pela review
-    if (currentUser) {
-        try {
-            const hasPhotos = images && images.length > 0;
-            const points = hasPhotos ? 30 : 15;
-            const newHistory: PointHistory = {
-                id: `review-${newReview.id}`,
-                date: new Date().toISOString(),
-                amount: points,
-                reason: hasPhotos ? 'Avaliação de Produto (com foto)' : 'Avaliação de Produto'
-            };
-
-            await updateDoc(doc(modularDb, 'users', currentUser.uid), {
-                loyaltyPoints: increment(points),
-                pointsHistory: arrayUnion(newHistory)
-            });
-            setPointsEarned(true);
-        } catch(e) {
-            console.error("Erro ao atribuir pontos de review", e);
-        }
-    }
-
-    const cleanReview = JSON.parse(JSON.stringify(newReview));
-    onAddReview(cleanReview);
-    
-    setTimeout(() => {
-        // Reset Form
-        setComment('');
-        setImages([]);
-        setRating(5);
-        setIsSubmitting(false);
-        setIsFormOpen(false);
-        setPointsEarned(false);
-    }, 2000);
+    setSubmitError('');
+    try {
+      const result = await loyaltyProfileRequest('submit_review', {productId, rating, comment, images});
+      onAddReview(result.review);
+      setPointsEarned(result.awarded);
+      setTimeout(() => { setComment(''); setImages([]); setRating(5); setIsFormOpen(false); setPointsEarned(0); }, 2000);
+    } catch (e) { setSubmitError(e instanceof Error ? e.message : 'Não foi possível publicar a avaliação.'); }
+    finally { setIsSubmitting(false); }
   };
 
   return (
@@ -217,13 +185,13 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({ productId, reviews = [], 
       {/* Formulário de Avaliação */}
       {isFormOpen && (
         <div className="bg-gray-50 dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 mb-8 animate-fade-in-down">
-            {pointsEarned ? (
+            {pointsEarned > 0 ? (
                 <div className="text-center py-8">
                     <div className="inline-flex p-4 rounded-full bg-yellow-100 text-yellow-600 mb-3 animate-bounce">
                         <Coins size={32} />
                     </div>
                     <h3 className="text-xl font-bold text-gray-900 dark:text-white">Avaliação Enviada!</h3>
-                    <p className="text-green-600 font-bold">+50 Pontos adicionados à sua conta.</p>
+                    <p className="text-green-600 font-bold">+{pointsEarned} pontos adicionados à sua conta.</p>
                 </div>
             ) : (
             <>
@@ -235,6 +203,7 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({ productId, reviews = [], 
                 </div>
                 
                 <form onSubmit={handleSubmit} className="space-y-4">
+                    {submitError && <p role="alert" className="text-red-600">{submitError}</p>}
                     {/* Nome */}
                     {!currentUser && (
                         <div>
@@ -352,7 +321,7 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({ productId, reviews = [], 
                         </div>
                         <div>
                             <h4 className="font-bold text-gray-900 dark:text-white leading-tight">
-                                {formatDisplayName(review.userName)}
+                                {formatDisplayName(review.userName)} {badgeResult?.key===reviewIds&&!!badgeResult.medals[review.id]?.length&&<AchievementBadges medals={badgeResult.medals[review.id]}/>}
                             </h4>
                             <div className="flex items-center gap-2">
                                 <div className="flex text-yellow-400 text-xs">
@@ -366,7 +335,7 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({ productId, reviews = [], 
                             </div>
                         </div>
                     </div>
-                    {review.rating >= 4 && (
+                    {review.verifiedPurchase === true && (
                         <div className="hidden sm:flex items-center gap-1 text-green-600 dark:text-green-400 text-xs bg-green-50 dark:bg-green-900/30 px-2 py-1 rounded-full font-medium">
                             <CheckCircle size={14} /> Compra Verificada
                         </div>
@@ -388,7 +357,7 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({ productId, reviews = [], 
                                 className="w-24 h-24 object-cover rounded-lg border border-gray-100 dark:border-gray-700 cursor-zoom-in hover:opacity-90 transition-opacity bg-gray-50 dark:bg-gray-700"
                                 onClick={() => {
                                     const w = window.open("");
-                                    w?.document.write(`<body style="margin:0;display:flex;align-items:center;justify-content:center;height:100vh;background:#000;"><img src="${img}" style="max-width:100%;max-height:100%"/></body>`);
+                                    if (w) { const image=w.document.createElement("img"); image.src=img; image.style.maxWidth="100%"; w.document.body.appendChild(image); }
                                 }}
                             />
                         ))}

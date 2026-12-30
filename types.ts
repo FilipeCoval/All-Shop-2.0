@@ -23,6 +23,7 @@ export interface User {
   wishlist?: number[];
   fcmToken?: string; // Mantido para retrocompatibilidade
   deviceTokens?: string[]; // NOVO: Lista de dispositivos ativos
+  notificationPreferences?: import('./src/domain/customerNotifications').CustomerNotificationPreferences;
   notificationsEnabled?: boolean; // NOVO: Preferência de notificações
   lastShareDate?: string; // Data da última partilha premiada (ISO Date string)
   birthday?: string; // Data de nascimento (ISO Date string ou YYYY-MM-DD)
@@ -51,6 +52,8 @@ export interface OrderPackage {
 }
 
 export interface Order {
+  allCoinsUsedCents?: number;
+  referralCode?: string;
   storeReviewedAt?: string;
   amendmentRevision?: number;
   amendmentPayment?: import('./src/domain/orderAmendment').OrderAmendmentPayment;
@@ -410,6 +413,7 @@ export interface SaleRecord {
 }
 
 export interface Coupon {
+  loyaltyCampaign?: import('./src/domain/loyaltyCampaign').LoyaltyCampaign | null;
   id?: string;
   code: string;
   type: 'PERCENTAGE' | 'FIXED';
@@ -432,6 +436,7 @@ export interface PointHistory {
 }
 
 export interface Review {
+    verifiedPurchase?: boolean;
     id: string;
     productId: number;
     userId?: string; // ID do utilizador que fez a review
@@ -527,4 +532,4 @@ export interface ProductRequest {
   notificationsEnabled: boolean;
 }
 
-export type UserTier = 'Bronze' | 'Prata' | 'Ouro';
+export type UserTier = 'Bronze' | 'Prata' | 'Ouro' | 'Platina' | 'Diamante' | 'Mestre';

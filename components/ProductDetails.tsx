@@ -1,6 +1,8 @@
+import { loyaltyProfileRequest } from '../services/api';
+import { storeImage, storeImageSet } from '../src/domain/storeImages';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Product, Review, User, ProductVariant, PointHistory, Order } from '../types';
+import { Product, Review, User, ProductVariant, Order } from '../types';
 import { 
     ShoppingCart, ArrowLeft, Check, Share2, ShieldCheck,
     Truck, AlertTriangle, Heart, Info, X, Mail, Loader2,
@@ -8,10 +10,14 @@ import {
     RotateCcw, Tag, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import ReviewSection from './ReviewSection';
-import { STORE_NAME, PUBLIC_URL, SHARE_URL } from '../constants';
+import { STORE_NAME, SHARE_URL } from '../constants';
 import { modularDb } from '../services/firebaseConfig';
-import { doc, updateDoc, increment, arrayUnion, collection, addDoc } from 'firebase/firestore';
+import { collection, addDoc } from 'firebase/firestore';
 import { effectiveProductAvailability } from '../src/domain/productAvailability';
+import { productCatalogPages } from '../src/domain/catalogSeo';
+import { isNativeAllShopApp } from '../src/native/nativeRuntime';
+import { isExcludedMerchantRegion, MAINLAND_ONLY_MESSAGE } from '../src/domain/shipping';
+import { findSeoVariant, productStructuredData } from '../src/domain/productSeo';
 import { effectiveProductPrice } from '../src/domain/productPricing';
 import { formatPreorderDate, getPreorderOffer, getPreorderRemainingForVariant } from '../src/domain/preorder';
 import PreorderModal from './PreorderModal';
@@ -97,7 +103,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   const hasPurchased = useMemo(() => {
       if (!currentUser) return false;
       return orders.some(order => 
-          (order.status === 'Entregue' || order.status === 'Enviado' || order.status === 'Levantamento em Loja') &&
+          order.status === 'Entregue' &&
           order.items.some(item => {
               if (typeof item === 'string') return false; // Ignora itens antigos (strings)
               return item.productId === product.id;
@@ -106,19 +112,15 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   }, [orders, product.id, currentUser]);
 
   useEffect(() => {
-    // Não seleciona nenhuma variante por defeito, forçando o utilizador a escolher.
-    setSelectedVariantName(undefined);
-    setSelectedImage(product.image);
+    // Apenas links diretos para uma variante válida a pré-selecionam.
+    const requested = findSeoVariant(product, new URLSearchParams(window.location.search).get('variant'));
+    setSelectedVariantName(requested?.name);
+    setSelectedImage(requested?.image || product.image);
     setIsImageZoomOpen(false);
     setAlertStatus('idle');
     setAlertEmail(currentUser?.email || '');
     setIsPreorderOpen(false);
     window.scrollTo(0, 0);
-    document.title = `${product.name} | ${STORE_NAME}`;
-    
-    return () => {
-        document.title = STORE_NAME;
-    };
   }, [product, currentUser]);
 
   const uniqueImages = useMemo(() => {
@@ -142,6 +144,8 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
     ? Number(selectedVariant.originalPrice ?? 0) > Number(selectedVariant.price) ? Number(selectedVariant.originalPrice) : null
     : !hasVariants && !promoEnded && Number(product.originalPrice ?? 0) > Number(currentPrice) ? Number(product.originalPrice) : null;
 
+  const merchantRegion = new URLSearchParams(window.location.search).get('region_id') ?? undefined;
+  const excludedRegion = isExcludedMerchantRegion(merchantRegion);
   const currentStock = getStock(product.id, selectedVariantName);
   
   const isVariantSelected = !!selectedVariantName;
@@ -154,7 +158,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   const selectedPreorderRemaining = hasVariants
     ? getPreorderRemainingForVariant(preorderOffer, selectedVariant?.name)
     : Number(preorderOffer?.remaining ?? 0);
-  const canPreorder = Boolean(preorderOffer && selectedPreorderRemaining > 0);
+  const canPreorder = !excludedRegion && Boolean(preorderOffer && selectedPreorderRemaining > 0);
   const isLowStock = currentStock > 0 && currentStock <= 3 && currentStock !== 999 && availability === 'AVAILABLE';
   const isFavorite = wishlist.includes(product.id);
   
@@ -191,7 +195,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   };
 
   const handleAddToCart = () => {
-      if (hasVariants && !isVariantSelected) return;
+      if (excludedRegion || (hasVariants && !isVariantSelected)) return;
       if (isUnavailable && canPreorder) { setIsPreorderOpen(true); return; }
       if (isUnavailable || isProcessing) return;
       if (selectedVariant) onAddToCart(product, selectedVariant);
@@ -199,44 +203,11 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   };
 
   const awardSharePoints = async () => {
-      if (!currentUser) return;
-      const today = new Date().toISOString().split('T')[0];
-      
-      // Verifica se já partilhou hoje
-      if (currentUser.lastShareDate && currentUser.lastShareDate.startsWith(today)) {
-          return; // Já ganhou pontos hoje
-      }
-
-      try {
-          const points = 5;
-          const newHistoryItem: PointHistory = {
-              id: `share-${Date.now()}`,
-              date: new Date().toISOString(),
-              amount: points,
-              reason: 'Partilha de Produto Diária'
-          };
-
-          // 1. Atualizar UI imediatamente (Optimistic Update)
-          if (onUpdateUser) {
-              onUpdateUser({
-                  loyaltyPoints: (currentUser.loyaltyPoints || 0) + points,
-                  lastShareDate: new Date().toISOString(),
-                  pointsHistory: [...(currentUser.pointsHistory || []), newHistoryItem]
-              });
-          }
-
-          // 2. Gravar no Firebase
-          await updateDoc(doc(modularDb, 'users', currentUser.uid), {
-              loyaltyPoints: increment(points),
-              pointsHistory: arrayUnion(newHistoryItem),
-              lastShareDate: new Date().toISOString()
-          });
-          
-          setShareFeedback('points_earned');
-          setTimeout(() => setShareFeedback('idle'), 4000);
-      } catch (e) {
-          console.error("Erro ao atribuir pontos de partilha:", e);
-      }
+    if (!currentUser) return;
+    try {
+      const result = await loyaltyProfileRequest('claim_share', {productId:product.id});
+      if(result.awarded>0){setShareFeedback('points_earned');setTimeout(()=>setShareFeedback('idle'),4000);}
+    }catch(e){console.error('Não foi possível atribuir os pontos de partilha.',e);}
   };
 
   const handleShare = async () => {
@@ -295,51 +266,9 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
   };
 
   // --- JSON-LD STRUCTURED DATA FOR GOOGLE SEARCH ---
-  const jsonLd = {
-    "@context": "https://schema.org/",
-    "@type": "Product",
-    "name": product.name,
-    "image": selectedImage,
-    "description": [generalDescription, variantDescription].filter(Boolean).join(' ') || "Compre na All-Shop com stock nacional e garantia de entrega rápida.",
-    "brand": {
-      "@type": "Brand",
-      "name": "All-Shop"
-    },
-    ...((currentReviews && currentReviews.length > 0) ? {
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": String((currentReviews.reduce((acc, r) => acc + r.rating, 0) / currentReviews.length).toFixed(1)),
-        "reviewCount": String(currentReviews.length)
-      }
-    } : {}),
-    "offers": {
-      "@type": "Offer",
-      "url": `${PUBLIC_URL}/p/${product.id}`,
-      "priceCurrency": "EUR",
-      "price": String(currentPrice),
-      "itemCondition": "https://schema.org/NewCondition",
-      "availability": isUnavailable ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
-      "shippingDetails": {
-        "@type": "OfferShippingDetails",
-        "shippingRate": {
-          "@type": "MonetaryAmount",
-          "value": currentPrice > 50 ? "0.00" : "4.99",
-          "currency": "EUR"
-        },
-        "shippingDestination": {
-            "@type": "DefinedRegion",
-            "addressCountry": "PT"
-        },
-        "deliveryTime": {
-            "@type": "ShippingDeliveryTime",
-            "handlingTime": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 1, "unitCode": "d" },
-            "transitTime": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 2, "unitCode": "d" }
-        }
-      }
-    }
-  };
+  const jsonLd = productStructuredData(product, currentReviews, merchantRegion);
 
-  const buyButtonLabel = isUnavailable && canPreorder
+  const buyButtonLabel = excludedRegion ? 'Indisponível nesta região' : isUnavailable && canPreorder
     ? (hasVariants && !isVariantSelected ? 'Escolha uma opção' : 'Pré-reservar com 50%')
     : isUnavailable
     ? (isComingSoon ? 'Brevemente disponível' : 'Indisponível')
@@ -347,12 +276,13 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
       ? 'Escolha uma opção'
       : 'Adicionar ao carrinho';
 
-  const buyButtonDisabled = (!canPreorder && isUnavailable) || (hasVariants && !isVariantSelected) || isProcessing;
+  const buyButtonDisabled = excludedRegion || (!canPreorder && isUnavailable) || (hasVariants && !isVariantSelected) || isProcessing;
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-white dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 animate-fade-in transition-colors duration-300 pb-28 md:pb-10">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      {!product.isPrivate && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />}
 
+      {!isNativeAllShopApp && productCatalogPages(product).length > 0 && <nav aria-label="Categorias relacionadas" className="container mx-auto max-w-7xl px-4 pt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm text-slate-600 dark:text-slate-300">{productCatalogPages(product).map(page=><a key={page.path} href={page.path} className="hover:text-primary hover:underline">{page.label}</a>)}</nav>}
       <div className="container mx-auto max-w-7xl px-4 py-5 md:py-8">
         <div className="mb-5 flex items-center justify-between gap-4">
           <a
@@ -377,7 +307,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                 aria-label="Ampliar fotografia do produto"
               >
                 <img
-                  src={selectedImage}
+                  src={storeImage(selectedImage, true)} srcSet={storeImageSet(selectedImage)} sizes="(max-width: 640px) 90vw, 600px" fetchPriority="high" decoding="async"
                   alt={product.name}
                   className={`h-full w-full object-contain p-6 transition duration-500 group-hover:scale-[1.035] sm:p-10 ${isUnavailable && !canPreorder ? 'grayscale-[35%] opacity-70' : ''}`}
                 />
@@ -469,7 +399,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                     className={`h-20 w-20 flex-shrink-0 overflow-hidden rounded-2xl border-2 bg-white p-1.5 transition-all dark:bg-slate-900 sm:h-24 sm:w-24 ${selectedImage === image ? 'border-orange-500 shadow-md ring-4 ring-orange-500/10' : 'border-slate-200 hover:border-slate-400 dark:border-slate-700'}`}
                     aria-label={`Ver fotografia ${index + 1}`}
                   >
-                    <img src={image} alt={`${product.name}, fotografia ${index + 1}`} className="h-full w-full object-contain" />
+                    <img src={storeImage(image)} loading="lazy" decoding="async" alt={`${product.name}, fotografia ${index + 1}`} className="h-full w-full object-contain" />
                   </button>
                 ))}
               </div>
@@ -520,7 +450,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                   )}
                   {showPromo && currentOriginalPrice && <span className="mb-1 rounded-full bg-red-100 px-2.5 py-1 text-xs font-extrabold text-red-700 dark:bg-red-950 dark:text-red-300">Poupe {formatCurrency(currentOriginalPrice - currentPrice)}</span>}
                 </div>
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">IVA incluído. Custos de envio calculados antes do pagamento.</p>
+                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">IVA incluído. Custos de envio calculados antes do pagamento. {MAINLAND_ONLY_MESSAGE}</p>
               </div>
 
               {hasVariants && product.variants && (
@@ -532,9 +462,9 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                   <div className="grid gap-2 sm:grid-cols-2">
                     {product.variants.map(variant => {
                       const variantStock = getStock(product.id, variant.name);
-                      const isSoldOut = variantStock <= 0 && variantStock !== 999;
+                      const isSoldOut = excludedRegion || (variantStock <= 0 && variantStock !== 999);
                       const variantPreorderRemaining = getPreorderRemainingForVariant(preorderOffer, variant.name);
-                      const canReserveVariant = isSoldOut && variantPreorderRemaining > 0;
+                      const canReserveVariant = !excludedRegion && isSoldOut && variantPreorderRemaining > 0;
                       const isSelected = selectedVariantName === variant.name;
                       return (
                         <button
@@ -546,7 +476,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                         >
                           <span>
                             <span className="block text-sm font-bold">{variant.name}</span>
-                            <span className={`mt-0.5 block text-[11px] font-semibold ${isSoldOut && !canReserveVariant ? 'text-red-500' : canReserveVariant ? 'text-orange-600 dark:text-orange-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{canReserveVariant ? `Pré-reserva · ${variantPreorderRemaining} vaga${variantPreorderRemaining === 1 ? '' : 's'}` : isSoldOut ? 'Esgotado' : variantStock === 999 ? 'Disponível' : `${variantStock} em stock`}</span>
+                            <span className={`mt-0.5 block text-[11px] font-semibold ${isSoldOut && !canReserveVariant ? 'text-red-500' : canReserveVariant ? 'text-orange-600 dark:text-orange-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{excludedRegion ? 'Indisponível nesta região' : canReserveVariant ? `Pré-reserva · ${variantPreorderRemaining} vaga${variantPreorderRemaining === 1 ? '' : 's'}` : isSoldOut ? 'Esgotado' : variantStock === 999 ? 'Disponível' : `${variantStock} em stock`}</span>
                           </span>
                           <span className="text-right"><span className="block text-sm font-extrabold">{formatCurrency(variant.price)}</span>{Number(variant.originalPrice ?? 0) > Number(variant.price) && <span className="mt-0.5 block text-[10px] font-semibold text-slate-400 line-through">{formatCurrency(Number(variant.originalPrice))}</span>}</span>
                         </button>
@@ -560,7 +490,9 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
               <FilamentRequestPanel product={product} currentUser={currentUser} />
 
               <div className="mt-7">
-                {isUnavailable && canPreorder && preorderOffer ? (
+                {excludedRegion ? (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100"><strong>Indisponível para entrega na região selecionada.</strong><p>{MAINLAND_ONLY_MESSAGE}</p></div>
+                ) : isUnavailable && canPreorder && preorderOffer ? (
                   <div className="rounded-2xl border border-orange-200 bg-orange-50 p-5 dark:border-orange-900/60 dark:bg-orange-950/25">
                     <h4 className="flex items-center gap-2 text-lg font-bold text-orange-950 dark:text-orange-200"><PackageCheck size={20} /> Pré-reserve já com sinal de 50%</h4>
                     <p className="mb-3 mt-1 text-sm leading-relaxed text-orange-800 dark:text-orange-300">Garante o preço de {formatCurrency(currentPrice)} e a sua vaga. Expedição prevista para <strong>{formatPreorderDate(preorderOffer.estimatedDispatchDate)}</strong>.</p>
@@ -615,8 +547,8 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
               </div>
 
               <div className="mt-6 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><Truck size={21} className="shrink-0 text-orange-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">{shippingIsFree ? 'Envio grátis' : 'Envio rápido'}</p><p className="text-[11px] text-slate-500">{shippingIsFree ? 'Nesta compra' : `Grátis para clientes acima de ${FREE_SHIPPING_THRESHOLD} €`}</p></div></div>
-                <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><PackageCheck size={21} className="shrink-0 text-emerald-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">Entrega 1–3 dias</p><p className="text-[11px] text-slate-500">Stock em Portugal</p></div></div>
+                <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><Truck size={21} className="shrink-0 text-orange-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">{excludedRegion ? 'Sem envio nesta região' : shippingIsFree ? 'Envio grátis' : 'Envio rápido'}</p><p className="text-[11px] text-slate-500">{excludedRegion ? 'Apenas Portugal continental' : shippingIsFree ? 'Nesta compra' : `Grátis para clientes acima de ${FREE_SHIPPING_THRESHOLD} €`}</p></div></div>
+                <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><PackageCheck size={21} className="shrink-0 text-emerald-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">{excludedRegion ? 'Entrega indisponível' : 'Entrega estimada 2–6 dias úteis'}</p><p className="text-[11px] text-slate-500">Portugal continental</p></div></div>
                 <div className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><ShieldCheck size={21} className="shrink-0 text-blue-500" /><div><p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">3 anos garantia</p><p className="text-[11px] text-slate-500">Compra protegida</p></div></div>
               </div>
             </div>
@@ -688,9 +620,9 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                 const relatedStock = getStock(related.id);
                 const relatedAvailability = effectiveProductAvailability(related, relatedStock);
                 return (
-                  <a href={`#product/${related.id}`} key={related.id} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all hover:-translate-y-1 hover:border-orange-200 hover:shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:hover:border-orange-900">
+                  <a href={`/p/${related.id}`} onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); window.location.hash = `product/${related.id}`; } }} key={related.id} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all hover:-translate-y-1 hover:border-orange-200 hover:shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:hover:border-orange-900">
                     <div className="relative aspect-square overflow-hidden bg-slate-50 dark:bg-slate-800">
-                      <img src={related.image} alt={related.name} className="h-full w-full object-contain p-4 transition-transform duration-500 group-hover:scale-105" />
+                      <img src={storeImage(related.image)} loading="lazy" decoding="async" alt={related.name} className="h-full w-full object-contain p-4 transition-transform duration-500 group-hover:scale-105" />
                       <span className={`absolute bottom-3 left-3 rounded-full px-2.5 py-1 text-[10px] font-extrabold ${relatedAvailability === 'AVAILABLE' ? 'bg-emerald-100 text-emerald-700' : relatedAvailability === 'COMING_SOON' ? 'bg-violet-100 text-violet-700' : 'bg-red-100 text-red-700'}`}>{relatedAvailability === 'AVAILABLE' ? 'EM STOCK' : relatedAvailability === 'COMING_SOON' ? 'EM BREVE' : 'ESGOTADO'}</span>
                     </div>
                     <div className="p-4">
@@ -731,7 +663,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
           <img src={selectedImage} alt={product.name} className="max-h-[88vh] max-w-[90vw] object-contain" onClick={event => event.stopPropagation()} />
         </div>
       )}
-      {isPreorderOpen && preorderOffer && <PreorderModal product={product} allProducts={allProducts} selectedVariant={selectedVariant} currentUser={currentUser} offer={preorderOffer} remaining={selectedPreorderRemaining} onClose={() => setIsPreorderOpen(false)} />}
+      {!excludedRegion && isPreorderOpen && preorderOffer && <PreorderModal product={product} allProducts={allProducts} selectedVariant={selectedVariant} currentUser={currentUser} offer={preorderOffer} remaining={selectedPreorderRemaining} onClose={() => setIsPreorderOpen(false)} />}
     </div>
   );
 };

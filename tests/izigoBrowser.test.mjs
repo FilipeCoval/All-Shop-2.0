@@ -38,4 +38,3 @@ try {
   }
   console.log('IziGO panel retry, cancellation and mobile layout passed.');
 } finally { await browser.close(); await server.close(); }
-

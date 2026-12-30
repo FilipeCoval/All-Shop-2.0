@@ -77,6 +77,7 @@ export interface AdminOrderItem {
   /** Custo unitário indicado numa encomenda manual fora do catálogo. */
   unitCost?: number;
   selectedVariant?: string;
+  color?: string;
   image?: string;
   unitIds?: string[];
   serialNumbers?: string[];
@@ -209,6 +210,7 @@ export interface AdminAuditEntry {
 }
 
 export interface AdminCoupon {
+  loyaltyCampaign?: import('../../domain/loyaltyCampaign').LoyaltyCampaign | null;
   id: string;
   code?: string;
   type?: 'PERCENTAGE' | 'FIXED';

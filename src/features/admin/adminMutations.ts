@@ -3,7 +3,7 @@ import type { OrderStatus } from './adminTypes';
 import { adminApiErrorMessage, isRetryableAdminResponse, parseAdminApiPayload } from './adminRequestPolicy';
 
 const pause = (milliseconds: number) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
-const adminApiPath = (resource: 'catalog' | 'inventory' | 'marketing' | 'misc' | 'orders' | 'traffic') => `/api/admin?resource=${resource}`;
+const adminApiPath = (resource: 'catalog' | 'inventory' | 'marketing' | 'misc' | 'orders' | 'traffic' | 'loyalty' | 'loyalty-profile') => `/api/admin?resource=${resource}`;
 
 async function callAdminApi(path: string, body: Record<string, unknown>, options: { retryTransient?: boolean } = {}) {
   const user = auth?.currentUser;
@@ -49,8 +49,15 @@ export const izigoOperation = (orderId: string, action: string, data: Record<str
 
 export const loadAfterSales = () => callAdminApi(adminApiPath('orders'), { action: 'after_sales_list' }, { retryTransient: true });
 export const loadTrafficSummary = () => callAdminApi(adminApiPath('traffic'), { action: 'summary' }, { retryTransient: true });
+export const loadAnnualMedals = () => callAdminApi(adminApiPath('loyalty-profile'), {action:'admin_medals'}, {retryTransient:true});
+export const confirmAnnualMedal = (userId:string,year:number,level:string) => callAdminApi(adminApiPath('loyalty-profile'), {action:'confirm_medal',userId,year,level});
+export const loadLoyaltyReviews = () => callAdminApi(adminApiPath('loyalty'), { action: 'list' }, { retryTransient: true });
+export const verifyLoyaltyOrder = (documentId: string, fingerprint: string) => callAdminApi(adminApiPath('loyalty'), { action: 'verify', documentId, fingerprint, confirmed: true });
+export const recordLoyaltyFreight = (documentId: string, fingerprint: string, cents: number) => callAdminApi(adminApiPath('loyalty'), { action: 'record_freight', documentId, fingerprint, cents, confirmed: true });
+export const revokeLoyaltyOrder = (orderId: string) => callAdminApi(adminApiPath('loyalty'), { action: 'revoke', orderId });
 export const saveAfterSales = (orderId: string, payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { ...payload, action: 'after_sales', orderId }, { retryTransient: true });
 
+export const confirmFixedOrderColor = (orderId: string, productId: number, color: string) => callAdminApi(adminApiPath('orders'), { action: 'confirm_fixed_color', orderId, productId, color });
 export const setOrderStatus = (orderId: string, status: OrderStatus, manualConfirmation = false) => callAdminApi(adminApiPath('orders'), { action: 'set_status', orderId, status, ...(manualConfirmation ? { manualConfirmation: true } : {}) }, { retryTransient: true });
 export const recoverTelegramOrder = (payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { action: 'recover_telegram_order', ...payload });
 export const createManualOrder = (payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { action: 'create_manual_order', ...payload });
@@ -70,6 +77,7 @@ export const reviewCatalogContent = () => callAdminApi(adminApiPath('catalog'), 
 export const deleteProductReview = (reviewId: string, productId: number) => callAdminApi(adminApiPath('catalog'), { action: 'delete_review', reviewId, productId });
 export const deleteStoreReview = (reviewId: string) => callAdminApi(adminApiPath('catalog'), { action: 'delete_store_review', reviewId });
 export const saveInventoryLot = (lot: Record<string, unknown>, lotId: string) => callAdminApi(adminApiPath('inventory'), { action: 'save_lot', lotId, lot }, { retryTransient: true });
+export const revertInventoryLotReceipt = (lotId: string, publicProductId: number, reason: string) => callAdminApi(adminApiPath('inventory'), { action: 'correct_lot_receipt', lotId, publicProductId, reason }, { retryTransient: true });
 export const confirmInventoryLotReceived = (lotId: string, publicProductId: number) => callAdminApi(adminApiPath('inventory'), { action: 'confirm_lot_received', lotId, publicProductId }, { retryTransient: true });
 export const confirmInventoryCashbackReceived = (lotId: string, paidDate: string) => callAdminApi(adminApiPath('inventory'), { action: 'confirm_cashback_received', lotId, paidDate }, { retryTransient: true });
 export const deleteInventoryLot = (publicProductId: number, lotId: string) => callAdminApi(adminApiPath('inventory'), { action: 'delete_lot', publicProductId, lotId });
@@ -89,6 +97,7 @@ export const recalculateClientLoyalty = (userId: string) => callAdminApi(adminAp
 export const mergeClientAccounts = (primaryUserId: string, duplicateUserId: string, confirmation: string) => callAdminApi(adminApiPath('misc'), { action: 'merge_client_accounts', primaryUserId, duplicateUserId, confirmation });
 export const saveCategory = (category: Record<string, unknown>) => callAdminApi(adminApiPath('misc'), { action: 'save_category', category });
 export const deleteCategory = (categoryId: string) => callAdminApi(adminApiPath('misc'), { action: 'delete_category', categoryId });
+export const testTelegramNotification = (orderId = '') => callAdminApi(adminApiPath('misc'), { action: 'test_telegram_notification', ...(orderId ? { orderId } : {}) });
 export const registerAdminPushToken = (token: string) => callAdminApi(adminApiPath('misc'), { action: 'register_admin_push', token }, { retryTransient: true });
 export const sendMarketingPush = (message: Record<string, unknown>) => callAdminApi(adminApiPath('marketing'), message);
 export const notifyStockWaitlist = (message: Record<string, unknown>) => callAdminApi(adminApiPath('marketing'), { action: 'notify_stock_waitlist', ...message });

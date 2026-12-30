@@ -1,3 +1,5 @@
+import { prepareRegisteredSaleProof } from '../src/server/loyaltyWallet.js';
+import { STORE_ADDRESS } from '../storeAddress.js';
 import type { Request, Response } from 'express';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { db } from '../services/firebase-admin.js';
@@ -8,7 +10,7 @@ import { notifyTelegramOfConfirmedPreorder } from '../services/server/preorder-t
 import { projectPublicStock } from '../src/server/stockProjection.js';
 import { adminAuditEntry } from '../src/server/adminAudit.js';
 import { preorderMessageConfirmation } from '../src/server/preorderConfirmation.js';
-import { calculateShippingCost } from '../src/domain/shipping.js';
+import { calculateShippingCost, isMainlandPostalCode, MAINLAND_ONLY_MESSAGE } from '../src/domain/shipping.js';
 
 type DraftItem = {
   productId: number;
@@ -43,10 +45,11 @@ const validateShippingInfo = (value: any) => {
       info[key] = String(info[key] || '').trim().slice(0, 160);
       if (!info[key]) throw new Error('Preencha a morada completa para envio.');
     }
+    if (!isMainlandPostalCode(info.zip)) throw new Error(MAINLAND_ONLY_MESSAGE + ' Introduza um código postal continental válido.');
   } else {
     info.street = 'Levantamento na Loja (All-Shop)';
-    info.city = 'Leiria';
-    info.zip = '2400-135';
+    info.city = STORE_ADDRESS.city;
+    info.zip = STORE_ADDRESS.zip;
     info.doorNumber = '-';
   }
 
@@ -438,6 +441,7 @@ export const createPreorder = async (firestore: NonNullable<typeof db>, req: Req
     if (!offer) throw new Error('A pré-reserva deste produto já não está ativa.');
     if (product.maxQuantityPerOrder && quantity > Number(product.maxQuantityPerOrder)) throw new Error(`Só pode pré-reservar até ${product.maxQuantityPerOrder} unidade(s) deste produto.`);
 
+    const recordLoyaltyProof=await prepareRegisteredSaleProof(firestore,transaction,identity.userId,orderId,now.getTime(),'preorder');
     const releasedReservationIds = new Set<string>();
     for (const document of productOrders.docs) {
       const current = document.data() ?? {};
@@ -544,6 +548,7 @@ export const createPreorder = async (firestore: NonNullable<typeof db>, req: Req
       updatedAt: FieldValue.serverTimestamp(),
     });
     transaction.set(reservationRef, reservation);
+    recordLoyaltyProof();
     transaction.set(orderRef, { ...order, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
     transaction.set(firestore.collection('admin_audit_log').doc(), adminAuditEntry({
       action: 'create_preorder',
@@ -676,6 +681,7 @@ export default async function handler(req: Request, res: Response) {
         confirmationDeadlineAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
         storeShippingCost: 5.4,
         ...(requestedCoupon ? { couponCode: requestedCoupon } : {}),
+        hasNewLoyaltyTerms: !!(req.body?.order?.allCoinsUsedCents || req.body?.order?.referralCode),
         ...(Number.isFinite(requestedDiscount) && requestedDiscount > 0 ? { discountValue: roundMoney(Math.min(requestedDiscount, total)) } : {}),
         schemaVersion: 2,
       };

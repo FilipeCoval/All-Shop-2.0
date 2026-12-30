@@ -2,7 +2,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { FieldValue } from 'firebase-admin/firestore';
 import { ApiError, handleApiError, requireAdmin, requirePost } from '../adminAuth.js';
 import { cashbackReceiptUpdate, CashbackReceiptValidationError, prepareCashbackForLotSave, prepareCashbackReceipt } from '../cashbackReceipt.js';
-import { inventoryLotSoldQuantity, normalizeInventoryReceiptStatus } from '../../domain/inventoryReceipt.js';
+import { inventoryLotSoldQuantity, normalizeInventoryReceiptStatus, receiptCorrectionBlock } from '../../domain/inventoryReceipt.js';
+import { hasReceiptCorrectionReservation } from '../inventoryReceiptCorrection.js';
 import { getAdminDb } from '../firebaseAdmin.js';
 import { inventoryUnitCodeDocumentId } from '../inventoryIdentity.js';
 import { projectPublicStock, type LotData, type ReservationData } from '../stockProjection.js';
@@ -58,11 +59,11 @@ const sanitizeUnit = (incoming: UnitRecord, receiptStatus: 'IN_TRANSIT' | 'RECEI
   });
 };
 
-export default async function handler(request: VercelRequest, response: VercelResponse) {
+export const createInventoryHandler = (authenticate = requireAdmin, getDatabase = getAdminDb) => async (request: VercelRequest, response: VercelResponse) => {
   if (!requirePost(request, response)) return;
   try {
-    const admin = await requireAdmin(request);
-    const database = getAdminDb();
+    const admin = await authenticate(request);
+    const database = getDatabase();
     const action = text(request.body?.action, 40);
     const lotId = text(request.body?.lotId, 100);
     const requestId = adminRequestId(request.headers);
@@ -104,9 +105,9 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const publicProductId = Number(request.body?.lot?.publicProductId ?? request.body?.publicProductId);
     if (!Number.isInteger(publicProductId) || publicProductId <= 0) throw new ApiError(400, 'Escolha um produto válido do catálogo.');
 
-    if (!['save_lot', 'delete_lot', 'sync_product', 'confirm_lot_received', 'classify_legacy_lots', 'correct_legacy_sale'].includes(action)) throw new ApiError(400, 'Ação de inventário inválida.');
+    if (!['save_lot', 'delete_lot', 'sync_product', 'confirm_lot_received', 'correct_lot_receipt', 'classify_legacy_lots', 'correct_legacy_sale'].includes(action)) throw new ApiError(400, 'Ação de inventário inválida.');
     if (action === 'save_lot' && !lotId) throw new ApiError(400, 'A página precisa de ser atualizada antes de criar este lote. O rascunho fica guardado neste dispositivo.');
-    if (['delete_lot', 'confirm_lot_received', 'correct_legacy_sale'].includes(action) && !lotId) throw new ApiError(400, 'O lote não foi indicado.');
+    if (['delete_lot', 'confirm_lot_received', 'correct_lot_receipt', 'correct_legacy_sale'].includes(action) && !lotId) throw new ApiError(400, 'O lote não foi indicado.');
     if (lotId.includes('/')) throw new ApiError(400, 'O identificador do lote é inválido. Atualize a dashboard e tente novamente.');
 
     const inventoryCollection = database.collection('products_inventory');
@@ -149,6 +150,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
       let restoredLegacySaleCount = 0;
       let legacySaleCountBeforeCorrection = 0;
       let legacySaleCorrectionReason = '';
+      let receiptCorrectionReason = '';
       if (action === 'sync_product') {
         lots = lots.map((lot) => {
           const recordedSold = Math.max(0, number(lot.quantitySold));
@@ -210,6 +212,33 @@ export default async function handler(request: VercelRequest, response: VercelRe
           lots = [...lots.filter((lot) => lot.id !== lotRef.id), { id: lotRef.id, ...received } as LotData];
           transaction.update(lotRef, received);
         }
+      } else if (action === 'correct_lot_receipt' && lotRef) {
+        if (!currentLotSnapshot?.exists) throw new ApiError(404, 'O lote já não existe.');
+        const current = currentLotSnapshot.data() ?? {};
+        if (Number(current.publicProductId) !== publicProductId) throw new ApiError(400, 'O lote não pertence a este produto.');
+        if (normalizeInventoryReceiptStatus(current) === 'IN_TRANSIT') {
+          return { lotId, alreadyInTransit: true };
+        }
+        receiptCorrectionReason = text(request.body?.reason, 500);
+        if (receiptCorrectionReason.length < 8) throw new ApiError(400, 'Indique um motivo com pelo menos 8 caracteres para a correção.');
+        const rawUnits: unknown[] = Array.isArray(current.units) ? current.units : [];
+        if (!rawUnits.every(isUnitRecord)) throw new ApiError(409, 'Este lote contém uma unidade inválida. Corrija o lote antes de anular a receção.');
+        const blocked = receiptCorrectionBlock(current);
+        if (blocked) throw new ApiError(409, blocked);
+        const reservations = reservationSnapshot.docs.map((document) => document.data() as ReservationData);
+        if (hasReceiptCorrectionReservation(publicProductId, current.variant, reservations)) {
+          throw new ApiError(409, 'Existem reservas ativas que podem depender deste lote. Aguarde a sua conclusão ou libertação antes de corrigir a receção.');
+        }
+        const corrected = {
+          receiptStatus: 'IN_TRANSIT' as const,
+          units: rawUnits.map((unit) => ({ ...unit, status: 'IN_TRANSIT' })),
+          ...(Number(current.reserved ?? 0) !== 0 ? { reserved: 0 } : {}),
+          updatedAt: FieldValue.serverTimestamp(),
+          updatedBy: admin.uid,
+        };
+        const { receivedAt: _receivedAt, ...previous } = current;
+        lots = [...lots.filter((lot) => lot.id !== lotRef.id), { id: lotRef.id, ...previous, ...corrected } as LotData];
+        transaction.update(lotRef, { ...corrected, receivedAt: null });
       } else if (action === 'correct_legacy_sale' && lotRef) {
         if (!currentLotSnapshot?.exists) throw new ApiError(404, 'O lote já não existe.');
         const current = currentLotSnapshot.data() ?? {};
@@ -287,8 +316,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
         }
         const receiptStatus = normalizeInventoryReceiptStatus({ receiptStatus: input.receiptStatus });
         const existingReceiptStatus = normalizeInventoryReceiptStatus(existing);
-        if (currentLotSnapshot?.exists && existingReceiptStatus === 'RECEIVED' && receiptStatus === 'IN_TRANSIT') {
-          throw new ApiError(409, 'Um lote já recebido não pode voltar a “A caminho”. Crie um novo lote para uma nova compra.');
+        if (currentLotSnapshot?.exists && existingReceiptStatus !== receiptStatus) {
+          throw new ApiError(409, 'A situação do lote mudou. Reabra o lote e use a ação de confirmar ou corrigir a receção.');
         }
         const units = incomingUnits.map((incoming) => {
           const current = existingById.get(stableUnitKey(incoming));
@@ -432,7 +461,9 @@ export default async function handler(request: VercelRequest, response: VercelRe
           ? `${reconciledLotCount} lote(s) reconciliado(s) com os S/N.`
           : action === 'correct_legacy_sale'
             ? `${restoredLegacySaleCount} unidade(s) histórica(s) reposta(s) no stock após conferência física.`
-          : undefined;
+          : action === 'correct_lot_receipt'
+            ? 'Receção anulada: lote voltou a caminho e saiu do stock físico e vendável.'
+            : undefined;
       transaction.set(database.collection('admin_audit_log').doc(), adminAuditEntry({
         action, actor: admin, requestId, target, before, after, summary,
         details: {
@@ -440,6 +471,7 @@ export default async function handler(request: VercelRequest, response: VercelRe
           lotId: lotRef?.id ?? null,
           classifiedLotCount,
           reconciledLotCount,
+          ...(action === 'correct_lot_receipt' ? { motivo: receiptCorrectionReason } : {}),
           ...(action === 'correct_legacy_sale' ? {
             unidadesRepostas: restoredLegacySaleCount,
             vendasHistoricasSemReferenciaAntes: legacySaleCountBeforeCorrection,
@@ -460,4 +492,6 @@ export default async function handler(request: VercelRequest, response: VercelRe
   } catch (error) {
     return handleApiError(response, error);
   }
-}
+};
+
+export default createInventoryHandler();

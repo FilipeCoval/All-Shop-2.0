@@ -1,3 +1,4 @@
+import { couponSharingEnabled, couponHolderAllowed, couponAvailable } from '../src/domain/couponPolicy';
 import assert from 'node:assert/strict';
 import { createFinalizeOrderHandler } from '../api/finalize-order';
 import { orderQuantityHolds, prepareQuantityRelease, applyQuantityRelease, reduceOrderHolds } from '../src/server/orderQuantityReservations';
@@ -44,7 +45,8 @@ function seed() {
  documents.set('products_public/6',{name:'TV Box',price:59.49,stock:3});
  documents.set('products_inventory/lot',{publicProductId:6,quantityBought:3,quantitySold:0,purchasePrice:40,units:['6115','6104','8978'].map(s=>({id:s,serialNumber:s,status:'AVAILABLE'}))});
 }
-const identify:any=async()=>({userId:'customer',ownerKey:'user:customer',email:'customer@example.test'});
+let actingUser = 'customer';
+const identify:any=async()=>({userId:actingUser,ownerKey:'user:'+actingUser,email:actingUser+'@example.test'});
 const notify:any=async()=>{notices++;};
 const notifyTelegram=async(order: Record<string, any>)=>{
  assert.deepEqual(order.items,documents.get(`orders/${order.id}`)?.items,'O Telegram recebe apenas artigos já gravados pelo servidor');
@@ -60,6 +62,13 @@ const call=async(id='AS-123456',quantity=1,extra:any={})=>{
 seed();
 const before=structuredClone(documents.get('products_inventory/lot'));
 assert.equal((await call()).code,200);
+const receiptPath = 'loyalty_checkout_receipts_v1/AS-123456';
+const receipt = documents.get(receiptPath);
+assert.equal(receipt.userId, 'customer');
+assert.equal(receipt.productsCents, 5949);
+assert.equal(receipt.shippingCents, 0);
+assert.equal(receipt.totalCents, 5949);
+assert.deepEqual(receipt.items, [{productId: 6, selectedVariant: '', quantity: 1, unitPriceCents: 5949}]);
 assert.equal(documents.get('orders/AS-123456').stockDeducted,false);
 assert.equal(documents.get('orders/AS-123456').stockReservationMode,'QUANTITY');
 assert.equal(documents.get('products_inventory/lot').quantitySold,0);
@@ -69,7 +78,7 @@ assert.equal(documents.get('products_inventory/lot').reserved,1);
 const firstHold=[...documents].find(([p])=>p.startsWith('stock_reservations/'))!;
 assert.equal(isExpiredCartReservation(firstHold[0].split('/')[1],firstHold[1],Date.now()+1000*60*60*24),false,'Cart expiry cannot release an order');
 const count=documents.size;
-assert.equal((await call()).code,200);assert.equal(documents.size,count);assert.equal(notices,1);assert.equal(telegramNotices,1);
+assert.equal((await call()).code,200);assert.deepEqual(documents.get(receiptPath), receipt);assert.equal(documents.size,count);assert.equal(notices,1);assert.equal(telegramNotices,1);
 assert.equal((await call('AS-654321',2)).code,200);
 assert.equal(documents.get('products_public/6').stock,0);
 assert.equal((await call('AS-222222')).code,409,'Other reserved quantities cannot be resold');
@@ -93,6 +102,84 @@ assert.throws(()=>reduceOrderHolds([firstHold[1]],'WRONG-ORDER',[{productId:6,qu
 const grouped=orderQuantityHolds('AS-V',[{productId:7,quantity:1,selectedVariant:'Preto'},{productId:7,quantity:2,selectedVariant:'preto'},{productId:7,quantity:1,selectedVariant:'Branco'}]);
 assert.deepEqual(grouped.map(h=>h.quantity),[3,1]);assert.notEqual(grouped[0].id,grouped[1].id);
 
+seed();
+documents.set('orders/AS-123456', {id: 'AS-123456', userId: 'customer', total: 1});
+assert.equal((await call()).payload.alreadyFinalized, true);
+assert.equal(documents.has(receiptPath), false, 'An existing order cannot manufacture a trusted checkout receipt');
+// Finalized guest orders must never be returned to a different session.
+seed();
+documents.set('orders/AS-123456', {id:'AS-123456',userId:null,ownerKey:'guest:other',total:1});
+assert.equal((await call()).code,409);
+documents.set('orders/AS-123456', {id:'AS-123456',userId:null,total:1});
+assert.equal((await call()).code,409);
+seed();
+const guestHandler = (ownerKey:string) => createFinalizeOrderHandler(database,async()=>({userId:null,ownerKey,guestToken:'fixture-token-not-real',email:null,emailVerified:false}),notify,notifyTelegram);
+const guestCall=async(ownerKey:string)=>{
+ let code=0,payload:any;
+ await guestHandler(ownerKey)({method:'POST',body:{idempotencyKey:'AS-123456',items:[{productId:6,quantity:1}],shippingInfo:{name:'Guest fixture',email:'guest@example.invalid',phone:'000000000',deliveryMethod:'Pickup'}}} as any,{status:(c:number)=>{code=c;return {json:(p:any)=>{payload=p;}};}} as any);
+ return {code,payload};
+};
+assert.equal((await guestCall('guest:original')).code,200);
+assert.equal(documents.get('orders/AS-123456').ownerKey,'guest:original');
+const guestRetry=await guestCall('guest:original');
+assert.equal(guestRetry.code,200);
+assert.equal(guestRetry.payload.alreadyFinalized,true);
+assert.equal(guestRetry.payload.order.ownerKey,undefined);
+assert.equal((await guestCall('guest:attacker')).code,409);
+assert.equal(telegramNotices,1);
+
+seed();
+documents.set(receiptPath, {orderId: 'AS-123456', totalCents: 1});
+assert.equal((await call()).code, 409);
+assert.equal(documents.get(receiptPath).totalCents, 1);
+assert.equal(documents.has('orders/AS-123456'), false);
+seed();
+documents.set('coupons/sample', {code: 'SAMPLE', isActive: true, type: 'FIXED', value: 10});
+assert.equal((await call('AS-123456', 1, {order: {couponCode: 'SAMPLE', total: 1, userId: 'fake'}})).code, 200);
+assert.equal(documents.get(receiptPath).productsCents, 4949);
+assert.equal(documents.get(receiptPath).discountCents, 1000);
+assert.equal(documents.get(receiptPath).userId, 'customer');
+// An issuer may gift a voucher, but campaign eligibility and one-time use stay intact.
+const voucher = {code:'SHARED',isActive:true,type:'FIXED',value:10,userId:'issuer',maxUsages:1,usageCount:0};
+assert.equal(couponHolderAllowed(voucher,'customer',true),true);
+assert.equal(couponHolderAllowed({...voucher,loyaltyCampaign:{}},'customer',true),false);
+assert.equal(couponAvailable({...voucher,maxUsages:undefined,usageCount:1}),false);
+seed();
+documents.set('coupons/shared',voucher);
+const voucherResult=await call('AS-123456',1,{order:{couponCode:'SHARED'}});
+assert.equal(voucherResult.code===200,couponSharingEnabled);
+if(couponSharingEnabled){
+  assert.equal(documents.get('coupons/shared').usageCount,1);
+  assert.equal(documents.get('coupons/shared').isActive,false);
+  assert.equal(documents.get('coupons/shared').userId,'issuer');
+  assert.equal(documents.get(receiptPath).discountCents,1000);
+  assert.equal((await call('AS-123456',1,{order:{couponCode:'SHARED'}})).code,200);
+  assert.equal(documents.get('coupons/shared').usageCount,1);
+  actingUser = 'other-buyer';
+  assert.notEqual((await call('AS-654321',1,{order:{couponCode:'SHARED'}})).code,200);
+  actingUser = 'customer';
+}
+seed();
+documents.set('coupons/shared',{...voucher,userId:'customer',maxUsages:undefined});
+assert.equal((await call('AS-123456',1,{order:{couponCode:'SHARED'}})).code,200);
+assert.equal(documents.get('coupons/shared').isActive,false);
+assert.notEqual((await call('AS-654321',1,{order:{couponCode:'SHARED'}})).code,200);
+seed();
+documents.set('coupons/shared',{...voucher,userId:'customer'});
+conflict=()=>documents.set('coupons/shared',{...voucher,userId:'customer',usageCount:1,isActive:false});
+assert.notEqual((await call('AS-123456',1,{order:{couponCode:'SHARED'}})).code,200);
+assert.equal(documents.has('orders/AS-123456'),false);
+seed();
+documents.set('coupons/shared',{...voucher,userId:undefined});
+assert.equal((await call('AS-123456',1,{order:{couponCode:'SHARED'}})).code,200);
+assert.equal(documents.get('coupons/shared').usageCount,1);
+actingUser='other-buyer';
+assert.notEqual((await call('AS-654321',1,{order:{couponCode:'SHARED'}})).code,200);
+actingUser='customer';
+seed();
+documents.set('coupons/shared',{...voucher,userId:undefined,minPurchase:100});
+assert.notEqual((await call('AS-123456',1,{order:{couponCode:'SHARED'}})).code,200);
+assert.equal(documents.get('coupons/shared').usageCount,0);
 seed();
 const pending={status:'Pago',stockDeducted:true,items:[{productId:6,quantity:1}],total:59.49};
 const oldLot={id:'lot',publicProductId:6,quantityBought:3,quantitySold:2,units:[{id:'6115',status:'SOLD',soldToOrder:'AS-123456'},{id:'OTHER',status:'SOLD',soldToOrder:'AS-SHIPPED'},{id:'8978',status:'AVAILABLE'}]};

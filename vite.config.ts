@@ -3,6 +3,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { storeCategoryBootstrap } from './scripts/storeCategoryBootstrap';
 
 const adminBuildVersion = process.env.VERCEL_DEPLOYMENT_ID || `${Date.now()}`;
 
@@ -22,6 +23,7 @@ export default defineConfig({
       tailwindcss(),
       react(),
       adminBuildMetadata(),
+      storeCategoryBootstrap(),
       VitePWA({
         // Uma atualização automática a meio de um formulário administrativo
         // pode apagar trabalho ainda não guardado. O utilizador escolhe quando
@@ -29,22 +31,12 @@ export default defineConfig({
         registerType: 'prompt',
         injectRegister: false,
         manifest: false,
-        workbox: {
-          cleanupOutdatedCaches: true,
-          navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/admin(?:\/|$)/, /^\/api\//],
-          globIgnores: ['admin.html', 'admin-sw.js', 'admin-build.json', 'assets/admin-*.js', 'assets/admin-*.css'],
-          runtimeCaching: [
-            {
-              urlPattern: ({ request }) => request.destination === 'image',
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'allshop-images',
-                expiration: { maxEntries: 80, maxAgeSeconds: 30 * 24 * 60 * 60 },
-                cacheableResponse: { statuses: [0, 200] },
-              },
-            },
-          ],
+        strategies: 'injectManifest',
+        srcDir: 'src/pwa',
+        filename: 'sw.ts',
+        injectManifest: {
+          rollupFormat: 'iife',
+          globIgnores: ['admin.html', 'admin-sw.js', 'admin-build.json', 'assets/admin-*.js', 'assets/admin-*.css', 'assets/AnnualRecap-*.js', 'assets/AnnualRecap-*.css'],
         },
       })
     ],

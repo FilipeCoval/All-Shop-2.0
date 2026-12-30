@@ -29,7 +29,7 @@ const REWARDS: Record<string, Reward> = {
   vouch_25: { id: 'vouch_25', points: 2500, label: 'Vale de 25€', type: 'FIXED', value: 25, minPurchase: 100, codePart: '25E' },
 };
 
-const couponCodeFor = (reward: Reward) => `ALL-${reward.codePart}-${randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+const couponCodeFor = (reward: Reward) => `ALL-${reward.codePart}-${randomUUID().replace(/-/g, '').slice(0, 24).toUpperCase()}`;
 
 export default async function handler(req: Request, res: Response) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido.' });

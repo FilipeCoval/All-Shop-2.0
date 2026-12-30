@@ -1,15 +1,21 @@
+import { storeImage, storeImageSet } from '../src/domain/storeImages';
 
 import { Product, ProductVariant, Review } from '../types';
-import React, { useState, useMemo, useEffect } from 'react';
-import { ArrowRight, Star, Truck, ShieldCheck, CheckCircle, Loader2, Mail, Zap, Flame, Sparkles, Star as StarIcon, CalendarClock, AlertTriangle } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Star, Truck, ShieldCheck, CheckCircle, Loader2, Mail, Zap, Flame, Sparkles, Star as StarIcon, CalendarClock, AlertTriangle } from 'lucide-react';
 import ProductList from './ProductList';
 import {  db , modularDb } from '../services/firebaseConfig';
 import { collection, addDoc } from 'firebase/firestore';
 import { useStoreCategories } from '../hooks/useStoreCategories';
 import StoreReviews from './StoreReviews';
+import HomeBannerCarousel, { type HomeBannerSlide } from './HomeBannerCarousel';
+import { categoryCarouselItems } from '../src/domain/initialStoreCategories';
+import { HOME_FIRST_BANNER_ID, HOME_FIRST_BANNER_IMAGE } from '../src/domain/homeBanner';
 
 interface HomeProps {
   products: Product[];
+  productsLoading?: boolean;
+  productsError?: string | null;
   onAddToCart: (product: Product, variant?: ProductVariant) => void;
   getStock: (productId: number) => number;
   wishlist: number[];
@@ -26,7 +32,9 @@ interface HomeProps {
 }
 
 const Home: React.FC<HomeProps> = ({ 
-    products, 
+    products,
+    productsLoading = false,
+    productsError = null,
     onAddToCart, 
     getStock, 
     wishlist, 
@@ -41,21 +49,23 @@ const Home: React.FC<HomeProps> = ({
     reviews = [],
     isAdmin
 }) => {
-  const { categories: storeCategories, loading: catsLoading } = useStoreCategories();
+  const { categories: storeCategories, loading: catsLoading } = useStoreCategories(true);
   const [email, setEmail] = useState('');
   const [subStatus, setSubStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   
   // --- HERO BANNER STATE ---
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const slides = [
+  const showNewYearTeaser = !searchTerm.trim() && selectedCategory === 'Todas';
+  const slides: HomeBannerSlide[] = [
     {
-      id: 1,
+      id: HOME_FIRST_BANNER_ID,
       title: "Nova Xiaomi TV Box S (3ª Gen)",
       subtitle: "A revolução 4K chegou. Google TV e Processador Rápido.",
       cta: "Comprar Agora",
-      image: "https://gadget99.com.bd/wp-content/uploads/2025/04/Xiaomi-TV-Box-S-3rd-Gen-4K-UHD-image-quality.jpg",
+      image: HOME_FIRST_BANNER_IMAGE,
       linkProductId: 6
     },
+    ...(showNewYearTeaser ? [{ id: 0, title: '2027 — Um novo nível está a chegar.', teaser: true as const }] : []),
+    ...(showNewYearTeaser ? [{ id: 4, title: 'Novas marcas de filamentos estão a chegar', filamentTeaser: true as const }] : []),
     {
       id: 2,
       title: "Stock 100% Nacional 🇵🇹",
@@ -73,14 +83,6 @@ const Home: React.FC<HomeProps> = ({
       action: () => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' })
     }
   ];
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev === slides.length - 1 ? 0 : prev + 1));
-    }, 6000);
-    return () => clearInterval(timer);
-  }, [slides.length]);
-
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,12 +109,7 @@ const Home: React.FC<HomeProps> = ({
   };
 
   const categoryVisuals = useMemo(() => {
-      const allCats = [{ name: 'Todas', image: "https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&q=80" }];
-      
-      const mappedCats = storeCategories.map(cat => ({ name: cat.name, image: cat.image }));
-      
-      const finalCats = [...allCats, ...mappedCats];
-      return [...finalCats, ...finalCats]; // Duplicado para o efeito marquee
+      return categoryCarouselItems(storeCategories);
   }, [storeCategories]);
 
 
@@ -123,7 +120,8 @@ const Home: React.FC<HomeProps> = ({
       }, 100);
   };
 
-  const handleBannerClick = (slide: any) => {
+  const handleBannerClick = (slide: HomeBannerSlide) => {
+    if ('teaser' in slide || 'filamentTeaser' in slide) return;
     if (slide.linkProductId) window.location.hash = `#product/${slide.linkProductId}`;
     else if (slide.category) {
         onCategoryChange(slide.category);
@@ -133,41 +131,18 @@ const Home: React.FC<HomeProps> = ({
 
   return (
     <>
-      <section className="relative w-full h-[220px] md:h-[350px] overflow-hidden bg-gray-900 group shadow-lg">
-        {slides.map((slide, index) => (
-          <div key={slide.id} className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${index === currentSlide ? 'opacity-100 z-10' : 'opacity-0 z-0'}`}>
-             <img src={slide.image} alt={slide.title} className="absolute inset-0 w-full h-full object-cover" />
-             <div className="relative z-20 container mx-auto px-6 h-full flex flex-col justify-center items-center text-center text-white max-w-6xl">
-                <div className="flex flex-col items-center gap-3 md:gap-4 max-w-2xl">
-                    <span className="inline-block px-3 py-1 bg-black/40 backdrop-blur-md rounded-full text-[10px] md:text-xs font-bold uppercase tracking-wider w-fit border border-white/20 shadow-sm">Destaque</span>
-                    <h1 className="text-3xl md:text-4xl lg:text-5xl font-extrabold leading-tight text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">{slide.title}</h1>
-                    <p className="text-sm md:text-lg lg:text-xl text-white font-medium drop-shadow-[0_2px_2px_rgba(0,0,0,0.8)] max-w-lg">{slide.subtitle}</p>
-                    <div className="mt-2 md:mt-4"><button onClick={() => handleBannerClick(slide)} className="bg-white text-gray-900 hover:bg-gray-100 px-5 py-2.5 md:px-6 md:py-3 rounded-full font-bold text-sm md:text-base transition-all transform hover:scale-105 shadow-xl flex items-center gap-2 border border-gray-100">{slide.cta} <ArrowRight size={18} /></button></div>
-                </div>
-             </div>
-          </div>
-        ))}
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex gap-2">
-            {slides.map((_, i) => (
-                <button 
-                    key={i} 
-                    onClick={() => setCurrentSlide(i)} 
-                    className={`w-2 h-2 rounded-full transition-all ${currentSlide === i ? 'bg-white w-6' : 'bg-white/40'}`}
-                />
-            ))}
-        </div>
-      </section>
+      <HomeBannerCarousel slides={slides} onActivate={handleBannerClick} />
 
       {/* MARQUEE CAROUSEL (CATEGORIAS) */}
-      <section className="py-8 bg-gray-50 dark:bg-[#020617] border-b border-gray-100 dark:border-slate-800 select-none overflow-hidden group transition-colors duration-300">
+      <section aria-label="Categorias da loja" className="py-8 bg-gray-50 dark:bg-[#020617] border-b border-gray-100 dark:border-slate-800 select-none overflow-hidden group transition-colors duration-300">
           <div 
             className="flex gap-4 md:gap-8 md:animate-marquee md:group-hover:[animation-play-state:paused] overflow-x-auto md:overflow-visible snap-x snap-mandatory no-scrollbar px-4 md:px-0"
             style={{ willChange: 'transform' }}
           >
               {categoryVisuals.map((cat, idx) => (
-                  <div key={idx} onClick={() => handleCategoryClick(cat.name)} className="flex flex-col items-center gap-3 min-w-[100px] md:min-w-[140px] group/item flex-shrink-0 cursor-pointer transition-transform active:scale-95 snap-center">
+                  <div key={idx} onClick={() => handleCategoryClick(cat.name)} className={`${cat.duplicate ? 'hidden md:flex' : 'flex'} flex-col items-center gap-3 min-w-[100px] md:min-w-[140px] group/item flex-shrink-0 cursor-pointer transition-transform active:scale-95 snap-center`}>
                       <div className={`w-20 h-20 md:w-32 md:h-32 rounded-full p-1 border-4 transition-all duration-300 overflow-hidden relative shadow-md bg-white dark:bg-[#0f172a] ${selectedCategory === cat.name ? 'border-primary ring-4 ring-primary/20 scale-105 shadow-xl z-10' : 'border-white dark:border-slate-700 md:group-hover/item:border-primary md:group-hover/item:shadow-lg md:group-hover/item:scale-105'}`}>
-                          <img src={cat.image} alt={cat.name} draggable={false} className="w-full h-full object-cover rounded-full transition-transform duration-700 md:group-hover/item:scale-110 bg-gray-50 dark:bg-slate-800 select-none" />
+                          <img src={storeImage(cat.image)} loading={!cat.duplicate && idx < 4 ? 'eager' : 'lazy'} decoding="async" alt={cat.name} draggable={false} className="w-full h-full object-cover rounded-full transition-transform duration-700 md:group-hover/item:scale-110 bg-gray-50 dark:bg-slate-800 select-none" />
                       </div>
                       <span className={`text-xs md:text-base font-bold transition-colors text-center leading-tight px-1 whitespace-nowrap ${selectedCategory === cat.name ? 'text-primary' : 'text-gray-600 dark:text-slate-300 md:group-hover/item:text-primary'}`}>{cat.name}</span>
                   </div>
@@ -196,7 +171,9 @@ const Home: React.FC<HomeProps> = ({
       </section>
 
       <ProductList 
-        products={products} 
+        products={products}
+        loading={productsLoading}
+        loadError={productsError}
         onAddToCart={onAddToCart} 
         getStock={getStock} 
         wishlist={wishlist} 

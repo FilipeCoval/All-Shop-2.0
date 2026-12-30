@@ -5,7 +5,8 @@ import { Order, InventoryProduct, OrderItem, User as UserType, PointHistory } fr
 import {  db , modularDb } from '../services/firebaseConfig';
 import { collection, doc, updateDoc, query, where, runTransaction, getDoc, getDocs, DocumentReference, orderBy, limit } from 'firebase/firestore';
 
-import { LOYALTY_TIERS, STORE_NAME, STORE_ADDRESS, LOGO_URL } from '../constants';
+import { LOYALTY_TIERS, STORE_NAME, LOGO_URL } from '../constants';
+import { STORE_ADDRESS } from '../storeAddress';
 
 import OrderPackagingModal from './OrderPackagingModal';
 import { cancelOrderItem } from '../services/returnService';

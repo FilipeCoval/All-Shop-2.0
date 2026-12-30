@@ -3,11 +3,17 @@ import React, { Component, ReactNode, ErrorInfo } from 'react';
 import ReactDOM from 'react-dom/client';
 import './src/index.css';
 import App from './App';
+import { captureInitialStoreContent } from './src/components/InitialStoreContent';
+import { normalizedStoreUrl, readStoreRoute } from './src/domain/storeRoutes';
 import { registerAllShopPwa } from './src/pwa/pwaClient';
 import { initializeNativeRuntime, isNativeAllShopApp, notifyNativeAppReady } from './src/native/nativeRuntime';
 
 initializeNativeRuntime();
-if (!isNativeAllShopApp) registerAllShopPwa();
+if (!isNativeAllShopApp) {
+  const registerOffline = () => window.setTimeout(registerAllShopPwa, 1500);
+  if (document.readyState === 'complete') registerOffline();
+  else window.addEventListener('load', registerOffline, { once: true });
+}
 
 // A aplicação de administração tem uma instalação PWA independente.
 // Se um sistema operativo reutilizar por engano a janela da loja, enviamo-lo
@@ -22,20 +28,10 @@ const handleAdminPwaLaunch = () => {
   return false;
 };
 
-// --- ROUTER GUARD PARA URLS LIMPOS ---
-// Se o utilizador vier de uma partilha (ex: /product/17), convertemos para o formato Hash (/#product/17)
-// Isto permite partilhar links bonitos no WhatsApp/Telegram que funcionam no nosso sistema.
-const handleCleanUrlRedirect = () => {
-  const path = window.location.pathname;
-  if (path.includes('/product/')) {
-    const productId = path.split('/').pop();
-    if (productId) {
-      window.location.replace(`/#product/${productId}`);
-    }
-  }
-};
-if (!handleAdminPwaLaunch()) {
-  handleCleanUrlRedirect();
+// Legacy product fragments are migrated without reloading or losing referrals.
+if (!handleAdminPwaLaunch() && !isNativeAllShopApp) {
+  const target = normalizedStoreUrl(window.location);
+  if (target) window.history.replaceState(window.history.state, '', target);
 }
 
 // Error Boundary para capturar crashes e evitar ecrã branco
@@ -88,7 +84,7 @@ if (!rootElement) {
   throw new Error("Could not find root element to mount to");
 }
 
-rootElement.innerHTML = ''; 
+captureInitialStoreContent(rootElement, readStoreRoute(window.location));
 
 const root = ReactDOM.createRoot(rootElement);
 root.render(

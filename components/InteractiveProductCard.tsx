@@ -1,3 +1,4 @@
+import { storeImage, storeImageSet } from '../src/domain/storeImages';
 
 import React from 'react';
 import { motion } from 'framer-motion';
@@ -101,7 +102,7 @@ const InteractiveProductCard: React.FC<InteractiveProductCardProps> = ({
       {/* Product Image Container */}
       <div className="relative h-56 lg:h-64 flex items-center justify-center p-6 lg:p-8 z-10 transition-transform duration-500 lg:group-hover:scale-110 lg:group-hover:-rotate-6 lg:group-hover:-translate-y-4 lg:group-hover:translate-x-4">
         <img
-          src={product.image}
+          src={storeImage(product.image)} loading="lazy" decoding="async"
           alt={product.name}
           className={`max-w-full max-h-full object-contain drop-shadow-[0_20px_50px_rgba(0,0,0,0.2)] ${isUnavailable && !preorderAvailable ? 'grayscale opacity-50' : ''}`}
         />
@@ -124,7 +125,7 @@ const InteractiveProductCard: React.FC<InteractiveProductCardProps> = ({
           <span className="text-[10px] font-black text-primary lg:group-hover:text-white/80 uppercase tracking-[0.2em] mb-1 block transition-colors">
             {categoryLabel}
           </span>
-          <a href={`#product/${product.id}`} onClick={handleProductClick(product.id)}>
+          <a href={`/p/${product.id}`} onClick={handleProductClick(product.id)}>
             <h3 className="text-xl lg:text-2xl font-black text-gray-900 dark:text-white lg:group-hover:text-white mb-2 line-clamp-2 lg:line-clamp-1 transition-colors">
               {product.name}
             </h3>

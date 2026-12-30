@@ -1,3 +1,4 @@
+import { storeImage, storeImageSet } from '../src/domain/storeImages';
 import React, { useState, useEffect } from 'react';
 import { catalogSuggestions } from '../src/domain/catalogSearch';
 import { X, Search, User, LogIn, LogOut, Sun, Moon, ShoppingBag } from 'lucide-react';
@@ -82,7 +83,7 @@ const MobileMenu: React.FC<MobileMenuProps> = ({
         <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between bg-gray-50 dark:bg-gray-900/50">
           <a href="#/" onClick={handleHomeClick} className="flex items-center gap-2">
             {LOGO_URL ? (
-                <img src={isDarkMode ? LOGO_DARK_URL : LOGO_URL} alt={STORE_NAME} className="h-10 w-auto object-contain" />
+                <img src={storeImage(isDarkMode ? LOGO_DARK_URL : LOGO_URL)} loading="lazy" decoding="async" alt={STORE_NAME} className="h-10 w-auto object-contain" />
             ) : (
                 <span className="text-xl font-bold text-gray-900 dark:text-white">{STORE_NAME}</span>
             )}
@@ -107,11 +108,11 @@ const MobileMenu: React.FC<MobileMenuProps> = ({
                     {searchResults.map(product => (
                         <a 
                             key={product.id} 
-                            href={`#product/${product.id}`} 
-                            onClick={() => { onClose(); }}
+                            href={`/p/${product.id}`}
+                            onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); window.location.hash = `product/${product.id}`; onClose(); } }}
                             className="flex items-center gap-3 p-3 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors border-b border-gray-50 dark:border-gray-700 last:border-0"
                         >
-                            <img src={product.image} alt={product.name} className="w-10 h-10 object-contain bg-gray-50 dark:bg-gray-900 rounded-md p-1" />
+                            <img src={storeImage(product.image)} loading="lazy" decoding="async" alt={product.name} className="w-10 h-10 object-contain bg-gray-50 dark:bg-gray-900 rounded-md p-1" />
                             <div className="flex-1 min-w-0">
                                 <h4 className="text-sm font-bold text-gray-900 dark:text-white truncate">{product.name}</h4>
                                 <div className="flex items-center gap-2">

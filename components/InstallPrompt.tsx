@@ -44,7 +44,7 @@ const InstallPrompt: React.FC = () => {
 
   if (isNativeAllShopApp) return null;
 
-  if (pwaState.needRefresh && !updateDismissed) {
+  if (pwaState.standalone && pwaState.needRefresh && !updateDismissed) {
     return (
       <div className="fixed bottom-4 left-4 right-4 z-[70] bg-white dark:bg-slate-900 p-4 rounded-xl shadow-2xl border border-orange-200 dark:border-slate-700 flex flex-col md:flex-row items-center justify-between gap-4 mb-[env(safe-area-inset-bottom)]" role="status">
         <div className="flex items-center gap-3">

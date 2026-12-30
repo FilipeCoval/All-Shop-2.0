@@ -14,7 +14,7 @@ for (const patch of [{ deliveryMethod: 'Pickup' }, { paymentMethod: 'Cobrança' 
 const islands = { ...order, shippingInfo: { ...order.shippingInfo, zip: '9000-001' } };
 assert.throws(() => buildIzigoRequest('x', islands, 'DPD', 1, 1));
 assert.throws(() => buildIzigoRequest('x', islands, 'CTT', 1, 2));
-assert.doesNotThrow(() => buildIzigoRequest('x', islands, 'CTT', 1, 1));
+assert.throws(() => buildIzigoRequest('x', islands, 'CTT', 1, 1), /Portugal continental/);
 assert.doesNotThrow(() => buildIzigoRequest('x', { ...order, shippingInfo: { ...order.shippingInfo, zip: '8000-001', city: 'Faro' } }, 'DPD', 1, 1));
 assert.throws(() => izigoConfig({ IZIGO_API_KEY: 'izg_live_secret' }));
 assert.equal(izigoConfig({ IZIGO_API_KEY: 'izg_test_dummy' }).mode, 'test');

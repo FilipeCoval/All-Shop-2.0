@@ -1,55 +1,27 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-
-const FIREBASE_PROJECT_ID = "allshop-store-70851";
-const PUBLIC_URL = "https://www.all-shop.net";
+import { fetchPublicCatalog, sitemapXml } from '../src/server/publicSeo.js';
+import { merchantFeed, merchantRegionalFeed } from '../src/server/merchantFeed.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-    try {
-        const firestoreUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/products_public`;
-        const response = await fetch(firestoreUrl);
-        let products = [];
-        
-        if (response.ok) {
-            const data = await response.json();
-            if (data.documents) {
-                products = data.documents.map((doc: any) => {
-                    const id = doc.name.split('/').pop();
-                    const updatedTime = doc.updateTime || new Date().toISOString();
-                    return { id, updatedTime };
-                });
-            }
-        }
-
-        // XML Template
-        let xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-    <!-- Home / Main Pages -->
-    <url>
-        <loc>${PUBLIC_URL}/</loc>
-        <changefreq>daily</changefreq>
-        <priority>1.0</priority>
-    </url>
-    
-    <!-- Dynamic Products -->
-`;
-
-        products.forEach((p: any) => {
-            xml += `    <url>
-        <loc>${PUBLIC_URL}/p/${p.id}</loc>
-        <lastmod>${p.updatedTime.split('T')[0]}</lastmod>
-        <changefreq>daily</changefreq>
-        <priority>0.9</priority>
-    </url>\n`;
-        });
-
-        xml += `</urlset>`;
-
-        res.setHeader('Content-Type', 'application/xml');
-        res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400'); // Cache 1 hour
-        return res.status(200).send(xml);
-
-    } catch (error) {
-        console.error("Erro Sitemap Fetch:", error);
-        return res.status(500).send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://www.all-shop.net/</loc></url></urlset>');
+  const isRegional = req.query?.feed === 'merchant-regional';
+  const isMerchant = isRegional || req.query?.feed === 'merchant';
+  try {
+    const entries = await fetchPublicCatalog();
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    if (isMerchant) {
+      const feed = (isRegional ? merchantRegionalFeed : merchantFeed)(entries.map(e=>e.product));
+      if (!feed.count) throw new Error('Empty merchant catalog');
+      if (feed.omitted.length) console.warn('Merchant offers omitted (invalid public data):', feed.omitted);
+      res.setHeader('X-Robots-Tag', 'noindex');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).send(feed.xml);
     }
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+    return res.status(200).send(sitemapXml(entries));
+  } catch (error) {
+    console.error(isMerchant ? 'Merchant catalog unavailable:' : 'Sitemap catalog unavailable:', error);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Retry-After', '60');
+    return res.status(503).send(isMerchant ? 'Catálogo temporariamente indisponível.' : 'Sitemap temporariamente indisponível.');
+  }
 }

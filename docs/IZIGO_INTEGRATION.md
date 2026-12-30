@@ -1,6 +1,6 @@
 # Integração IziGO
 
-Implementação isolada na branch `codex/izigo-integration`. Não publicada.
+Implementação isolada na branch `codex/izigo-integration`, enviada ao GitHub e atualizada com a `main` em `934f36d`. Não publicada em produção.
 
 ## Configuração do servidor
 
@@ -24,7 +24,7 @@ O painel permite recolher um envio CTT, fechar um DPD e anular. A recolha CTT in
 
 O envio IziGO é independente da preparação física da loja: não altera stock, pagamento, estado ou rastreios dos clientes. Em testes os números DEMO ficam apenas no painel. O rastreio real pode ser copiado para os campos existentes da encomenda. Não existe consulta automática de estados na API v1.
 
-Cobrança não está disponível na API v1 e é bloqueada nesta integração. Esta primeira interface aceita destinos portugueses; a API também permite alguns destinos espanhóis, ainda sem formulário nesta versão. CTT nas ilhas: um volume; DPD: Portugal continental. Não são truncadas moradas para caber nos limites da API.
+Cobrança não está disponível na API v1 e é bloqueada nesta integração. A integração respeita a regra atual da loja: apenas Portugal continental, em ambas as transportadoras. Reutiliza a validação de código postal da loja; não permite ilhas nem Espanha, mesmo quando a transportadora os suporta. Não são truncadas moradas para caber nos limites da API.
 
 ## Persistência e falhas
 
@@ -56,8 +56,36 @@ Recolhas e fechos não têm repetição automática. Falha de comunicação, res
 
 O ensaio criou quatro envios simulados: dois CTT com recolha, um CTT anulado e um DPD fechado. Não contactou transportadoras nem gerou faturação. Registo local em `.tools/izigo-smoke.json`; etiqueta em `.tools/izigo-etiqueta-teste.pdf`. Repetir o ensaio cria novas referências simuladas e está sujeito aos limites da API.
 
-Compilações da loja e administração e verificação TypeScript executadas. A sessão administrativa ligada ao Firebase ainda precisa de validação num ambiente de preview autenticado; os testes diretos à API IziGO não substituem esse teste integrado.
+Depois de integrar a `main`, passaram `npm run check` (verificação TypeScript, regressões e compilações loja/admin), os testes IziGO de unidade/rota/interface e 15 testes adicionais de Merchant Center, fidelização, inventário, notificações, cores de filamento e retrospectiva. O comando `check` inclui agora os testes IziGO de unidade e rota. Os dois conflitos de merge foram resolvidos preservando todas as rotas administrativas novas, as regras SEO/feeds e a inclusão do HTML no endpoint OG, juntamente com o timeout IziGO de 120 segundos.
+
+## Validação administrativa autenticada local
+
+`npm run test:izigo-authenticated` passou 13 verificações com a interface IziGO, o cliente HTTP administrativo e a rota real `/api/admin?resource=shipping`. Não usa substitutos da autenticação, do Firestore ou das respostas IziGO. Usa Firebase Auth e Firestore **emulados localmente** no projeto descartável `demo-allshop-izigo`, e a **API sandbox real da IziGO**. Não inicia sessão numa conta Firebase de produção nem valida o alojamento Vercel.
+
+Resultados: pedido sem sessão rejeitado com 401; utilizador autenticado sem privilégios rejeitado com 403; entrada de administrador; criação CTT; persistência com UID do administrador; repetição sem novo envio; PDF pelo proxy autenticado; sessão e envio recuperados ao recarregar; anulação CTT; recolha CTT; criação e fecho DPD; encomendas/pagamentos/stock/rastreios inalterados; ausência de erros JavaScript. Foram criados três envios simulados: um CTT anulado, um CTT com recolha e um DPD fechado.
+
+Evidência local: `.tools/izigo-authenticated.json`, `.tools/izigo-authenticated-session.png` e `.tools/izigo-authenticated-label.pdf`. O teste interrompe antes de qualquer pedido se receber chave de produção ou configuração fora dos emuladores previstos. O browser só pode contactar os serviços locais; apenas o servidor contacta a sandbox IziGO. Não foram utilizadas credenciais nem dados reais de clientes.
+
+Para repetir, usar Java 21+, Firebase CLI, Chrome e Playwright. Num terminal:
+
+```powershell
+firebase emulators:start --project demo-allshop-izigo --config firebase.izigo-emulator.json --only auth,firestore
+```
+
+Noutro terminal, definir a chave de testes no ambiente (sem a guardar no repositório):
+
+```powershell
+$env:GCLOUD_PROJECT='demo-allshop-izigo'
+$env:FIREBASE_AUTH_EMULATOR_HOST='127.0.0.1:9299'
+$env:FIRESTORE_EMULATOR_HOST='127.0.0.1:8280'
+$env:IZIGO_MODE='test'
+# IZIGO_API_KEY deve conter a chave izg_test_ fornecida pela IziGO.
+# Se necessário, PLAYWRIGHT_MODULE aponta para playwright/index.mjs.
+npm run test:izigo-authenticated
+```
+
+O teste cria uma identidade administrativa apenas no emulador e configura as listas de administradores só no seu processo. Não modifica as permissões das contas reais ou as regras Firestore. Ao terminar, parar os emuladores; os dados locais não são exportados.
 
 ## Publicação e produção
 
-O código não foi enviado ao GitHub nem publicado. Antes de publicar, testar no preview autenticado com `IZIGO_MODE=test`, incluindo concorrência e persistência Firestore. Antes de ativar envios reais, confirmar com a IziGO os testes, termos, conta, transportadoras e morada; obter a chave de produção e definir `IZIGO_MODE=live` explicitamente apenas no servidor de produção. Fazer o primeiro envio real acompanhado conforme o guia. A troca para produção não foi efetuada nesta tarefa.
+O código está na branch de integração no GitHub; não foi juntado à `main` nem publicado em produção. A validação autenticada local não substitui a futura confirmação das variáveis de ambiente, limites de duração e permissões no alojamento real. Antes de ativar envios reais, confirmar com a IziGO os testes, termos, conta, transportadoras e morada; obter a chave de produção e definir `IZIGO_MODE=live` explicitamente apenas no servidor de produção. Fazer o primeiro envio real acompanhado conforme o guia. A troca para produção não foi efetuada nesta tarefa.

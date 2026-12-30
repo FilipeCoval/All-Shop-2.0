@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { amendmentBlocksDispatch } from '../domain/orderAmendment.js';
+import { isMainlandPostalCode, MAINLAND_ONLY_MESSAGE } from '../domain/shipping.js';
 
 export type IzigoCarrier = 'CTT' | 'DPD';
 export type IzigoRequest = {
@@ -47,8 +48,7 @@ export function buildIzigoRequest(orderPath: string, order: Record<string, any>,
   }
   const zip = required(info.zip, 8, 'Código postal');
   if (!/^\d{4}-\d{3}$/.test(zip)) throw new IzigoError(400, 'codigo_postal', 'Código postal: use 0000-000.');
-  const islands = /^9/.test(zip);
-  if ((carrier === 'DPD' && islands) || (carrier === 'CTT' && islands && count !== 1)) throw new IzigoError(400, 'destino', 'Nas ilhas use CTT com um volume por envio.');
+  if (!isMainlandPostalCode(zip)) throw new IzigoError(400, 'destino', MAINLAND_ONLY_MESSAGE);
   const phone = String(info.phone ?? '').replace(/[\s()-]/g, '').replace(/^(?:\+351|00351)/, '');
   if (!/^\d{9}$/.test(phone)) throw new IzigoError(400, 'telefone', 'O telefone português deve ter nove dígitos.');
   const email = String(info.email ?? '').trim();

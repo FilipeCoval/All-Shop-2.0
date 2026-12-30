@@ -1,3 +1,5 @@
+import { prepareLoyaltyReversal } from '../src/server/loyaltyWallet.js';
+import { loyaltyMultiplier, greaterTier } from '../src/domain/loyaltyRewards.js';
 import type { Request, Response } from 'express';
 import { FieldValue, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { db } from '../services/firebase-admin.js';
@@ -297,6 +299,7 @@ export default async function handler(req: Request, res: Response) {
         }
 
         const now = new Date().toISOString();
+        const reverseLoyalty=['Cancelado','Devolvido'].includes(newStatus)?await prepareLoyaltyReversal(firestore,transaction,orderId,Date.now(),true):()=>{};
         const total = Math.max(0, Number(order.total || 0));
         const userRef = typeof order.userId === 'string' && order.userId.trim()
           ? firestore.collection('users').doc(order.userId)
@@ -354,7 +357,7 @@ export default async function handler(req: Request, res: Response) {
         if (userSnapshot?.exists && userRef) {
           const user = userSnapshot.data() || {};
           const tier = String(user.tier || 'Bronze');
-          const multiplier = tier === 'Ouro' ? 1.5 : tier === 'Prata' ? 1.25 : 1;
+          const multiplier = loyaltyMultiplier(tier);
           const points = Math.floor(total * multiplier);
           if (points > 0 && newStatus === 'Entregue' && !order.pointsAwarded) {
             transaction.update(userRef, {
@@ -372,7 +375,7 @@ export default async function handler(req: Request, res: Response) {
             const totalSpent = Math.max(0, Number(user.totalSpent || 0) - total);
             transaction.update(userRef, {
               totalSpent,
-              tier: totalSpent >= 600 ? 'Ouro' : totalSpent >= 250 ? 'Prata' : 'Bronze',
+              tier: greaterTier(user.tier,totalSpent >= 600 ? 'Ouro' : totalSpent >= 250 ? 'Prata' : 'Bronze'),
               loyaltyPoints: Math.max(0, Number(user.loyaltyPoints || 0) - points),
               pointsHistory: [{
                 id: `refund-${orderId}`,
@@ -386,6 +389,7 @@ export default async function handler(req: Request, res: Response) {
           }
         }
 
+        reverseLoyalty();
         transaction.update(orderRef, update);
         transaction.set(firestore.collection('admin_audit_log').doc(), adminAuditEntry({
           action: 'set_status',
@@ -430,6 +434,7 @@ export default async function handler(req: Request, res: Response) {
         }
 
         const now = new Date().toISOString();
+        const reverseLoyalty=decision==='approve'?await prepareLoyaltyReversal(firestore,transaction,orderId,Date.now(),requestKind==='cancellation'&&(pendingRequest.type!=='PARCIAL'||requestItems(pendingRequest,order).reduce((n,i)=>n+i.quantity,0)>=orderItems(order).reduce((n:number,i:any)=>n+Number(i.quantity||0),0))):()=>{};
         const reviewData = {
           ...pendingRequest,
           status: decision === 'approve' ? 'Aprovado' : 'Rejeitado',
@@ -452,6 +457,7 @@ export default async function handler(req: Request, res: Response) {
         // A return is only approved as a request. Stock must be put back only after
         // the physical item is received and checked, avoiding false stock increases.
         if (requestKind === 'return' || decision === 'reject') {
+          reverseLoyalty();
           transaction.update(orderRef, update);
           transaction.set(firestore.collection('admin_audit_log').doc(), adminAuditEntry({ action: 'review_request', actor: { uid: identity.userId, email: identity.email, kind: 'ADMIN' }, target: { type: 'Encomenda', id: orderId, label: `#${orderId}` }, before: order, after: { ...order, ...update, statusHistory: order.statusHistory }, summary: 'Pedido de cliente analisado pelo administrador.' }));
           return safeOrderForOwner(orderSnapshot.id, { ...order, ...update });
@@ -492,6 +498,7 @@ export default async function handler(req: Request, res: Response) {
         if (order.stockDeducted === true) update.stockRestoredAt = now;
         if (order.stockReservationMode === QUANTITY_RESERVATION_MODE && update.status === 'Cancelado') update.stockReservationReleasedAt = now;
         update.stockRestoredItems = order.stockDeducted === true ? restocked : [];
+        reverseLoyalty();
 
         transaction.update(orderRef, update);
         transaction.set(firestore.collection('admin_audit_log').doc(), adminAuditEntry({ action: 'review_request', actor: { uid: identity.userId, email: identity.email, kind: 'ADMIN' }, target: { type: 'Encomenda', id: orderId, label: `#${orderId}` }, before: order, after: { ...order, ...update, statusHistory: order.statusHistory }, summary: 'Pedido de cancelamento analisado e stock reconciliado.' }));

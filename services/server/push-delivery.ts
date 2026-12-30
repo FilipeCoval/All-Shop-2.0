@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { acceptsCustomerNotification } from '../../src/domain/customerNotifications.js';
 import { FieldValue, type Firestore, type DocumentSnapshot } from 'firebase-admin/firestore';
 import { getMessaging, type Messaging } from 'firebase-admin/messaging';
 
@@ -28,7 +29,7 @@ export function pushPayload(message: { title: string; body: string; link: string
 
 // Register every installation, not just the latest token or the first 500.
 export async function sendPushToUsers(database: Firestore, users: DocumentSnapshot[], message: Parameters<typeof pushPayload>[0], transport: Pick<Messaging, 'sendEachForMulticast'> = getMessaging()) {
-  const tokens = [...new Set(users.flatMap((document) => pushTokens(document.data() ?? {})))];
+  const tokens = [...new Set(users.filter(document=>acceptsCustomerNotification(document.data()??{},message.data?.type)).flatMap((document) => pushTokens(document.data() ?? {})))];
   const payload = pushPayload(message);
   let sentCount = 0; let failureCount = 0;
   const invalid = new Set<string>(); const errors: Record<string, number> = {};
