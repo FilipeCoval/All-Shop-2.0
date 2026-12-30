@@ -1,3 +1,4 @@
+import CheckoutAddressFields from './CheckoutAddressFields';
 
 import { excludedCampaignProduct } from '../src/domain/loyaltyCampaign';
 import { loyaltyProfileRequest } from '../services/api';
@@ -664,24 +665,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
                   </div>
 
                   {deliveryMethod === 'Shipping' ? (
-                      <div className="animate-fade-in">
-                          <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase mb-1">Morada de Entrega</label>
-                          <div className="grid grid-cols-3 gap-2 mb-3">
-                              <div className="col-span-2">
-                                  <input type="text" placeholder="Rua *" className="w-full p-3 border dark:border-slate-700 rounded-xl dark:bg-slate-800 dark:text-white" value={userInfo.street} onChange={e => setUserInfo({...userInfo, street: e.target.value})} />
-                              </div>
-                              <div>
-                                  <input type="text" placeholder="Nº Porta *" className="w-full p-3 border dark:border-slate-700 rounded-xl dark:bg-slate-800 dark:text-white" value={userInfo.doorNumber} onChange={e => setUserInfo({...userInfo, doorNumber: e.target.value})} />
-                              </div>
-                          </div>
-                          <div className="mb-3">
-                              <input type="text" placeholder="Andar, Bloco, Lote (Opcional)" className="w-full p-3 border dark:border-slate-700 rounded-xl dark:bg-slate-800 dark:text-white" value={userInfo.addressExtra || ''} onChange={e => setUserInfo({...userInfo, addressExtra: e.target.value})} />
-                          </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            <input type="text" placeholder="Localidade *" className="w-full p-3 border dark:border-slate-700 rounded-xl dark:bg-slate-800 dark:text-white" value={userInfo.city} onChange={e => setUserInfo({...userInfo, city: e.target.value})} />
-                            <input type="text" placeholder="Cód. Postal *" className="w-full p-3 border dark:border-slate-700 rounded-xl dark:bg-slate-800 dark:text-white" value={userInfo.zip} onChange={e => setUserInfo({...userInfo, zip: e.target.value})} />
-                          </div>
-                      </div>
+                      <CheckoutAddressFields value={userInfo} onChange={patch => setUserInfo(previous => ({ ...previous, ...patch }))} />
                   ) : (
                       <div className="bg-green-50 dark:bg-green-900/20 p-4 rounded-xl border border-green-200 dark:border-green-800 animate-fade-in">
                           <div className="flex items-start gap-3">

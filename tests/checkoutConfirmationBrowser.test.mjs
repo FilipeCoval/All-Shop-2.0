@@ -62,6 +62,50 @@ try{
   assert.deepEqual(errors,[]);
   await context.close();
  }
+ // Exercise the real shipping checkout, not just the address component.
+ for(const [name,width,query] of [['desktop',1440,''],['mobile',390,''],['pwa',390,'?standalone'],['native',390,'?native']]){
+  const context=await browser.newContext({viewport:{width,height:900}});
+  const lookups=[];
+  await context.route('**/*',route=>{
+   const url=route.request().url();
+   if(url.startsWith('http://127.0.0.1:5180'))return route.continue();
+   if(url.startsWith('https://json.geoapi.pt/codigo_postal/')){
+    lookups.push(url);
+    return route.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{CP:'2400-135',Localidade:'Leiria',Concelho:'Leiria',partes:[{'Artéria':'Travessa da Escola Técnica'}]}});
+   }
+   return route.abort();
+  });
+  if(name==='pwa')await context.addInitScript(()=>{const original=matchMedia.bind(window);window.matchMedia=q=>q==='(display-mode: standalone)'?{...original(q),matches:true}:original(q);Object.defineProperty(navigator,'standalone',{value:true});});
+  const page=await context.newPage();
+  await page.goto('http://127.0.0.1:5180/__checkout-test'+query);
+  await page.getByRole('button',{name:'Continuar Compra'}).click();
+  await page.getByRole('button',{name:'Envio CTT'}).click();
+  await page.getByPlaceholder('Nome Completo *').fill('Cliente fictício');
+  await page.getByPlaceholder('Email *').fill('test@example.invalid');
+  await page.getByPlaceholder('Telemóvel *').fill('912345678');
+  await page.getByLabel('Código postal *',{exact:true}).fill('2400135');
+  await page.getByText('Código postal encontrado · Leiria',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Localidade *',{exact:true}).inputValue(),'Leiria');
+  await page.getByRole('button',{name:'Travessa da Escola Técnica',exact:true}).click();
+  await page.getByLabel('N.º de porta *',{exact:true}).fill('25');
+  await page.getByLabel('Andar, bloco, lote (opcional)',{exact:true}).fill('2.º esquerdo');
+  assert.equal(lookups.length,1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.screenshot({path:'.tools/checkout-address-'+name+'.png',fullPage:true});
+  await page.getByRole('button',{name:'Continuar Compra'}).click();
+  const confirm=page.getByRole('button',{name:'Confirmar encomenda',exact:true});
+  assert.equal(await confirm.count(),1);
+  assert.equal(await page.getByRole('link',{name:/Continuar pelo/}).count(),0);
+  await confirm.click();
+  await page.getByRole('heading',{name:'Encomenda confirmada'}).waitFor();
+  const calls=await page.evaluate(()=>window.checkoutCalls);
+  assert.equal(calls.length,1);
+  const info=calls[0].order.shippingInfo;
+  for(const [key,value] of Object.entries({zip:'2400-135',city:'Leiria',street:'Travessa da Escola Técnica',doorNumber:'25',addressExtra:'2.º esquerdo',deliveryMethod:'Shipping'}))assert.equal(info[key],value,key);
+  assert.equal(calls[0].order.status,'Processamento');
+  assert.equal(calls[0].draft,false);
+  await context.close();
+ }
  const context=await browser.newContext({viewport:{width:390,height:900}});
  await context.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:5180')?route.continue():route.abort());
  const page=await context.newPage();
