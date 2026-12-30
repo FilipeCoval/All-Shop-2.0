@@ -1,3 +1,4 @@
+import { variantLabel } from '../domain/variantLabel.js';
 import { withFilamentImageCutout } from '../domain/filamentImageOverrides.js';
 import { storeImage, storeImageSet } from '../domain/storeImages.js';
 import { STORE_ORIGIN, productPath, validProductId } from '../domain/storeRoutes.js';
@@ -92,7 +93,7 @@ export function renderProductHtml(template: string, product: Product, variantNam
   const imageSet = storeImageSet(image);
   const content = '<main class="max-w-6xl mx-auto p-6"><a href="/">All-Shop</a><h1 class="text-2xl font-bold">' + escapeHtml(product.name) + '</h1><img class="max-w-xs" src="' + escapeHtml(renderImage) + '" fetchpriority="high" decoding="async"' + (imageSet ? ' srcset="' + escapeHtml(imageSet) + '" sizes="(max-width: 640px) 90vw, 600px"' : '') + ' alt="' + escapeHtml(product.name) + '"><p>' + escapeHtml(priceDisplay) + '</p><p>' + escapeHtml(summary) + '</p>' +
     (selected ? '<p>' + escapeHtml(selected.name + ' — ' + availability(selected.stock ?? 0)) + '</p>' : !variants.length ? '<p>' + escapeHtml(availability(product.stock)) + '</p>' : '') +
-    (variants.length ? '<ul>' + variants.map(v => '<li><a href="' + escapeHtml(variantUrl(product, v.name)+(excluded?'&region_id='+MERCHANT_ISLAND_REGION:'')) + '">' + escapeHtml(v.name) + '</a> — ' + escapeHtml(currency(v.price)) + ' — ' + escapeHtml(availability(v.stock ?? 0)) + '</li>').join('') + '</ul>' : '') +
+    (variants.length ? '<ul>' + variants.map(v => '<li><a href="' + escapeHtml(variantUrl(product, v.name)+(excluded?'&region_id='+MERCHANT_ISLAND_REGION:'')) + '">' + escapeHtml(variantLabel(v)) + '</a> — ' + escapeHtml(currency(v.price)) + ' — ' + escapeHtml(availability(v.stock ?? 0)) + '</li>').join('') + '</ul>' : '') +
     '<p>' + escapeHtml(MAINLAND_ONLY_MESSAGE) + '</p>' + (excluded ? '<p>Produto indisponível para entrega na região selecionada.</p>' : '<p>Envio normal: ' + escapeHtml(currency(STANDARD_SHIPPING_COST)) + '; portes grátis para clientes registados a partir de ' + escapeHtml(currency(FREE_SHIPPING_THRESHOLD)) + '. Preparação: 1–3 dias úteis; transporte: 1–3 dias úteis.</p>') + '<p><a href="/#terms">Condições de envio</a> · <a href="/#returns">Trocas e devoluções</a>.</p><nav aria-label="Categorias relacionadas">' + productCatalogPages(product).map(page=>'<a href="'+page.path+'">'+escapeHtml(page.heading)+'</a> ').join('') + '</nav><noscript>Ative JavaScript para escolher opções e utilizar o carrinho.</noscript></main>';
   return template.replace(/<!-- SEO & Metadata -->[\s\S]*?<!-- Mobile App Standalone Mode -->/, () => head + '\n<!-- Mobile App Standalone Mode -->')
     .replace(/<!-- Open Graph \/ Facebook \/ Telegram -->[\s\S]*?<!-- Favicon & App Icons -->/, '<!-- Favicon & App Icons -->')

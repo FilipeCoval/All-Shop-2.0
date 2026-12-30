@@ -4,6 +4,7 @@ import { effectiveProductPrice } from './productPricing.js';
 import { effectiveProductAvailability } from './productAvailability.js';
 import { STANDARD_SHIPPING_COST, isExcludedMerchantRegion, MERCHANT_ISLAND_REGION } from './shipping.js';
 import { publicProductSummary } from './productPresentation.js';
+import { variantLabel } from './variantLabel.js';
 
 export const HOME_TITLE = 'Filamentos 3D, TV Boxes e Eletrónica | All-Shop';
 export const HOME_DESCRIPTION = 'Loja online em Portugal de filamentos para impressão 3D, TV Boxes, cabos, carregadores e acessórios de eletrónica. Consulte os preços e a disponibilidade.';
@@ -24,7 +25,7 @@ export function absoluteImage(value: unknown): string | undefined {
 }
 
 export function productMetadata(product: Product, variant?: ProductVariant) {
-  const name = product.name + (variant ? ' — ' + variant.name : '');
+  const name = product.name + (variant ? ' — ' + variantLabel(variant) : '');
   const raw = productDescription(product, variant);
   const description = raw.length > 160 ? raw.slice(0, 157).replace(/\s+\S*$/, '') + '…' : raw;
   return { title: name + ' | All-Shop', description, image: absoluteImage(variant?.image) || absoluteImage(product.image) || SHARE_IMAGE,
@@ -104,12 +105,12 @@ export function productStructuredData(product: Product, reviews: readonly { rati
       const url = regionalUrl(variantUrl(product, variant.name));
       const variantImage = absoluteImage(variant.image) || image;
       return {
-        '@type': 'Product', '@id': url + '#product', name: product.name + ' — ' + variant.name,
+        '@type': 'Product', '@id': url + '#product', name: product.name + ' — ' + variantLabel(variant),
         description: productDescription(product, variant), url,
         ...identifiers(variant,String(product.id) + '-' + encodeURIComponent(variant.name)),
         ...(variantImage ? { image: variantImage } : {}),
         ...(brand ? { brand: { '@type': 'Brand', name: brand } } : {}),
-        ...(dimension ? { [dimension]: variant.name } : {}),
+        ...(dimension ? { [dimension]: variantLabel(variant) } : {}),
         offers: offer(product, url, variant, region)
       };
     })

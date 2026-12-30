@@ -8,6 +8,7 @@ import { withFilamentImageCutout } from '../domain/filamentImageOverrides.js';
 import { storeImage } from '../domain/storeImages.js';
 import { escapeHtml } from './publicSeo.js';
 import { MERCHANT_ISLAND_REGION } from '../domain/shipping.js';
+import { variantLabel } from '../domain/variantLabel.js';
 
 const clean = (value: unknown) => typeof value === 'string'
   ? value.replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '').replace(/\s+/g,' ').trim() : '';
@@ -19,7 +20,7 @@ const length = /^\d+(?:[.,]\d+)?\s*(?:m|metros?|cm|mm)$/;
 const option = (name:string, value:string) => '<g:variant_option>' + tag('name',name) + tag('value',value) + '</g:variant_option>';
 function dimensions(product:Product, variant:ProductVariant) {
   const values = product.variants!.map(v=>normalized(clean(v.name)));
-  const value = clean(variant.name);
+  const value = clean(variantLabel(variant));
   const parts = value.split('|').map(v=>v.trim());
   if (parts.length === 2 && color.test(normalized(parts[1])) &&
       values.every(v=>v.split('|').length===2 && color.test(v.split('|')[1].trim()))) {
@@ -54,7 +55,7 @@ export function merchantFeed(products: readonly Product[], now = Date.now()) {
     for (const variant of variants) {
       const id = merchantItemId(product,variant);
       const name = clean(product.name);
-      const variantName = clean(variant?.name);
+      const variantName = clean(variantLabel(variant));
       const dim = variant ? dimensions(product,variant) : undefined;
       // Do not substitute the parent photo for a different colour.
       const image = imageLink(variant?.image) || (!dim?.color ? imageLink(product.image) : undefined);

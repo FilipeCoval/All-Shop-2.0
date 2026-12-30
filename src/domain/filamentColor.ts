@@ -13,8 +13,9 @@ export const storedItemOption = (item: Record<string, any>) => optionText(item.s
 export const storedItemColor = (item: Record<string, any>) => isFilament(item.name)
   ? storedItemOption(item) || optionText(item.color) || optionText(item.colour) || optionText(item.cor) : '';
 export function orderItemOptionLabel(item: Record<string, any>): string {
-  const color = storedItemColor(item);
-  const option = storedItemOption(item);
+  const label = optionText(item.selectedVariantLabel);
+  const color = label || storedItemColor(item);
+  const option = label || storedItemOption(item);
   return isFilament(item.name) ? (color ? 'Cor: ' + color : 'Cor não indicada') : (option ? 'Opção: ' + option : 'Sem variante');
 }
 export const canConfirmOrderColor = (order: Record<string, any>) =>

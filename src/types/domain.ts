@@ -1,5 +1,6 @@
 export interface ProductVariant {
   name: string;
+  displayName?: string;
   price: number;
   originalPrice?: number | null;
   image?: string;

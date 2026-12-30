@@ -1,3 +1,4 @@
+import { variantLabel } from '../src/domain/variantLabel';
 import { loyaltyProfileRequest } from '../services/api';
 import { storeImage, storeImageSet } from '../src/domain/storeImages';
 
@@ -475,7 +476,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                           className={`flex min-h-16 items-center justify-between gap-3 rounded-xl border-2 px-4 py-3 text-left transition-all ${isSelected ? 'border-orange-500 bg-orange-50 text-orange-950 ring-4 ring-orange-500/10 dark:bg-orange-950/30 dark:text-orange-100' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'} ${isSoldOut && !canReserveVariant ? 'cursor-not-allowed opacity-45' : ''}`}
                         >
                           <span>
-                            <span className="block text-sm font-bold">{variant.name}</span>
+                            <span className="block text-sm font-bold">{variantLabel(variant)}</span>
                             <span className={`mt-0.5 block text-[11px] font-semibold ${isSoldOut && !canReserveVariant ? 'text-red-500' : canReserveVariant ? 'text-orange-600 dark:text-orange-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{excludedRegion ? 'Indisponível nesta região' : canReserveVariant ? `Pré-reserva · ${variantPreorderRemaining} vaga${variantPreorderRemaining === 1 ? '' : 's'}` : isSoldOut ? 'Esgotado' : variantStock === 999 ? 'Disponível' : `${variantStock} em stock`}</span>
                           </span>
                           <span className="text-right"><span className="block text-sm font-extrabold">{formatCurrency(variant.price)}</span>{Number(variant.originalPrice ?? 0) > Number(variant.price) && <span className="mt-0.5 block text-[10px] font-semibold text-slate-400 line-through">{formatCurrency(Number(variant.originalPrice))}</span>}</span>
@@ -483,7 +484,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
                       );
                     })}
                   </div>
-                  {selectedVariant && <div className="mt-3 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-950 dark:border-orange-900/70 dark:bg-orange-950/25 dark:text-orange-100"><strong className="block">Versão escolhida: {selectedVariant.name}</strong><span className="mt-1 block text-xs leading-relaxed text-orange-800 dark:text-orange-200/80">{variantDescription || 'Esta versão ficará identificada no carrinho, na encomenda e na fatura.'}</span>{variantFeatures.length > 0 && <ul className="mt-3 grid gap-1.5 text-xs text-orange-900 dark:text-orange-100 sm:grid-cols-2">{variantFeatures.map((feature, index) => <li key={`${feature}-${index}`} className="flex items-start gap-1.5"><Check size={13} className="mt-0.5 shrink-0" />{feature}</li>)}</ul>}</div>}
+                  {selectedVariant && <div className="mt-3 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-950 dark:border-orange-900/70 dark:bg-orange-950/25 dark:text-orange-100"><strong className="block">Versão escolhida: {variantLabel(selectedVariant)}</strong><span className="mt-1 block text-xs leading-relaxed text-orange-800 dark:text-orange-200/80">{variantDescription || 'Esta versão ficará identificada no carrinho, na encomenda e na fatura.'}</span>{variantFeatures.length > 0 && <ul className="mt-3 grid gap-1.5 text-xs text-orange-900 dark:text-orange-100 sm:grid-cols-2">{variantFeatures.map((feature, index) => <li key={`${feature}-${index}`} className="flex items-start gap-1.5"><Check size={13} className="mt-0.5 shrink-0" />{feature}</li>)}</ul>}</div>}
                 </div>
               )}
 
@@ -641,7 +642,7 @@ const ProductDetails: React.FC<ProductDetailsProps> = ({
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 shadow-[0_-12px_40px_-22px_rgba(15,23,42,0.45)] backdrop-blur-xl dark:border-slate-700 dark:bg-slate-950/95 md:hidden">
         <div className="mx-auto flex max-w-7xl items-center gap-3">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[11px] font-semibold text-slate-500 dark:text-slate-400">{selectedVariantName || product.name}</p>
+            <p className="truncate text-[11px] font-semibold text-slate-500 dark:text-slate-400">{variantLabel(selectedVariant) || product.name}</p>
             <p className="text-xl font-black text-slate-950 dark:text-white">{formatCurrency(currentPrice)}</p>
           </div>
           <button type="button" onClick={handleAddToCart} disabled={buyButtonDisabled} className={`flex min-w-[11rem] items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-extrabold ${buyButtonDisabled ? 'bg-slate-200 text-slate-400 dark:bg-slate-700' : 'bg-orange-500 text-white'}`}>

@@ -208,4 +208,14 @@ seed();documents.set('orders/AS-123456',pending);documents.set('products_invento
 conflict=()=>documents.set('orders/AS-123456',{...pending,status:'Enviado'});
 await assert.rejects(releasePendingSerials(database,ref('orders/AS-123456') as any,'AS-123456',actor),/expedição/);
 assert.equal(documents.get('products_inventory/lot').units[0].status,'SOLD','Race with shipping must roll back migration');
-console.log('Quantity-only orders: checkout, idempotency, oversell protection, manual serial selection, cancellation, timer isolation and guarded migration passed.');
+seed();
+documents.set('products_public/6', {name:'Filamento ELEGOO PLA Silk',price:15.49,stock:3,variants:[{name:'Dourado Silk',displayName:'Gold',price:15.49,stock:3}]});
+documents.get('products_inventory/lot').variant='Dourado Silk';
+const labelled=await call('AS-999999',1,{items:[{productId:6,quantity:1,selectedVariant:'Dourado Silk',selectedVariantLabel:'Spoofed'}]});
+assert.equal(labelled.code,200);
+assert.equal(documents.get('orders/AS-999999').items[0].selectedVariant,'Dourado Silk','Reservation identity stays stable');
+assert.equal(documents.get('orders/AS-999999').items[0].selectedVariantLabel,'Gold','Display label comes from server catalog');
+assert.equal(documents.get('products_inventory/lot').quantitySold,0);
+assert.equal(documents.get('products_inventory/lot').reserved,1);
+assert.equal((await call('AS-999999',1)).code,200,'Same order remains idempotent');
+console.log('Quantity-only orders: checkout, idempotency, oversell protection, canonical display labels, manual serial selection, cancellation, timer isolation and guarded migration passed.');

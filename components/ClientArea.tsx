@@ -1027,7 +1027,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                                                 <img src={typeof item === 'object' ? (item.image || publicProducts.find(p => p.id === item.productId)?.image || LOGO_URL) : LOGO_URL} className="w-16 h-16 object-cover rounded-md bg-gray-100 dark:bg-gray-700" />
                                                 <div className="flex-1">
                                                     <p className="font-bold text-sm text-gray-800 dark:text-white">{typeof item === 'object' ? item.name : item}</p>
-                                                    {typeof item === 'object' && item.selectedVariant && <p className="text-xs text-gray-500 dark:text-gray-400">{item.selectedVariant}</p>}
+                                                    {typeof item === 'object' && item.selectedVariant && <p className="text-xs text-gray-500 dark:text-gray-400">{item.selectedVariantLabel || item.selectedVariant}</p>}
                                                 </div>
                                                 <div className="text-right">
                                                     <p className="font-bold text-sm text-gray-900 dark:text-white">{typeof item === 'object' ? formatCurrency(item.price * item.quantity) : ''}</p>

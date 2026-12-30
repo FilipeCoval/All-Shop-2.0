@@ -60,7 +60,7 @@ export function formatTelegramOrderItem(item: unknown, includePrice = false): st
   const quantity = Math.max(1, Number(line.quantity) || 1);
   const isFilament = isFilamentName(name);
   const color = storedItemColor(line);
-  const option = storedItemOption(line);
+  const option = telegramText(line.selectedVariantLabel, 120) || storedItemOption(line);
   const detail = isFilament
     ? (option || color ? `\n   🎨 Cor: ${option || color}` : '\n   ⚠️ Cor não indicada — verificar no painel')
     : (option ? `\n   Opção: ${option}` : '');

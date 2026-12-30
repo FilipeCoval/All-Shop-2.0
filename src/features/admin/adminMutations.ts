@@ -69,6 +69,7 @@ export const cancelPreorder = (orderId: string) => callAdminApi(adminApiPath('or
 export const deleteCancelledOrder = (orderId: string) => callAdminApi(adminApiPath('orders'), { action: 'delete_cancelled_order', orderId });
 export const reviewOrderRequest = (orderId: string, requestKind: 'cancellation' | 'return', decision: 'approve' | 'reject', reviewNote = '') => callAdminApi(adminApiPath('orders'), { action: 'review_request', orderId, requestKind, decision, reviewNote });
 export const saveCatalogProduct = (product: Record<string, unknown>) => callAdminApi(adminApiPath('catalog'), { action: 'save_product', product });
+export const saveVariantPublicText = (productId: number, variantName: string, displayName: string, description: string, features: string[]) => callAdminApi(adminApiPath('catalog'), { action: 'set_variant_label', productId, variantName, displayName, description, features });
 export const reviewCatalogContent = () => callAdminApi(adminApiPath('catalog'), { action: 'review_catalog_content' }, { retryTransient: true });
 export const deleteProductReview = (reviewId: string, productId: number) => callAdminApi(adminApiPath('catalog'), { action: 'delete_review', reviewId, productId });
 export const deleteStoreReview = (reviewId: string) => callAdminApi(adminApiPath('catalog'), { action: 'delete_store_review', reviewId });

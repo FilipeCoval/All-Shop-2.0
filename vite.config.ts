@@ -19,16 +19,14 @@ const adminBuildMetadata = (): Plugin => ({
 });
 
 export default defineConfig({
+    define: { __APP_BUILD_VERSION__: JSON.stringify(adminBuildVersion) },
     plugins: [
       tailwindcss(),
       react(),
       adminBuildMetadata(),
       storeCategoryBootstrap(),
       VitePWA({
-        // Uma atualização automática a meio de um formulário administrativo
-        // pode apagar trabalho ainda não guardado. O utilizador escolhe quando
-        // aplicar a nova versão através do aviso apresentado na interface.
-        registerType: 'prompt',
+        registerType: 'autoUpdate',
         injectRegister: false,
         manifest: false,
         strategies: 'injectManifest',
@@ -36,7 +34,7 @@ export default defineConfig({
         filename: 'sw.ts',
         injectManifest: {
           rollupFormat: 'iife',
-          globIgnores: ['admin.html', 'admin-sw.js', 'admin-build.json', 'assets/admin-*.js', 'assets/admin-*.css', 'assets/AnnualRecap-*.js', 'assets/AnnualRecap-*.css'],
+          globIgnores: ['admin.html', 'admin-sw.js', 'automatic-worker.js', 'admin-build.json', 'assets/admin-*.js', 'assets/admin-*.css', 'assets/AnnualRecap-*.js', 'assets/AnnualRecap-*.css'],
         },
       })
     ],

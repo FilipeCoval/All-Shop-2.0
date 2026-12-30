@@ -2,7 +2,6 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { Download, RefreshCw, X, Smartphone } from 'lucide-react';
 import {
-  applyAllShopPwaUpdate,
   getPwaClientState,
   installAllShopPwa,
   subscribePwaClient,
@@ -12,7 +11,6 @@ import { isNativeAllShopApp } from '../src/native/nativeRuntime';
 const InstallPrompt: React.FC = () => {
   const [isVisible, setIsVisible] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
-  const [updateDismissed, setUpdateDismissed] = useState(false);
   const pwaState = useSyncExternalStore(
     subscribePwaClient,
     getPwaClientState,
@@ -44,7 +42,7 @@ const InstallPrompt: React.FC = () => {
 
   if (isNativeAllShopApp) return null;
 
-  if (pwaState.standalone && pwaState.needRefresh && !updateDismissed) {
+  if (pwaState.needRefresh) {
     return (
       <div className="fixed bottom-4 left-4 right-4 z-[70] bg-white dark:bg-slate-900 p-4 rounded-xl shadow-2xl border border-orange-200 dark:border-slate-700 flex flex-col md:flex-row items-center justify-between gap-4 mb-[env(safe-area-inset-bottom)]" role="status">
         <div className="flex items-center gap-3">
@@ -52,17 +50,12 @@ const InstallPrompt: React.FC = () => {
             <RefreshCw size={24} />
           </div>
           <div>
-            <h3 className="font-bold text-gray-900 dark:text-white leading-tight">Nova versão disponível</h3>
-            <p className="text-xs text-gray-500 dark:text-slate-300 mt-0.5">Atualize quando terminar o que está a fazer.</p>
+            <h3 className="font-bold text-gray-900 dark:text-white leading-tight">A atualizar a loja…</h3>
+            <p className="text-xs text-gray-500 dark:text-slate-300 mt-0.5">A versão mais recente é aplicada automaticamente.</p>
           </div>
         </div>
         <div className="flex items-center gap-2 w-full md:w-auto">
-          <button onClick={() => setUpdateDismissed(true)} className="p-2 text-gray-500 dark:text-slate-300 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800">
-            Mais tarde
-          </button>
-          <button onClick={() => void applyAllShopPwaUpdate()} className="flex-1 md:flex-none bg-orange-500 text-white px-5 py-2.5 rounded-xl font-bold text-sm shadow-md hover:bg-orange-600 transition-all flex items-center justify-center gap-2 active:scale-95">
-            <RefreshCw size={18} /> Atualizar agora
-          </button>
+          <RefreshCw size={18} className="animate-spin" aria-hidden="true" />
         </div>
       </div>
     );
