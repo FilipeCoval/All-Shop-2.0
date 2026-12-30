@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { AdminDashboard } from './AdminDashboard';
 import { AdminLogin } from './AdminLogin';
 import { useAdminAuth } from './useAdminAuth';
+import { IzigoPreviewValidation } from './IzigoPreviewValidation';
 
 interface AdminPageProps {
   storefrontUrl?: string;
@@ -52,6 +53,10 @@ export function AdminPage({ storefrontUrl = '/' }: AdminPageProps) {
         onToggleDarkMode={() => setIsDarkMode((current) => !current)}
       />
     );
+  }
+
+  if (new URLSearchParams(window.location.search).get('izigo-preview') === '1') {
+    return <IzigoPreviewValidation email={auth.user.email ?? 'Administrador'} onLogout={auth.logout} />;
   }
 
   return (

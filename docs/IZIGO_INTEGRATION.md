@@ -88,4 +88,21 @@ O teste cria uma identidade administrativa apenas no emulador e configura as lis
 
 ## Publicação e produção
 
+### Preview Vercel isolado
+
+Foi preparado um fluxo administrativo em `/admin?izigo-preview=1`. Usa o login administrativo normal. A página verifica a ligação Firestore e o modo IziGO pelo servidor e permite preparar um destinatário fictício, criar o envio simulado, obter o PDF e testar recolha/anulação. Os dados fictícios ficam em `izigo_preview_orders`; os envios em `izigo_shipments`, com prefixo `test_`. Não cria documentos na coleção `orders` nem altera o stock da loja.
+
+A criação destes dados exige simultaneamente `VERCEL_ENV=preview`, chave IziGO de testes, `IZIGO_MODE=test` e `IZIGO_PREVIEW_VALIDATION_ENABLED=true`. A rota continua a exigir um token Firebase válido com UID e e-mail administrativos autorizados. Este fluxo não cria contas, tokens de acesso ou exceções à autenticação.
+
+Variáveis configuradas exclusivamente para **Preview** e para a branch `codex/izigo-integration`:
+
+- `IZIGO_MODE=test`
+- `IZIGO_API_KEY`: segredo de testes fornecido pela IziGO, guardado como Secret
+- `IZIGO_API_BASE_URL=https://izigo-backend-1.onrender.com/v1`
+- `IZIGO_PREVIEW_VALIDATION_ENABLED=true`
+
+As credenciais `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` e `FIREBASE_PRIVATE_KEY` já existem no ambiente Preview. São partilhadas com o projeto Firebase da loja, razão pela qual a validação usa uma coleção separada. A configuração Production da Vercel não foi alterada. O timeout administrativo mantém 120 segundos; o cliente IziGO usa 110 segundos. `.vercelignore` impede o envio de ficheiros de ambiente, artefactos locais e ferramentas do workspace por uma publicação via CLI.
+
+A validação alojada exige passar pela proteção do deployment da Vercel e iniciar sessão com uma conta administrativa existente. As credenciais do utilizador não são guardadas no código nem nos testes. A disponibilidade do deployment e a configuração não substituem a validação final das ações numa sessão autenticada.
+
 O código está na branch de integração no GitHub; não foi juntado à `main` nem publicado em produção. A validação autenticada local não substitui a futura confirmação das variáveis de ambiente, limites de duração e permissões no alojamento real. Antes de ativar envios reais, confirmar com a IziGO os testes, termos, conta, transportadoras e morada; obter a chave de produção e definir `IZIGO_MODE=live` explicitamente apenas no servidor de produção. Fazer o primeiro envio real acompanhado conforme o guia. A troca para produção não foi efetuada nesta tarefa.

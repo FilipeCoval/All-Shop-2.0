@@ -14,12 +14,31 @@ export function createShippingHandler(dependencies = { getDatabase: getAdminDb, 
     const { mode } = dependencies.config();
     const body = request.body || {};
     const action = String(body.action || '');
+    const previewEnabled = process.env.VERCEL_ENV === 'preview' && mode === 'test' && process.env.IZIGO_PREVIEW_VALIDATION_ENABLED === 'true';
+    if (action === 'preview_status' || action === 'preview_start') {
+      if (!previewEnabled) throw new ApiError(403, 'A validação isolada exige um Preview Vercel com a chave de testes e a configuração de validação ativa.');
+      const previews = database.collection('izigo_preview_orders');
+      if (action === 'preview_status') {
+        await previews.limit(1).get();
+        return response.json({ success: true, mode, preview: true, firebase: 'connected', orderCollection: 'izigo_preview_orders', productionOrdersChanged: false });
+      }
+      const orderId = `IZG-PREVIEW-${randomUUID()}`;
+      await previews.doc(orderId).create({
+        id: orderId, status: 'Pago', createdBy: admin.uid, createdAt: new Date().toISOString(),
+        shippingInfo: { name: 'All-Shop Teste API', street: 'Avenida da Liberdade', doorNumber: '100', zip: '1250-146', city: 'Lisboa', phone: '912345678', deliveryMethod: 'Shipping', paymentMethod: 'MB WAY' },
+      });
+      return response.json({ success: true, mode, orderId, preview: true });
+    }
     if (!['load', 'create', 'label', 'pickup', 'close', 'cancel', 'discard_draft'].includes(action)) throw new ApiError(400, 'Operação de envio inválida.');
     const orderId = String(body.orderId || '').replace(/^#+/, '');
     if (!orderId || orderId.includes('/') || orderId.length > 100) throw new ApiError(400, 'Referência de encomenda inválida.');
-    const candidates = await Promise.all([database.collection('orders').doc(orderId).get(), database.collection('orders').doc(`#${orderId}`).get()]);
+    const previewOrder = orderId.startsWith('IZG-PREVIEW-');
+    if (previewOrder && !previewEnabled) throw new ApiError(403, 'Os dados de validação só estão disponíveis no Preview em modo de testes.');
+    const candidates = previewOrder
+      ? [await database.collection('izigo_preview_orders').doc(orderId).get()]
+      : await Promise.all([database.collection('orders').doc(orderId).get(), database.collection('orders').doc(`#${orderId}`).get()]);
     let matches = candidates.filter((item) => item.exists);
-    if (!matches.length) matches = (await database.collection('orders').where('id', 'in', [orderId, `#${orderId}`]).limit(2).get()).docs;
+    if (!matches.length && !previewOrder) matches = (await database.collection('orders').where('id', 'in', [orderId, `#${orderId}`]).limit(2).get()).docs;
     if (matches.length !== 1) throw new ApiError(409, 'Encomenda não encontrada ou referência duplicada.');
     const order = matches[0];
     const jobRef = database.collection('izigo_shipments').doc(`${mode}_${order.id}`);

@@ -1,0 +1,8 @@
+.git/
+.tools/
+.vercel/
+.env*
+node_modules/
+dist/
+dist-admin/
+*-debug.log

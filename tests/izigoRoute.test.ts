@@ -7,11 +7,12 @@ const clone = (value: any) => value === undefined ? undefined : structuredClone(
 const doc = (path: string): any => ({
   id: path.split('/').pop(), path,
   get: async () => ({ exists: records.has(path), id: path.split('/').pop(), ref: doc(path), data: () => clone(records.get(path)) }),
+  create: async (value: any) => { assert.equal(records.has(path), false); records.set(path, clone(value)); },
   update: async (value: any) => { records.set(path, { ...records.get(path), ...clone(value) }); },
 });
 let transactions: Promise<any> = Promise.resolve();
 const database = {
-  collection: (collection: string) => ({ doc: (id: string) => doc(`${collection}/${id}`) }),
+  collection: (collection: string) => ({ doc: (id: string) => doc(`${collection}/${id}`), limit: () => ({ get: async () => ({ empty: true }) }) }),
   runTransaction: (operation: any) => {
     const next = transactions.then(() => operation({
       get: (ref: any) => ref.get(), set: (ref: any, value: any) => records.set(ref.path, clone(value)),
@@ -82,4 +83,29 @@ const concurrent = await Promise.all([request('create'), request('create')]);
 assert.ok(concurrent.some((result) => result.status === 200));
 assert.ok(concurrent.every((result) => [200, 409].includes(result.status)));
 assert.equal(calls.length - beforeConcurrent, 1, 'Concurrent create submits only once');
+const previousVercelEnv = process.env.VERCEL_ENV;
+const previousValidation = process.env.IZIGO_PREVIEW_VALIDATION_ENABLED;
+try {
+  process.env.VERCEL_ENV = 'production'; process.env.IZIGO_PREVIEW_VALIDATION_ENABLED = 'true';
+  assert.equal((await request('preview_start')).status, 403, 'Preview fixture forbidden in production');
+  process.env.VERCEL_ENV = 'preview'; process.env.IZIGO_PREVIEW_VALIDATION_ENABLED = 'false';
+  assert.equal((await request('preview_start')).status, 403, 'Preview fixture requires explicit enablement');
+  process.env.IZIGO_PREVIEW_VALIDATION_ENABLED = 'true';
+  assert.equal((await request('preview_status')).body.firebase, 'connected');
+  const before = clone(records.get('orders/TEST'));
+  const prepared = await request('preview_start');
+  assert.equal(prepared.status, 200);
+  const previewId = prepared.body.orderId;
+  assert.match(previewId, /^IZG-PREVIEW-/);
+  assert.ok(records.has(`izigo_preview_orders/${previewId}`));
+  assert.equal(records.has(`orders/${previewId}`), false, 'Fixture never enters the store order history');
+  assert.equal((await request('create', { orderId: previewId })).status, 200);
+  assert.equal(calls[calls.length - 1].body.destinatario.nome, 'All-Shop Teste API');
+  assert.deepEqual(records.get('orders/TEST'), before);
+  process.env.VERCEL_ENV = 'production';
+  assert.equal((await request('load', { orderId: previewId })).status, 403);
+} finally {
+  if (previousVercelEnv === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = previousVercelEnv;
+  if (previousValidation === undefined) delete process.env.IZIGO_PREVIEW_VALIDATION_ENABLED; else process.env.IZIGO_PREVIEW_VALIDATION_ENABLED = previousValidation;
+}
 console.log('IziGO route auth, durable recovery and uncertain-operation protection passed.');
