@@ -25,18 +25,16 @@ try{
   await click('Continuar Compra');await click('Levantar na Loja');
   await fill('Nome Completo *','Cliente fictício');await fill('Email *','test@example.invalid');await fill('Telemóvel *','000000000');
   await click('Continuar Compra');
-  assert.ok(button('Confirmar encomenda no site'));assert.ok(button('Enviar via WhatsApp'));assert.ok(button('Enviar via Telegram'));
+  assert.ok(button('Confirmar encomenda'));assert.equal(document.querySelectorAll('a[href*="wa.me"],a[href*="t.me"]').length,0);
   assert.match(document.body.textContent,/Total a pagar/);
  }
  await prepare('direct');
- const b=button('Confirmar encomenda no site');
+ const b=button('Confirmar encomenda');
  await act(async()=>{b.click();b.click();await new Promise(r=>setTimeout(r,25));});
  assert.equal(calls.length,1);
- await act(async()=>{button('Confirmar encomenda no site').click();await new Promise(r=>setTimeout(r,25));});
+ await act(async()=>{button('Confirmar encomenda').click();await new Promise(r=>setTimeout(r,25));});
  assert.equal(calls.length,2);assert.equal(calls[0].order.id,calls[1].order.id);assert.equal(calls[1].order.total,25);assert.equal(calls[1].order.items[0].selectedVariant,'Preto');
- assert.deepEqual(calls.map(c=>c.draft),[false,false]);assert.match(document.body.textContent,/Pedido Registado!/);
- for(const platform of ['WhatsApp','Telegram']){
-  calls=[];await prepare(platform);await act(async()=>{button('Enviar via '+platform).click();await new Promise(r=>setTimeout(r,25));});assert.equal(calls.length,1);assert.equal(calls[0].draft,true);assert.equal(calls[0].order.status,'A confirmar');
- }
- console.log('Direct checkout DOM: direct payment summary, double-click guard, retry same reference, success and both messaging paths OK (mock checkout).');
+ assert.deepEqual(calls.map(c=>c.draft),[false,false]);assert.match(document.body.textContent,/Encomenda confirmada/);
+ assert.equal(document.querySelectorAll('a[href*="wa.me"],a[href*="t.me"]').length,2);
+ console.log('Checkout DOM: single confirmation, duplicate-click guard, retry same reference and messaging only after creation passed (mock checkout).');
 }finally{await act(async()=>root.unmount());await server.close();dom.window.close();}

@@ -62,6 +62,9 @@ const call=async(id='AS-123456',quantity=1,extra:any={})=>{
 seed();
 const before=structuredClone(documents.get('products_inventory/lot'));
 assert.equal((await call()).code,200);
+assert.equal(documents.get('orders/AS-123456').status,'Processamento','A confirmed website order is not a paid order');
+assert.equal(notices,1,'Admin notification does not depend on a customer sending a message');
+assert.equal(telegramNotices,1,'Store Telegram notification is dispatched at website confirmation');
 const receiptPath = 'loyalty_checkout_receipts_v1/AS-123456';
 const receipt = documents.get(receiptPath);
 assert.equal(receipt.userId, 'customer');
