@@ -22,4 +22,6 @@ A APK usa `webDir: dist`, sem servidor remoto configurado. Precisa de uma nova b
 
 ## Publicação
 
-Validar primeiro no preview. O preview usa a mesma base Firebase da loja: não criar encomendas reais para este teste. A IziGO deve manter a chave de testes e `IZIGO_MODE=test`. A produção e a `main` não são alteradas pela preparação do preview.
+Validar primeiro no preview. O preview usa a mesma base Firebase da loja: não criar encomendas reais para este teste. A IziGO deve manter a chave de testes e `IZIGO_MODE=test`.
+
+A publicação autorizada do checkout é preparada em `codex/checkout-moradas-release`, a partir de `main`, com os dois commits de checkout/moradas selecionados. Não inclui os módulos de envios da branch `codex/izigo-integration`; estes permanecem no preview de testes. A confirmação de uma encomenda não cria envios IziGO. A publicação do site não distribui uma nova APK.
