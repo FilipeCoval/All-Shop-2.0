@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { buildIzigoRequest, izigoConfig, izigoCall, IzigoError } from '../src/server/izigo.js';
+const order = { status: 'Pago', shippingInfo: { name: 'Cliente de teste', street: 'Rua de Testes', doorNumber: '1', city: 'Lisboa', zip: '1250-146', phone: '+351 912 345 678' } };
+const payload = buildIzigoRequest('test/orders/abc', order, 'CTT', 2, 1);
+assert.match(payload.referencia, /^[a-f0-9]{16}$/);
+assert.equal(payload.referencia, buildIzigoRequest('test/orders/abc', order, 'DPD', 3, 1).referencia);
+assert.notEqual(payload.referencia, buildIzigoRequest('test/orders/def', order, 'CTT', 2, 1).referencia);
+assert.equal(payload.destinatario.telefone, '912345678');
+assert.equal(payload.recolha, 'depois');
+assert.equal(buildIzigoRequest('x', order, 'DPD', 1, 1).recolha, 'agora');
+for (const [weight, volumes] of [[0, 1], [NaN, 1], [31, 1], [1, 0], [1, 100], [1, 1.5]]) assert.throws(() => buildIzigoRequest('x', order, 'CTT', weight, volumes));
+for (const patch of [{ status: 'Cancelado' }, { awaitingCustomerConfirmation: true }, { amendmentPayment: { due: 1 } }, { preorder: { kind: 'PREORDER', status: 'DEPOSIT_RECEIVED' } }, { cancellationRequest: { status: 'Pendente' } }]) assert.throws(() => buildIzigoRequest('x', { ...order, ...patch }, 'CTT', 1, 1));
+for (const patch of [{ deliveryMethod: 'Pickup' }, { paymentMethod: 'Cobrança' }, { zip: '12345' }, { name: 'x'.repeat(61) }, { street: 'x'.repeat(60) }, { phone: '123' }]) assert.throws(() => buildIzigoRequest('x', { ...order, shippingInfo: { ...order.shippingInfo, ...patch } }, 'CTT', 1, 1));
+const islands = { ...order, shippingInfo: { ...order.shippingInfo, zip: '9000-001' } };
+assert.throws(() => buildIzigoRequest('x', islands, 'DPD', 1, 1));
+assert.throws(() => buildIzigoRequest('x', islands, 'CTT', 1, 2));
+assert.doesNotThrow(() => buildIzigoRequest('x', islands, 'CTT', 1, 1));
+assert.doesNotThrow(() => buildIzigoRequest('x', { ...order, shippingInfo: { ...order.shippingInfo, zip: '8000-001', city: 'Faro' } }, 'DPD', 1, 1));
+assert.throws(() => izigoConfig({ IZIGO_API_KEY: 'izg_live_secret' }));
+assert.equal(izigoConfig({ IZIGO_API_KEY: 'izg_test_dummy' }).mode, 'test');
+const original = process.env.IZIGO_API_KEY;
+process.env.IZIGO_API_KEY = 'izg_test_dummy';
+try {
+  let calls = 0;
+  await assert.rejects(() => izigoCall('/criar-envio', payload, false, (async () => { calls++; throw new Error('timeout'); }) as typeof fetch), (error: unknown) => error instanceof IzigoError && error.uncertain);
+  assert.equal(calls, 1, 'No automatic retry after a timeout');
+  await assert.rejects(() => izigoCall('/marcar-recolha', {}, false, (async () => new Response(JSON.stringify({ erro: { codigo: 'resultado_incerto', mensagem: 'Por confirmar' } }), { status: 504 })) as typeof fetch), (error: unknown) => error instanceof IzigoError && error.code === 'resultado_incerto' && error.uncertain);
+  await assert.rejects(() => izigoCall('/etiqueta/test', undefined, true, (async () => new Response('<html>bad gateway</html>')) as typeof fetch), /PDF/);
+} finally { if (original === undefined) delete process.env.IZIGO_API_KEY; else process.env.IZIGO_API_KEY = original; }
+console.log('IziGO validation and uncertainty tests passed.');

@@ -43,6 +43,10 @@ async function callAdminApi(path: string, body: Record<string, unknown>, options
 
 export const adminMutationsAvailable = import.meta.env.PROD || import.meta.env.VITE_ADMIN_API_ENABLED === 'true';
 
+// Recollection and closing must never inherit automatic transient retries.
+export const izigoOperation = (orderId: string, action: string, data: Record<string, unknown> = {}) =>
+  callAdminApi('/api/admin?resource=shipping', { ...data, action, orderId });
+
 export const loadAfterSales = () => callAdminApi(adminApiPath('orders'), { action: 'after_sales_list' }, { retryTransient: true });
 export const loadTrafficSummary = () => callAdminApi(adminApiPath('traffic'), { action: 'summary' }, { retryTransient: true });
 export const saveAfterSales = (orderId: string, payload: Record<string, unknown>) => callAdminApi(adminApiPath('orders'), { ...payload, action: 'after_sales', orderId }, { retryTransient: true });

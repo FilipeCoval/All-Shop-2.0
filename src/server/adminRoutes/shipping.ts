@@ -1,0 +1,124 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { randomUUID } from 'node:crypto';
+import { ApiError, handleApiError, requireAdmin, requirePost } from '../adminAuth.js';
+import { getAdminDb } from '../firebaseAdmin.js';
+import { buildIzigoRequest, izigoCall, izigoConfig, IzigoError, type IzigoShipment } from '../izigo.js';
+
+export function createShippingHandler(dependencies = { getDatabase: getAdminDb, authenticate: requireAdmin, call: izigoCall, config: izigoConfig }) {
+ return async function handler(request: VercelRequest, response: VercelResponse) {
+  response.setHeader('Cache-Control', 'no-store');
+  if (!requirePost(request, response)) return;
+  try {
+    const database = dependencies.getDatabase();
+    const admin = await dependencies.authenticate(request);
+    const { mode } = dependencies.config();
+    const body = request.body || {};
+    const action = String(body.action || '');
+    if (!['load', 'create', 'label', 'pickup', 'close', 'cancel', 'discard_draft'].includes(action)) throw new ApiError(400, 'Operação de envio inválida.');
+    const orderId = String(body.orderId || '').replace(/^#+/, '');
+    if (!orderId || orderId.includes('/') || orderId.length > 100) throw new ApiError(400, 'Referência de encomenda inválida.');
+    const candidates = await Promise.all([database.collection('orders').doc(orderId).get(), database.collection('orders').doc(`#${orderId}`).get()]);
+    let matches = candidates.filter((item) => item.exists);
+    if (!matches.length) matches = (await database.collection('orders').where('id', 'in', [orderId, `#${orderId}`]).limit(2).get()).docs;
+    if (matches.length !== 1) throw new ApiError(409, 'Encomenda não encontrada ou referência duplicada.');
+    const order = matches[0];
+    const jobRef = database.collection('izigo_shipments').doc(`${mode}_${order.id}`);
+    if (action === 'load') {
+      const job = (await jobRef.get()).data();
+      return response.json({ success: true, mode, job: job || null });
+    }
+    if (action === 'discard_draft') {
+      await database.runTransaction(async (transaction) => {
+        const job = (await transaction.get(jobRef)).data();
+        if (!job?.canDiscard || job.shipment || job.operation) throw new ApiError(409, 'Só pode corrigir um pedido que a IziGO tenha recusado sem criar envio.');
+        transaction.delete(jobRef);
+      });
+      return response.json({ success: true, mode, job: null });
+    }
+    if (action === 'create') {
+      const attemptId = randomUUID();
+      // Persist the exact request BEFORE crossing the network. Even after an
+      // application timeout or process crash, subsequent attempts reuse it.
+      const payload = await database.runTransaction(async (transaction) => {
+        const [saved, currentOrder] = await Promise.all([transaction.get(jobRef), transaction.get(order.ref)]);
+        const previous = saved.data();
+        if (previous?.blocked) throw new ApiError(409, 'A referência está por confirmar. Contacte a IziGO antes de repetir.');
+        if (previous?.shipment && previous.shipment.estado !== 'anulado') return null;
+        if (previous?.payload && !previous?.shipment) {
+          if (Number(previous.creationStartedAt || 0) > Date.now() - 120_000) throw new ApiError(409, 'O pedido ainda está a decorrer. Aguarde dois minutos antes de repetir.');
+          transaction.update(jobRef, { canDiscard: false, creationStartedAt: Date.now(), creationAttempt: attemptId });
+          return { payload: previous.payload, generation: previous.generation };
+        }
+        const payload = buildIzigoRequest(`${mode}/${order.ref.path}`, currentOrder.data() || {}, body.carrier, body.weight, body.volumes);
+        const generation = randomUUID();
+        transaction.set(jobRef, { payload, generation, mode, creationStartedAt: Date.now(), creationAttempt: attemptId, canDiscard: false, createdBy: admin.uid, createdAt: new Date().toISOString(), shipment: null, operation: null, blocked: false });
+        return { payload, generation };
+      });
+      if (payload) {
+        try {
+          const shipment = await dependencies.call('/criar-envio', payload.payload) as IzigoShipment;
+          if (!shipment?.id || !shipment.numero_envio || !['pendente', 'enviado'].includes(shipment.estado)) throw new IzigoError(502, 'resultado_incerto', 'Resposta incompleta. Repita a criação com a referência guardada.', true);
+          await database.runTransaction(async (transaction) => {
+            const current = (await transaction.get(jobRef)).data();
+            if (current?.generation === payload.generation && !current?.shipment) transaction.update(jobRef, { shipment, creationStartedAt: null, canDiscard: false, blocked: false, updatedAt: new Date().toISOString() });
+          });
+        } catch (error) {
+          if (error instanceof IzigoError) await database.runTransaction(async (transaction) => {
+            const current = (await transaction.get(jobRef)).data();
+            if (current?.generation !== payload.generation || current?.shipment || current?.creationAttempt !== attemptId) return;
+            // Only definitive input rejection permits changing the snapshot.
+            transaction.update(jobRef, { creationStartedAt: null, canDiscard: [400, 403].includes(error.status), blocked: ['referencia_incerta', 'operacao_incerta'].includes(error.code), lastError: error.code });
+          });
+          throw error;
+        }
+      }
+      return response.json({ success: true, mode, job: (await jobRef.get()).data() });
+    }
+    const job = (await jobRef.get()).data();
+    const shipment = job?.shipment as IzigoShipment | undefined;
+    if (!shipment?.id) throw new ApiError(409, 'Crie o envio primeiro.');
+    if (action === 'label') {
+      const bytes = await dependencies.call(`/etiqueta/${encodeURIComponent(shipment.id)}`, undefined, true) as Buffer;
+      return response.json({ success: true, pdf: bytes.toString('base64') });
+    }
+    const operationId = randomUUID();
+    await database.runTransaction(async (transaction) => {
+      const current = (await transaction.get(jobRef)).data();
+      if (current?.blocked || current?.operation) throw new ApiError(409, 'Há uma operação por confirmar. Contacte a IziGO antes de repetir recolha ou fecho.');
+      const saved = current?.shipment as IzigoShipment;
+      if (!saved || saved.id !== shipment.id) throw new ApiError(409, 'O envio mudou. Atualize os dados antes de continuar.');
+      if (saved.estado === 'anulado') throw new ApiError(409, 'Este envio já foi anulado.');
+      if (action === 'pickup' && (saved.transportadora !== 'CTT' || saved.estado !== 'pendente')) throw new ApiError(409, 'A recolha só se aplica a envios CTT pendentes.');
+      if (action === 'close' && (saved.transportadora !== 'DPD' || saved.estado !== 'pendente')) throw new ApiError(409, 'O fecho só se aplica a envios DPD pendentes.');
+      transaction.update(jobRef, { operation: { id: operationId, action, at: new Date().toISOString() } });
+    });
+    try {
+      let updated = { ...shipment };
+      if (action === 'cancel') {
+        await dependencies.call(`/anular-envio/${encodeURIComponent(shipment.id)}`);
+        updated.estado = 'anulado';
+      } else if (action === 'pickup') {
+        const result = await dependencies.call('/marcar-recolha', { envios: [shipment.id], ...(body.date ? { data_recolha: body.date } : {}) }) as any;
+        if (!result?.numero_recolha || !result?.data_recolha) throw new IzigoError(502, 'resultado_incerto', 'Recolha por confirmar com a IziGO.', true);
+        updated = { ...updated, estado: 'enviado', numero_recolha: result.numero_recolha, data_recolha: result.data_recolha };
+      } else {
+        const result = await dependencies.call('/fechar-envios', { envios: [shipment.id] }) as any;
+        if (![...(result?.envios || []), ...(result?.ja_fechados || [])].includes(shipment.id)) throw new IzigoError(502, 'resultado_incerto', 'Fecho por confirmar com a IziGO.', true);
+        updated.estado = 'enviado';
+      }
+      await jobRef.update({ shipment: updated, operation: null, updatedAt: new Date().toISOString() });
+    } catch (error) {
+      // A server crash leaves the operation locked too. Never silently retry a
+      // pickup or close after an uncertain result or a failed persistence write.
+      const blocked = !(error instanceof IzigoError) || error.uncertain;
+      await jobRef.update({ blocked, operation: null });
+      throw error;
+    }
+    return response.json({ success: true, mode, job: (await jobRef.get()).data() });
+  } catch (error) {
+    if (error instanceof IzigoError) return response.status(error.status).json({ success: false, error: error.message, code: error.code, uncertain: error.uncertain, retryable: false });
+    return handleApiError(response, error);
+  }
+ };
+}
+export default createShippingHandler();

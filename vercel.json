@@ -6,7 +6,7 @@
       "maxDuration": 60
     },
     "api/admin.ts": {
-      "maxDuration": 60
+      "maxDuration": 120
     }
   },
   "headers": [

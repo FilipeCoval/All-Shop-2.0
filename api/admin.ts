@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { handleApiError } from '../src/server/adminAuth.js';
 
 const handlers = {
+  shipping: () => import('../src/server/adminRoutes/shipping.js'),
   catalog: () => import('../src/server/adminRoutes/catalog.js'),
   inventory: () => import('../src/server/adminRoutes/inventory.js'),
   marketing: () => import('../src/server/adminRoutes/marketing.js'),
