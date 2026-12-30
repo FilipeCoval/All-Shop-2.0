@@ -1,3 +1,5 @@
+import OrderNextSteps from './OrderNextSteps';
+import { needsOrderPayment, needsOrderConfirmation } from '../src/domain/orderContact';
 import { sendEmailVerification } from 'firebase/auth';
 import { orderTrackingUrl } from '../src/domain/izigoShipping';
 import NotificationPreferences from './NotificationPreferences';
@@ -41,7 +43,7 @@ interface ClientAreaProps {
   onAddToCart: (product: Product, variant?: ProductVariant) => void;
   publicProducts: Product[];
   onOpenSupportChat: () => void;
-  onCheckout?: (order: Order, isAutoSave?: boolean) => Promise<boolean>;
+  onCheckout?: (order: Order, isAutoSave?: boolean) => Promise<boolean | Order>;
 }
 
 type ActiveTab = 'overview' | 'orders' | 'profile' | 'addresses' | 'wishlist' | 'points' | 'support' | 'requests';
@@ -562,10 +564,10 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
       printWindow.document.close();
   };
 
-  const handleConfirmSentFromClientArea = async (order: Order) => {
+  const handleConfirmOrderFromClientArea = async (order: Order) => {
       if (!onCheckout) return;
       
-      const confirmed = window.confirm("Confirma que já enviou a mensagem via WhatsApp/Telegram para processarmos o seu pedido?");
+      const confirmed = window.confirm("Confirmar esta encomenda na loja? A equipa irá combinar consigo o pagamento e a entrega, mesmo que não envie mensagem.");
       if (!confirmed) return;
 
       // Update status to 'Processamento'
@@ -878,6 +880,8 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                             </div>
                         </div>
 
+                        {needsOrderPayment(order) && <div className="px-4 pb-4"><OrderNextSteps order={order} /></div>}
+
                         {isExpanded && (
                           <div className="p-6 border-t border-gray-100 dark:border-slate-800 bg-gray-50/30 dark:bg-[#020617]/30 animate-fade-in-down">
                             
@@ -1045,12 +1049,12 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                                         {order.storeReviewedAt && <span className="flex items-center gap-1 text-sm font-semibold text-green-700 dark:text-green-300"><CheckCircle size={16}/> Loja avaliada</span>}
                                         <button onClick={() => handlePrintOrder(order)} className="flex items-center gap-2 text-sm font-bold text-blue-600 bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400 px-4 py-2 rounded-lg hover:bg-blue-200 dark:hover:bg-blue-900/50 shadow-sm"><Printer size={16}/> Imprimir Fatura / Garantia</button>
                                         
-                                        {!preorder && ['Pendente', 'A confirmar'].includes(order.status) && (
+                                        {needsOrderConfirmation(order) && (
                                             <button 
-                                                onClick={() => handleConfirmSentFromClientArea(order)} 
+                                                onClick={() => handleConfirmOrderFromClientArea(order)}
                                                 className="flex items-center gap-2 text-sm font-bold text-green-600 bg-green-100 dark:bg-green-900/30 dark:text-green-400 px-4 py-2 rounded-lg hover:bg-green-200 dark:hover:bg-green-900/50 shadow-sm"
                                             >
-                                                <Send size={16}/> Confirmar envio da mensagem
+                                                <CheckCircle size={16}/> Confirmar encomenda
                                             </button>
                                         )}
 

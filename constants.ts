@@ -28,6 +28,7 @@ export const LOGO_SHARE_URL = `${PUBLIC_URL}/brand/all-shop-share-1200x630.png`;
 
 export const SELLER_PHONE = "351933865907"; 
 export const TELEGRAM_LINK = "https://telegram.me/+EEj0ObcKXzJmNjc8"; 
+export const TELEGRAM_ORDER_SUPPORT = 'AllShopSuporte';
 
 // --- DADOS DA ASSISTENTE IA ---
 export const BOT_NAME = "Rofi";
