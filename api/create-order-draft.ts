@@ -10,7 +10,7 @@ import { notifyTelegramOfConfirmedPreorder } from '../services/server/preorder-t
 import { projectPublicStock } from '../src/server/stockProjection.js';
 import { adminAuditEntry } from '../src/server/adminAudit.js';
 import { preorderMessageConfirmation } from '../src/server/preorderConfirmation.js';
-import { calculateShippingCost } from '../src/domain/shipping.js';
+import { calculateShippingCost, isMainlandPostalCode, MAINLAND_ONLY_MESSAGE } from '../src/domain/shipping.js';
 
 type DraftItem = {
   productId: number;
@@ -45,6 +45,7 @@ const validateShippingInfo = (value: any) => {
       info[key] = String(info[key] || '').trim().slice(0, 160);
       if (!info[key]) throw new Error('Preencha a morada completa para envio.');
     }
+    if (!isMainlandPostalCode(info.zip)) throw new Error(MAINLAND_ONLY_MESSAGE + ' Introduza um código postal continental válido.');
   } else {
     info.street = 'Levantamento na Loja (All-Shop)';
     info.city = STORE_ADDRESS.city;

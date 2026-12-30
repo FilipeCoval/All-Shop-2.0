@@ -18,7 +18,7 @@ const FAQ: React.FC = () => {
     },
     {
       question: "Quanto tempo demora a entrega?",
-      answer: "Para Portugal continental, a entrega é normalmente estimada em 1–3 dias úteis após expedição. Confirma o prazo com a equipa, especialmente para pré-reservas e artigos a caminho."
+      answer: "Enviamos apenas para Portugal continental. A preparação de artigos disponíveis demora normalmente 1–3 dias úteis e a entrega 1–3 dias úteis após expedição. Confirma o prazo com a equipa, especialmente para pré-reservas e artigos a caminho."
     },
     {
       question: "Os produtos têm garantia?",

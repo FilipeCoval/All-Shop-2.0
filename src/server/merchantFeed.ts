@@ -7,6 +7,7 @@ import { effectiveProductAvailability } from '../domain/productAvailability.js';
 import { withFilamentImageCutout } from '../domain/filamentImageOverrides.js';
 import { storeImage } from '../domain/storeImages.js';
 import { escapeHtml } from './publicSeo.js';
+import { MERCHANT_ISLAND_REGION } from '../domain/shipping.js';
 
 const clean = (value: unknown) => typeof value === 'string'
   ? value.replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '').replace(/\s+/g,' ').trim() : '';
@@ -83,9 +84,18 @@ export function merchantFeed(products: readonly Product[], now = Date.now()) {
     }
   }
   return {
-    count:items.size, omitted,
+    count:items.size, omitted, ids:[...items.keys()],
     xml:'<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>\n'+
       '<title>All-Shop — Portugal</title><link>'+STORE_ORIGIN+'/</link><description>Catálogo público All-Shop</description>\n'+
       [...items.values()].join('\n')+'\n</channel></rss>\n'
   };
+}
+
+// A separate regional inventory feed overrides only availability in the excluded
+// archipelagos; the primary stock and prices remain unchanged.
+export function merchantRegionalFeed(products: readonly Product[], now = Date.now()) {
+  const { ids, count, omitted } = merchantFeed(products, now);
+  const items = ids.map(id=>'<item>'+tag('id',id)+tag('region_id',MERCHANT_ISLAND_REGION)+tag('availability','out_of_stock')+'</item>');
+  return {count, omitted, xml:'<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>\n'+
+    '<title>All-Shop — disponibilidade regional</title><link>'+STORE_ORIGIN+'/</link><description>Sem entrega nos Açores e Madeira</description>\n'+items.join('\n')+'\n</channel></rss>\n'};
 }

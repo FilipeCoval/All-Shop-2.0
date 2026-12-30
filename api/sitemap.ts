@@ -1,14 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { fetchPublicCatalog, sitemapXml } from '../src/server/publicSeo.js';
-import { merchantFeed } from '../src/server/merchantFeed.js';
+import { merchantFeed, merchantRegionalFeed } from '../src/server/merchantFeed.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const isMerchant = req.query?.feed === 'merchant';
+  const isRegional = req.query?.feed === 'merchant-regional';
+  const isMerchant = isRegional || req.query?.feed === 'merchant';
   try {
     const entries = await fetchPublicCatalog();
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     if (isMerchant) {
-      const feed = merchantFeed(entries.map(e=>e.product));
+      const feed = (isRegional ? merchantRegionalFeed : merchantFeed)(entries.map(e=>e.product));
       if (!feed.count) throw new Error('Empty merchant catalog');
       if (feed.omitted.length) console.warn('Merchant offers omitted (invalid public data):', feed.omitted);
       res.setHeader('X-Robots-Tag', 'noindex');

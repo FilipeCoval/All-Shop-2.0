@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { merchantFeed, merchantItemId } from '../src/server/merchantFeed.js';
+import { merchantFeed, merchantItemId, merchantRegionalFeed } from '../src/server/merchantFeed.js';
 import sitemap from '../api/sitemap.js';
 import type { Product } from '../types.js';
 
@@ -56,3 +56,19 @@ try {
  assert.equal(status,503);assert.doesNotMatch(body,/<rss/);
 } finally {globalThis.fetch=oldFetch;}
 console.log('Merchant feed: price, stock, colour, identifiers, private/offer exclusion, stability, XML escaping and fail-closed endpoint OK.');
+
+// Every offer in the primary source has a matching exclusion in the two islands.
+const regional = merchantRegionalFeed([product]);
+assert.equal(regional.count, feed.count);
+assert.equal((regional.xml.match(/<g:region_id>pt_ilhas<\/g:region_id>/g) ?? []).length, feed.count);
+for (const id of feed.ids) assert.ok(regional.xml.includes('<g:id>'+id+'</g:id>'));
+assert.equal((regional.xml.match(/<g:availability>out_of_stock<\/g:availability>/g) ?? []).length, feed.count);
+assert.doesNotMatch(regional.xml, /<g:price>|<g:availability>in_stock/);
+assert.ok(JSON.parse(readFileSync('vercel.json','utf8')).rewrites.some((r:any)=>r.source==='/merchant-regional-feed.xml' && r.destination==='/api/sitemap?feed=merchant-regional'));
+try {
+ globalThis.fetch=async()=>mockResponse({documents:[{name:'projects/x/documents/products_public/123',fields:{name:{stringValue:'Produto'},price:{doubleValue:3.5},stock:{integerValue:'1'},image:{stringValue:'/black.webp'}}}]});
+ await sitemap({query:{feed:'merchant-regional'}} as any,res);
+ assert.equal(status,200);assert.match(body,/<g:region_id>pt_ilhas<\/g:region_id>/);assert.equal(headers['Cache-Control'],'no-store');
+ globalThis.fetch=async()=>mockResponse({},503);
+ await sitemap({query:{feed:'merchant-regional'}} as any,res);assert.equal(status,503);assert.doesNotMatch(body,/<rss/);
+} finally {globalThis.fetch=oldFetch;}

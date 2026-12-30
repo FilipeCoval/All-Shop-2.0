@@ -9,7 +9,7 @@ import { STORE_ADDRESS } from '../storeAddress';
 import OrderTutorial from './OrderTutorial';
 import { isCartReservationExpired } from '../src/domain/cartReservation';
 import { refreshExpiredCartStock } from '../services/api';
-import { calculateShippingCost, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_COST } from '../src/domain/shipping';
+import { calculateShippingCost, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_COST, isMainlandPostalCode, MAINLAND_ONLY_MESSAGE } from '../src/domain/shipping';
 
 const ReservationBanner: React.FC<{ items: CartItem[] }> = ({ items }) => {
     const [displayTime, setDisplayTime] = useState<string | null>(null);
@@ -321,6 +321,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
             return;
         }
 
+        if (deliveryMethod === 'Shipping' && !isMainlandPostalCode(userInfo.zip)) {
+            alert(MAINLAND_ONLY_MESSAGE + ' Introduza um código postal continental válido.');
+            return;
+        }
         if (!currentOrderId) {
             const id = `AS-${Math.floor(100000 + Math.random() * 900000)}`;
             setCurrentOrderId(id);
@@ -749,7 +753,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
                 <div className="flex justify-between"><span>Portes</span><span>{formatCurrency(shippingCost)}</span></div>
                 <div className="flex justify-between font-black text-lg border-t border-gray-200 dark:border-slate-700 pt-2"><span>Total a pagar</span><span>{formatCurrency(finalTotal)}</span></div>
                 <p>Pagamento: {userInfo.paymentMethod}</p>
-                <p>{deliveryMethod==='Pickup' ? 'Levantamento mediante combinação com a equipa.' : 'Portugal continental · entrega estimada em 1–3 dias úteis após expedição.'}</p>
+                <p>{deliveryMethod==='Pickup' ? 'Levantamento mediante combinação com a equipa.' : 'Apenas Portugal continental · preparação 1–3 dias úteis e transporte 1–3 dias úteis.'}</p>
               </div>
               <p className="text-xs text-gray-600 dark:text-slate-300">Ao confirmar, aceita os <a href="/#terms" target="_blank" rel="noopener noreferrer" className="underline">Termos e Condições</a>, incluindo a obrigação de pagamento. Não é feita qualquer cobrança automática.</p>
               <button disabled={isFinalizing || sessionLoading || expiredItems.length > 0} onClick={() => handleStartCheckout('site')} className="w-full bg-primary text-white font-bold py-4 rounded-xl shadow-lg disabled:opacity-50">{isFinalizing ? 'A processar…' : <>Confirmar encomenda no site<span className="block text-xs font-medium">Com obrigação de pagamento</span></>}</button>
