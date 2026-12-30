@@ -1,93 +1,41 @@
-
 import React from 'react';
-import { RefreshCw, AlertTriangle, CheckCircle, Package, Truck, Mail } from 'lucide-react';
-import { STORE_NAME, SUPPORT_EMAIL } from '../constants';
+import { RefreshCw, CheckCircle, Package, Mail } from 'lucide-react';
+import { SUPPORT_EMAIL } from '../constants';
+import { STORE_ADDRESS } from '../storeAddress';
 
-const Returns: React.FC = () => {
-  return (
-    <div className="container mx-auto px-4 py-16 max-w-4xl animate-fade-in">
-      <div className="text-center mb-12">
-        <div className="inline-flex items-center justify-center p-3 bg-orange-50 rounded-full text-orange-500 mb-4">
-            <RefreshCw size={32} />
-        </div>
-        <h1 className="text-4xl font-bold text-gray-900 mb-4">Trocas e Devoluções</h1>
-        <p className="text-gray-600">
-            Queremos que fique totalmente satisfeito. <br/>
-            Saiba como proceder caso precise de trocar ou devolver um artigo.
-        </p>
-      </div>
-
-      <div className="grid gap-8">
-          
-          {/* Política de Devolução (14 Dias) */}
-          <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-                  <Package className="text-primary" /> Direito de Livre Resolução (14 Dias)
-              </h2>
-              <div className="space-y-4 text-gray-600 leading-relaxed">
-                  <p>
-                      De acordo com a legislação em vigor, dispõe de um prazo de <strong>14 dias seguidos</strong> a contar da data de receção da encomenda para efetuar a devolução do produto, sem necessidade de indicar o motivo.
-                  </p>
-                  <div className="bg-orange-50 border-l-4 border-orange-400 p-4 rounded-r-lg">
-                      <h4 className="font-bold text-orange-800 text-sm uppercase mb-2 flex items-center gap-2">
-                          <AlertTriangle size={16} /> Condições Obrigatórias:
-                      </h4>
-                      <ul className="list-disc pl-5 text-sm text-orange-900 space-y-1">
-                          <li>O produto deve estar em estado <strong>novo</strong>, sem sinais de uso.</li>
-                          <li>A embalagem original deve estar intacta.</li>
-                          <li>Deve incluir todos os acessórios, manuais e ofertas.</li>
-                          <li>Apresentar a fatura ou comprovativo de compra.</li>
-                      </ul>
-                  </div>
-              </div>
-          </div>
-
-          {/* Garantia (3 Anos) */}
-          <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100">
-              <h2 className="text-2xl font-bold text-gray-900 mb-4 flex items-center gap-2">
-                  <CheckCircle className="text-green-600" /> Garantia de Avaria
-              </h2>
-              <p className="text-gray-600 mb-4">
-                  Se o seu equipamento apresentar defeito de fabrico dentro do período de garantia de <strong>3 Anos</strong>:
-              </p>
-              <ol className="list-decimal pl-5 space-y-3 text-gray-700">
-                  <li>Entre em contacto com o nosso suporte descrevendo a avaria.</li>
-                  <li>Faremos uma primeira despistagem remota (muitas vezes é apenas configuração).</li>
-                  <li>Se o defeito persistir, recolhemos o equipamento para análise técnica.</li>
-                  <li>Confirmado o defeito, procedemos à <strong>reparação, troca por novo ou reembolso</strong>.</li>
-              </ol>
-          </div>
-
-          {/* Como Proceder (Passo a Passo) */}
-          <div className="bg-blue-50 p-8 rounded-2xl border border-blue-100">
-              <h2 className="text-2xl font-bold text-blue-900 mb-6 text-center">Como Iniciar um Processo</h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="text-center">
-                      <div className="bg-white w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-blue-600 font-bold shadow-sm">1</div>
-                      <h4 className="font-bold text-blue-900 mb-2">Contacte-nos</h4>
-                      <p className="text-sm text-blue-700">Envie um email para suporte ou mensagem no WhatsApp com o número do pedido.</p>
-                  </div>
-                  <div className="text-center">
-                      <div className="bg-white w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-blue-600 font-bold shadow-sm">2</div>
-                      <h4 className="font-bold text-blue-900 mb-2">Prepare o Envio</h4>
-                      <p className="text-sm text-blue-700">Embale bem o produto na caixa original e proteja-o para o transporte.</p>
-                  </div>
-                  <div className="text-center">
-                      <div className="bg-white w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 text-blue-600 font-bold shadow-sm">3</div>
-                      <h4 className="font-bold text-blue-900 mb-2">Resolução</h4>
-                      <p className="text-sm text-blue-700">Após receção e verificação, processamos a troca ou reembolso em até 5 dias.</p>
-                  </div>
-              </div>
-          </div>
-
-          <div className="text-center pt-8 border-t border-gray-100">
-              <p className="text-gray-500 text-sm">
-                  Dúvidas? Envie um email para <a href={`mailto:${SUPPORT_EMAIL}`} className="font-bold text-gray-700 hover:underline">{SUPPORT_EMAIL}</a>
-              </p>
-          </div>
-      </div>
+const Returns: React.FC = () => (
+  <div className="container mx-auto px-4 py-16 max-w-4xl animate-fade-in">
+    <div className="text-center mb-12">
+      <RefreshCw size={32} className="mx-auto mb-4 text-primary"/>
+      <h1 className="text-4xl font-bold mb-4">Trocas e Devoluções</h1>
+      <p className="text-gray-600 dark:text-gray-300">Saiba como proceder caso precise de trocar ou devolver um artigo.</p>
     </div>
-  );
-};
+    <div className="grid gap-8">
+      <section className="bg-white dark:bg-slate-800 p-6 md:p-8 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-700 text-gray-700 dark:text-gray-200 leading-relaxed">
+        <h2 className="text-2xl font-bold mb-4 flex items-center gap-2"><Package className="text-primary"/> Direito de livre resolução (14 dias)</h2>
+        <p>Nos contratos à distância, o consumidor pode exercer o direito de livre resolução no prazo de 14 dias após a receção do bem, sem indicar motivo, salvo exceções legais. Envie uma declaração inequívoca (por exemplo, email para <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>) com a referência do pedido. Pode usar a declaração «Comunico que resolvo o contrato referente à encomenda [referência], recebida em [data]. Nome, morada e data.»</p>
+      <p className="mt-2">Envie os bens no prazo de 14 dias após comunicar a resolução, para a morada de devolução indicada abaixo. O consumidor suporta os custos diretos de devolução quando previamente informado, exceto quando estes sejam da responsabilidade do vendedor. Pode examinar o produto como numa loja; só responde pela depreciação resultante de manuseamento superior ao necessário para verificar a sua natureza, características e funcionamento. A embalagem intacta não é condição geral para exercer o direito.</p>
+      <p className="mt-2">O reembolso é efetuado no prazo legal de 14 dias após comunicação da resolução, incluindo o custo do envio normal inicial quando aplicável, pelo mesmo meio de pagamento, salvo acordo sem custos adicionais. Podemos reter o reembolso até receber os bens ou prova de envio, consoante o que ocorrer primeiro, exceto se nos propusermos recolhê-los. As devoluções por defeito ou erro no envio seguem os direitos de conformidade e não estas condições de livre resolução.</p>
+        <div className="mt-4 rounded-lg bg-gray-50 dark:bg-slate-900 p-4">
+          <h3 className="font-semibold">Morada de devolução</h3>
+          <p>{STORE_ADDRESS.senderName}<br/>{STORE_ADDRESS.street}<br/>{STORE_ADDRESS.zip} {STORE_ADDRESS.city}, {STORE_ADDRESS.country}</p>
+        </div>
+      </section>
+      <section className="bg-white dark:bg-slate-800 p-6 md:p-8 rounded-2xl shadow-sm border border-gray-100 dark:border-slate-700 text-gray-700 dark:text-gray-200 leading-relaxed">
+        <h2 className="text-2xl font-bold mb-4 flex items-center gap-2"><CheckCircle className="text-green-600"/> Garantia legal de conformidade</h2>
+        <p>Nos contratos de consumo abrangidos pelo Decreto-Lei n.º 84/2021, os bens móveis novos beneficiam, em regra, de garantia legal de três anos a partir da entrega. Em caso de falta de conformidade, contacte o suporte. A reparação, substituição, redução do preço ou resolução do contrato são aplicáveis nos termos legais, sem custos para o consumidor quando a lei o prevê. Danos causados pelo cliente não constituem por si uma falta de conformidade imputável ao vendedor; nenhuma exclusão limita os direitos legais.</p>
+      </section>
+      <section className="bg-blue-50 dark:bg-slate-800 p-6 md:p-8 rounded-2xl border border-blue-100 dark:border-slate-700 text-gray-700 dark:text-gray-200">
+        <h2 className="text-xl font-bold mb-4 flex items-center gap-2"><Mail className="text-primary"/> Como iniciar um processo</h2>
+        <ol className="list-decimal pl-5 space-y-3">
+          <li>Contacte o <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>suporte</a> com a referência da encomenda.</li>
+          <li>Proteja o artigo para o transporte e inclua os acessórios fornecidos. Se for uma devolução por defeito ou erro no envio, contacte-nos para organizar a recolha ou o envio.</li>
+          <li>Após receção e verificação, processamos a troca ou o reembolso em até 5 dias, sem prejuízo dos prazos legais aplicáveis e da possibilidade de apresentar prova de envio.</li>
+        </ol>
+        <p className="mt-4">Consulte também os <a className="underline font-semibold" href="/#terms">Termos e Condições</a>.</p>
+      </section>
+    </div>
+  </div>
+);
 
 export default Returns;
