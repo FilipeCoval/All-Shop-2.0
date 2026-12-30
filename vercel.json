@@ -76,6 +76,10 @@
       "destination": "/admin.html"
     },
     {
+      "source": "/merchant-feed.xml",
+      "destination": "/api/sitemap?feed=merchant"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
     },

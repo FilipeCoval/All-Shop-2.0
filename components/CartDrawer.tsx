@@ -84,6 +84,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
 }) => {
   const [checkoutStep, setCheckoutStep] = useState<'cart' | 'info' | 'platform' | 'tutorial' | 'success'>('cart');
   const [isFinalizing, setIsFinalizing] = useState(false);
+  const finalizingRef = useRef(false);
   const [now, setNow] = useState(Date.now);
   const [renewing, setRenewing] = useState<string | null>(null);
   const [reservationError, setReservationError] = useState('');
@@ -328,9 +329,11 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
     }
   };
 
-  const handleStartCheckout = async (platform: 'wa' | 'tg') => {
-    if (!ensureReservationsActive()) return;
+  const handleStartCheckout = async (platform: 'wa' | 'tg' | 'site') => {
+    if (finalizingRef.current || sessionLoading || !currentOrderId || !ensureReservationsActive()) return;
+    finalizingRef.current = true;
     setIsFinalizing(true);
+    try {
     
     // O cupão é validado e registado pelo servidor apenas quando o pedido é confirmado.
 
@@ -381,6 +384,19 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
         newOrder.couponCode = appliedCoupon.code;
     }
 
+    // Direct checkout uses the existing transactional confirmation endpoint,
+    // with the same order ID, stock, loyalty, coupon and notification rules.
+    if (platform === 'site') {
+        const confirmedOrder: Order = { ...newOrder, status: 'Processamento' };
+        const success = await onCheckout(confirmedOrder, false);
+        if (success) {
+            setPendingOrder(confirmedOrder);
+            setCheckoutStep('success');
+            setCurrentOrderId('');
+        }
+        return;
+    }
+
     let msg = `🛍️ Pedido ${currentOrderId.startsWith('#') ? currentOrderId : `#${currentOrderId}`}\n`;
     msg += `Método: ${deliveryMethod === 'Pickup' ? '🏪 Levantamento em Loja (Leiria)' : '🚚 Envio CTT'}\n`;
     msg += `Pagamento: ${userInfo.paymentMethod}\n`;
@@ -394,25 +410,26 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
     // Telegram/WhatsApp nunca fica sem rasto. Mantém apenas a reserva temporária
     // original do carrinho; a venda só é registada após confirmar o envio.
     const saved = await onCheckout(newOrder, true);
-    if (!saved) {
-        setIsFinalizing(false);
-        return;
-    }
+    if (!saved) return;
 
     setPendingOrder(newOrder);
     setFinalMessage(msg);
     setSelectedPlatform(platform);
     setCheckoutStep('tutorial');
-    setIsFinalizing(false);
-    
     // O pedido fica em “A confirmar”; a confirmação final valida novamente o
     // stock, o cupão e os preços atuais diretamente no servidor.
+    } finally {
+        finalizingRef.current = false;
+        setIsFinalizing(false);
+    }
   };
 
   const handleConfirmSent = async (isAutoSave: boolean = false) => {
-      if (!pendingOrder) return;
+      if (!pendingOrder || finalizingRef.current || sessionLoading) return;
       if (!ensureReservationsActive()) return;
+      finalizingRef.current = true;
       setIsFinalizing(true);
+      try {
 
       let orderToSave = { ...pendingOrder };
       if (!isAutoSave) {
@@ -431,21 +448,24 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
               setCurrentOrderId('');
           }
       }
-      setIsFinalizing(false);
+      } finally {
+          finalizingRef.current = false;
+          setIsFinalizing(false);
+      }
   };
 
   return (
     <>
-      <div className={`fixed inset-0 bg-black/50 backdrop-blur-sm z-40 transition-opacity ${isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} onClick={onClose} />
+      <div className={`fixed inset-0 bg-black/50 backdrop-blur-sm z-40 transition-opacity ${isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} onClick={() => { if (!finalizingRef.current) onClose(); }} />
       <div className={`fixed top-0 right-0 h-full w-full sm:w-[450px] bg-white dark:bg-[#0f172a] shadow-2xl z-50 transform transition-transform duration-300 flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
         
         {checkoutStep !== 'success' && checkoutStep !== 'tutorial' && (
             <div className="p-4 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-[#0f172a] shrink-0">
             <div className="flex items-center gap-2">
-                {checkoutStep !== 'cart' && <button onClick={() => setCheckoutStep('cart')} className="p-1 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-full dark:text-white"><ChevronLeft size={20}/></button>}
+                {checkoutStep !== 'cart' && <button disabled={isFinalizing} onClick={() => setCheckoutStep('cart')} className="p-1 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-full dark:text-white"><ChevronLeft size={20}/></button>}
                 <h2 className="text-xl font-bold text-gray-900 dark:text-white">Carrinho</h2>
             </div>
-            <button onClick={onClose} className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-full text-gray-500 dark:text-gray-400"><X size={24} /></button>
+            <button disabled={isFinalizing} onClick={onClose} className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-full text-gray-500 dark:text-gray-400"><X size={24} /></button>
             </div>
         )}
 
@@ -720,11 +740,22 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
           {checkoutStep === 'platform' && (
             <div className="space-y-6 text-center animate-fade-in">
               <div className="bg-blue-50 dark:bg-blue-900/20 p-6 rounded-2xl text-blue-800 dark:text-blue-300 border border-blue-100 dark:border-blue-900">
-                <p className="font-bold mb-2">Quase lá!</p>
-                <p className="text-sm">Escolha por onde quer enviar o pedido. A nossa equipa irá confirmar os dados e pagamento consigo.</p>
+                <p className="font-bold mb-2">Confirmar encomenda</p>
+                <p className="text-sm">Confirme diretamente na loja ou envie o pedido por mensagem. A nossa equipa entrará em contacto para combinar o pagamento e a entrega.</p>
               </div>
-              <button onClick={() => handleStartCheckout('wa')} className="w-full bg-green-600 text-white font-bold py-4 rounded-xl shadow-lg hover:bg-green-700 transition-colors">Enviar via WhatsApp</button>
-              <button onClick={() => handleStartCheckout('tg')} className="w-full bg-blue-500 text-white font-bold py-4 rounded-xl shadow-lg hover:bg-blue-600 transition-colors">Enviar via Telegram</button>
+              <div className="text-left space-y-2 rounded-xl border border-gray-200 dark:border-slate-700 p-4 text-sm dark:text-slate-200">
+                {cartItems.map(item => <div key={item.cartItemId} className="flex justify-between gap-3"><span>{item.quantity}× {item.name}{item.selectedVariant ? ' — '+item.selectedVariant : ''}</span><span className="shrink-0">{formatCurrency(item.price*item.quantity)}</span></div>)}
+                {discountAmount > 0 && <div className="flex justify-between"><span>Desconto</span><span>-{formatCurrency(discountAmount)}</span></div>}
+                <div className="flex justify-between"><span>Portes</span><span>{formatCurrency(shippingCost)}</span></div>
+                <div className="flex justify-between font-black text-lg border-t border-gray-200 dark:border-slate-700 pt-2"><span>Total a pagar</span><span>{formatCurrency(finalTotal)}</span></div>
+                <p>Pagamento: {userInfo.paymentMethod}</p>
+                <p>{deliveryMethod==='Pickup' ? 'Levantamento mediante combinação com a equipa.' : 'Portugal continental · entrega estimada em 1–3 dias úteis após expedição.'}</p>
+              </div>
+              <p className="text-xs text-gray-600 dark:text-slate-300">Ao confirmar, aceita os <a href="/#terms" target="_blank" rel="noopener noreferrer" className="underline">Termos e Condições</a>, incluindo a obrigação de pagamento. Não é feita qualquer cobrança automática.</p>
+              <button disabled={isFinalizing || sessionLoading || expiredItems.length > 0} onClick={() => handleStartCheckout('site')} className="w-full bg-primary text-white font-bold py-4 rounded-xl shadow-lg disabled:opacity-50">{isFinalizing ? 'A processar…' : <>Confirmar encomenda no site<span className="block text-xs font-medium">Com obrigação de pagamento</span></>}</button>
+              <p className="text-xs text-gray-500 dark:text-slate-400">Ou, se preferir, envie por mensagem:</p>
+              <button disabled={isFinalizing || sessionLoading || expiredItems.length > 0} onClick={() => handleStartCheckout('wa')} className="w-full bg-green-600 text-white font-bold py-4 rounded-xl shadow-lg hover:bg-green-700 transition-colors disabled:opacity-50">Enviar via WhatsApp</button>
+              <button disabled={isFinalizing || sessionLoading || expiredItems.length > 0} onClick={() => handleStartCheckout('tg')} className="w-full bg-blue-500 text-white font-bold py-4 rounded-xl shadow-lg hover:bg-blue-600 transition-colors disabled:opacity-50">Enviar via Telegram</button>
             </div>
           )}
 
