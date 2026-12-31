@@ -27,7 +27,7 @@ const REWARDS = [
   { id: 'voucher_5', points: 200, label: 'Voucher 5%', desc: 'Desconto máx. 5 €' },
   { id: 'voucher_7', points: 500, label: 'Voucher 7%', desc: 'Desconto máx. 15 €' },
   { id: 'voucher_10', points: 1000, label: 'Voucher 10%', desc: 'Desconto máx. 30 €' },
-  { id: 'free_shipping', points: 400, label: 'Portes Grátis', desc: 'Envio nacional até 2 kg' },
+  { id: 'free_shipping', points: 400, label: 'Portes Grátis', desc: 'Portugal continental até 2 kg · máximo 4,99 €' },
 ];
 const tierDetails = [
   { requirement: 'Desde o registo', detail: 'Começa a acumular pontos nas compras elegíveis.', benefits: ['Recompensas e vouchers'] },
@@ -172,7 +172,7 @@ export default function LoyaltyPage({ user, onUpdateUser, onOpenLogin, isEmbedde
     <section className="lp-card"><Heading title="Como ganhar AllPoints atualmente"/>
       <div className="lp-benefits-grid">
         <article className="lp-reward"><Gift size={22}/><h3>Faça compras</h3><p>1 ponto por euro elegível no Bronze, 1,25× na Prata e 1,5× desde Ouro.</p></article>
-        <article className="lp-reward"><Star size={22}/><h3>Avalie produtos</h3><p>15 pontos por avaliação, 30 se incluir foto.</p></article>
+        <article className="lp-reward"><Star size={22}/><h3>Avalie produtos</h3><p>15 pontos por avaliação, 30 se incluir foto.</p></article>\n        <article className="lp-reward"><Share2 size={22}/><h3>Partilhe produtos</h3><p>Ganhe 5 AllPoints uma vez por dia ao partilhar um produto.</p></article>
         <article className="lp-reward"><Calendar size={22}/><h3>Aniversário</h3><p>100 pontos uma vez por ano, quando iniciares sessão no dia do aniversário e tiveres a data de nascimento registada.</p></article>
         {!launched&&<article className="lp-reward"><Share2 size={22}/><h3>Convide amigos</h3><p>Programa atual: 50 pontos para quem convida e 25 para o novo cliente, após confirmar o email e iniciar sessão até ao final de 2026.</p><button className="lp-inline-link" onClick={() => void share()}>{copied.startsWith(SHARE_URL) ? 'Link copiado' : 'Partilhar convite'} <ArrowRight size={16}/></button></article>}
       </div>
