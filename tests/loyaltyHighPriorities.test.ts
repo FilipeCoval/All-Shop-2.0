@@ -24,7 +24,7 @@ const db:any={collection,runTransaction:async(fn:any)=>{
 }};
 const put=(key:string,data:any)=>store.set(key,data);
 put('users/buyer',{name:'Cliente Teste',tier:'Ouro',loyaltyPoints:0,pointsHistory:[],birthday:'1990-12-28'});
-put('users/ambassador',{name:'Embaixador',tier:'Mestre',loyaltyPoints:0});
+put('users/ambassador',{name:'Afiliado',tier:'Mestre',loyaltyPoints:0});
 put('products_public/123',{id:123,name:'Produto'});
 put('products_public/456',{id:456,isPrivate:true});
 const now=Date.parse('2026-12-28T13:00:00Z');
