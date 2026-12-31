@@ -45,7 +45,7 @@ const FAQ: React.FC = () => {
       answer: "Depois da ativação, as compras elegíveis podem gerar recompensas após confirmação do pagamento, custos, margem e pelo menos 14 dias da entrega. A recompensa pessoal é 1% do valor dos produtos pagos após descontos, sem portes. A de recomendação é 1% da contribuição real da venda."
     },
     {
-      question: "Como funciona o programa Programa de afiliados All-Shop?",
+      question: "Como funciona o programa de afiliados All-Shop?",
       answer: "Depois de ativado, os membros Mestre podem aderir voluntariamente. O convidado recebe 100 AllPoints após a primeira compra elegível confirmada de pelo menos 50 € em produtos, sem portes e após descontos. A recomendação gera AllCoins sobre a contribuição das vendas elegíveis de clientes diretamente associados, sujeita à margem mínima."
     },
     {
