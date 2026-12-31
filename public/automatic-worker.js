@@ -1,45 +1,42 @@
-// Store update lifecycle. A durable marker also works when
-// the browser stops/restarts a worker between installation and activation.
-const UPDATE_STATE_CACHE = 'allshop-worker-update-state';
-const updateStateUrl = new URL('/__worker-upgrade__?scope=' + encodeURIComponent(self.registration.scope), self.location.origin).href;
-self.addEventListener('install', event => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(UPDATE_STATE_CACHE);
-    await cache.put(updateStateUrl, new Response(self.registration.active ? 'upgrade' : 'first'));
-    await self.skipWaiting();
-  })());
-});
+// Activation never waits for a page, a form or an API request.
+// New clients own the decision to activate/reload at a safe moment.
+const lastAnnouncement = new Map();
+const versionNow = async () => {
+  try {
+    const response = await fetch('/admin-build.json?worker=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(6000) });
+    const data = response.ok ? await response.json() : null;
+    return typeof data?.version === 'string' ? data.version : '';
+  } catch { return ''; }
+};
+function announce(client, version) {
+  if (!version || Date.now() - (lastAnnouncement.get(client.id) || 0) < 10000) return;
+  lastAnnouncement.set(client.id, Date.now());
+  client.postMessage({ type: 'ALLSHOP_UPDATE_READY', version });
+  // Compatibility rescue for the previous release's stuck overlay. It saves
+  // the checkout draft and replies only after its submitted request completes.
+  // No timeout ever forces navigation of an unresponsive/unknown old client.
+  const channel = new MessageChannel();
+  const timer = setTimeout(() => channel.port1.close(), 120000);
+  channel.port1.onmessage = event => {
+    if (event.data === 'current') { clearTimeout(timer); channel.port1.close(); }
+    if (event.data === 'ready') {
+      clearTimeout(timer); channel.port1.close();
+      void client.navigate(client.url).catch(() => undefined);
+    }
+  };
+  client.postMessage({ type: 'ALLSHOP_WORKER_UPGRADE', version }, [channel.port2]);
+}
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
-    const cache = await caches.open(UPDATE_STATE_CACHE);
-    const upgrade = (await (await cache.match(updateStateUrl))?.text()) === 'upgrade';
-    await cache.delete(updateStateUrl);
     await self.clients.claim();
-    if (!upgrade) return;
-    let version = '';
-    try {
-      const response = await fetch('/admin-build.json?worker=' + Date.now(), { cache: 'no-store' });
-      if (response.ok) version = (await response.json()).version || '';
-    } catch { /* Older clients still migrate when version metadata is unavailable. */ }
-    // This also migrates tabs running the previous, manual-update client.
-    // Navigations consult the server, so they cannot return the old shell online.
-    const clients = await self.clients.matchAll({ type: 'window' });
-    await Promise.allSettled(clients.map(async client => {
-      // New clients acknowledge only after a submitted order has completed.
-      // Legacy clients do not understand this message and migrate automatically.
-      const shouldNavigate = await new Promise(resolve => {
-        const channel = new MessageChannel();
-        const fallback = setTimeout(() => resolve(true), 1500);
-        channel.port1.onmessage = event => {
-          if (event.data === 'handling') clearTimeout(fallback);
-          if (event.data === 'ready' || event.data === 'current') { clearTimeout(fallback); channel.port1.close(); resolve(event.data !== 'current'); }
-        };
-        client.postMessage({ type: 'ALLSHOP_WORKER_UPGRADE', version }, [channel.port2]);
-      });
-      if (!shouldNavigate) return;
-      // Do not await navigation inside activate: its fetch waits for activation
-      // to finish, which would otherwise deadlock both the worker and the page.
-      void client.navigate(client.url).catch(() => undefined);
-    }));
+    const version = await versionNow();
+    for (const client of await self.clients.matchAll({ type: 'window' })) announce(client, version);
+  })());
+});
+self.addEventListener('fetch', event => {
+  if (!event.clientId || new URL(event.request.url).pathname !== '/admin-build.json') return;
+  event.waitUntil((async () => {
+    const client = await self.clients.get(event.clientId);
+    if (client && Date.now() - (lastAnnouncement.get(client.id) || 0) >= 10000) announce(client, await versionNow());
   })());
 });

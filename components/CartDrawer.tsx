@@ -1,6 +1,7 @@
 import { variantLabel, selectedVariantLabel } from '../src/domain/variantLabel';
 import CheckoutAddressFields from './CheckoutAddressFields';
 import { readCheckoutDraft, saveCheckoutDraft } from '../src/domain/checkoutDraft';
+import { setStoreUpdateHold } from '../src/pwa/requiredBuild';
 
 import { excludedCampaignProduct } from '../src/domain/loyaltyCampaign';
 import { loyaltyProfileRequest } from '../services/api';
@@ -86,6 +87,10 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
   sessionLoading = false, isOpen, onClose, cartItems, onRemoveItem, onUpdateQuantity, onRenewReservation, total, onCheckout, user, onOpenLogin, onAddFreebie, publicProducts
 }) => {
   const receiptKey = confirmationKey(user?.uid);
+  useEffect(() => {
+    setStoreUpdateHold('checkout', isOpen);
+    return () => setStoreUpdateHold('checkout', false);
+  }, [isOpen]);
   const loadConfirmation = () => { try { return readCheckoutConfirmation(localStorage, receiptKey); } catch { return null; } };
   const [confirmation, setConfirmation] = useState<CheckoutConfirmation | null>(loadConfirmation);
   const [checkoutStep, setCheckoutStep] = useState<'cart' | 'info' | 'platform' | 'success'>(() => !cartItems.length && loadConfirmation() ? 'success' : 'cart');
@@ -447,7 +452,7 @@ const CartDrawer: React.FC<CartDrawerProps> = ({
   return (
     <>
       <div className={`fixed inset-0 bg-black/50 backdrop-blur-sm z-40 transition-opacity ${isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} onClick={() => { if (!finalizingRef.current) onClose(); }} />
-      <div className={`fixed top-0 right-0 h-full w-full sm:w-[450px] bg-white dark:bg-[#0f172a] shadow-2xl z-50 transform transition-transform duration-300 flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+      <div data-store-checkout data-update-open={isOpen} className={`fixed top-0 right-0 h-full w-full sm:w-[450px] bg-white dark:bg-[#0f172a] shadow-2xl z-50 transform transition-transform duration-300 flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
         
         {checkoutStep !== 'success' && (
             <div className="p-4 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-[#0f172a] shrink-0">
