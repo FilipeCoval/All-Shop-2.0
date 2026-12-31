@@ -160,7 +160,7 @@ export async function prepareLoyaltyReversal(db:Firestore,tx:Transaction,id:stri
   };
 }
 
-export async function setAfiliado(db:Firestore,uid:string,active:boolean,now=Date.now()){
+export async function setAmbassador(db:Firestore,uid:string,active:boolean,now=Date.now()){
   if(!loyaltyWritesEnabled())throw Error('O programa ainda não está ativo.');
   if(now<LOYALTY_2027_START)throw Error('O programa começa em 1 de janeiro de 2027.');
   const code='AS'+randomBytes(5).toString('hex').toUpperCase();
