@@ -1,26 +1,24 @@
-# Arranque e atualização obrigatória da loja
+# Atualizações silenciosas e seguras da loja
 
-O texto provisório da página inicial vinha do HTML de SEO em `index.html`, visível antes de carregar JavaScript/CSS. O conteúdo mantém-se acessível sem JavaScript e no HTML indexável; com JavaScript, fica oculto durante o arranque e surge uma apresentação simples com a marca até ao primeiro commit do React. O conteúdo renderizado pelo servidor nas páginas de produto/categoria continua preservado.
+A primeira implementação obrigatória podia deixar o cliente preso em “A atualizar a loja”: o sinalizador `updating` não era libertado em todos os caminhos de falha e impedia a recuperação da interface; o worker também aguardava respostas das páginas durante a ativação. Uma aba com pedido pendente podia atrasar a ativação de que os seus próprios pedidos dependiam. Recarregar reiniciava os sinalizadores, explicando a recuperação com F5.
 
-A loja e a PWA deixam de oferecer “Mais tarde” ou exigir “Atualizar agora”:
+## Processo atual
 
-- A versão incluída na build é comparada com `admin-build.json`, consultado sem cache ao abrir, voltar à aplicação, recuperar ligação e a cada 30 segundos.
-- Enquanto a versão não for verificável, a interface fica bloqueada. Sem rede, não se permite continuar a utilizar um checkout antigo. A verificação e recuperação são automáticas.
-- O service worker instala/ativa a nova versão automaticamente e atualiza as janelas que controla, incluindo clientes da versão anterior que ainda esperavam por um botão. Uma janela que já tem a versão atual não é recarregada outra vez pelo worker.
-- Pedidos de escrita da loja já em curso terminam antes de atualizar. O resultado é processado e não é reenviado automaticamente. A identificação existente da encomenda e as regras de idempotência continuam intactas.
-- O carrinho continua no armazenamento existente. O formulário de checkout é preservado em `sessionStorage`, por conta e referência de carrinho, durante duas horas; só guarda campos permitidos e é eliminado na confirmação. Não guarda tokens nem dados de pagamento.
-- Uma resposta desatualizada do servidor não provoca ciclos imediatos de recarregamento: mantém o bloqueio e repete automaticamente com intervalo.
+- A loja compara a versão em segundo plano ao abrir, regressar e periodicamente, sem esconder o conteúdo, bloquear a navegação ou mostrar um aviso permanente.
+- Prepara o worker e verifica que o HTML e o bundle mais recente estão realmente disponíveis. Um ficheiro de metadados novo com HTML/JS ainda em cache não provoca recarregamento prematuro.
+- Só aplica a versão num momento seguro: sem checkout aberto, sem formulário alterado/focado, sem pedido de escrita em curso e depois de um breve período sem interação.
+- Campos alterados continuam na página. Um formulário só deixa de impedir a atualização quando é guardado com sucesso, reposto ou retirado da página. Campos editados depois de um pedido começar não são considerados guardados por esse pedido.
+- O carrinho, a referência e o rascunho do checkout mantêm os mecanismos existentes. O pedido do cliente nunca é repetido, cancelado ou reenviado pelo atualizador.
+- Falhas/timeout de rede, metadados inválidos, rollback e cache desatualizada deixam a página utilizável. Os sinalizadores de preparação/aplicação são libertados e a verificação é repetida, com intervalo entre tentativas de navegação.
+- O worker não espera por abas na ativação. Comunica a disponibilidade; os clientes novos decidem quando podem aplicar. O protocolo anterior é suportado para recuperar o checkout e pedidos de abas da versão afetada, sem navegar à força quando uma aba não responde.
+- Recursos com nome baseado no conteúdo são mantidos em caches de versão, permitindo que uma aba ainda em utilização carregue os seus chunks antigos após outra aba atualizar. Não são reutilizados HTML ou respostas API antigos por esta rota.
 
-Uma aplicação fechada/suspensa pelo sistema operativo só pode verificar atualizações quando o sistema a voltar a executar. Nenhum site consegue enviar código novo a um dispositivo sem internet. A APK usa uma build incluída no binário; estas alterações necessitam de uma nova versão Android distribuída pelos mecanismos da aplicação/Google Play. Não se compara o identificador web com o binário nativo.
+O texto inicial de SEO mantém-se no HTML e sem JavaScript, mas fica oculto durante o arranque com JavaScript. O logótipo é mostrado até ao primeiro commit do React. As melhorias de moradas, confirmação única e nomes públicos de variantes mantêm-se.
 
-## Nome público de variantes
-
-`ProductVariant.displayName` permite corrigir a designação pública sem renomear `name`, que é a chave existente de lotes, reservas, preços e histórico. O editor apresenta “Nome apresentado”. A loja, resumo, carrinho, metadados e Merchant feed usam o nome público; os identificadores e URLs de variante permanecem estáveis. Ao confirmar, o servidor guarda `selectedVariantLabel` a partir do catálogo, sem confiar num nome enviado pelo cliente. Uma correção não reescreve encomendas antigas nem altera quantidades, S/N ou valores.
-
-Para ELEGOO PLA Silk, a opção interna “Dourado Silk” pode passar a apresentar “Gold”, de acordo com a opção Silk Gold do fabricante: https://www.elegoo.com/products/elegoo-silk-pla-filament-1-75mm-colored-1kg .
+Uma APK utiliza recursos incluídos no binário e precisa de uma nova versão Android para receber alterações. Uma aplicação suspensa pelo sistema operativo só volta a verificar quando o sistema a executar. Sem rede não se consegue obter código novo, mas o atualizador não mantém a navegação bloqueada.
 
 ## Validação
 
-`npm run test:updates-browser` cobre arranque com JavaScript atrasado, conteúdo sem JavaScript, duas janelas (incluindo cliente antigo), desktop/PWA móvel simulada, troca de versões, pedido em curso, bloqueio offline/503, recuperação e ausência de reenvio/ciclos. Usa um servidor local e o mesmo código de atualização/worker, sem chamadas à loja real.
+`npm run test:updates-browser` cobre desktop e PWA móvel simulada, preparação silenciosa, várias abas, formulário alterado, checkout aberto, pedido de encomenda em curso, recuperação de cliente anterior, falhas de rede e HTML/JS desatualizados em cache, sem repetição de pedidos.
 
-`npm run test:checkout-browser` inclui restauro de morada e referência após recarregar, sem reenviar. `npm run check` cobre nomes públicos, SKU estável no feed, label canónica do servidor, stock, reservas, cancelamento e notificações, além das restantes regressões e builds. Os testes não equivalem a ensaio num telefone físico.
+`npm run test:checkout-browser` cobre a morada, referência, confirmação única, idempotência da interface e rascunhos; `npm run test:postal-browser` cobre as sugestões e avisos. `npm run check` executa as restantes regressões e builds. Os testes usam pedidos e encomendas simulados; não são testes num telefone físico.

@@ -129,8 +129,7 @@ export function registerAllShopPwa() {
         offlineReady: () => publish({ offlineReady: true }),
         updateAvailable: apply => {
           updateServiceWorker = async () => { await apply(); };
-          publish({ needRefresh: true });
-          void apply();
+          window.dispatchEvent(new Event('allshop:update-available'));
         },
         reload: () => window.location.reload(),
         workers: navigator.serviceWorker,

@@ -1,0 +1,12 @@
+{
+  "remote": "origin",
+  "branch": "main",
+  "repository": "FilipeCoval/All-Shop-2.0",
+  "vercelProjectId": "prj_rLa8hwdvZYkWYL4JsPY5PcudnIe5",
+  "vercelTeamId": "team_u7InWyfnxacssaKPrLpjggKE",
+  "vercelCliVersion": "69.12.0",
+  "domains": [
+    "https://all-shop.net",
+    "https://www.all-shop.net"
+  ]
+}

@@ -8,6 +8,10 @@
   },
   "scripts": {
     "dev": "tsx server.ts",
+    "sync:before": "node scripts/check-sync.mjs --phase before",
+    "sync:after": "node scripts/check-sync.mjs --phase after",
+    "test:sync": "node --test tests/syncCheck.test.mjs",
+    "test:catalog-browser": "node tests/catalogBrowser.test.mjs",
     "dev:admin": "vite --config vite.admin.config.ts",
     "build": "vite build",
     "build:admin": "vite build --config vite.admin.config.ts",
