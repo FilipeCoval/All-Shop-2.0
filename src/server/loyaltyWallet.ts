@@ -51,7 +51,7 @@ export async function prepareLoyaltyCheckout(db:Firestore,tx:Transaction,uid:str
   if(referrerUid){
     const [a,account]=await Promise.all([tx.get(profileRef(db,referrerUid)),tx.get(db.collection('users').doc(referrerUid))]);
     if(account.exists&&!account.data()?.isGuest&&!account.data()?.isMerged)ambassador=a.data()||{};
-    if(newLink&&(!ambassador.ambassadorActive||ambassador.activeTier!=='Mestre'||!ambassador.activeTierConfirmed))throw Error('Este embaixador não está ativo.');
+    if(newLink&&(!ambassador.ambassadorActive||ambassador.activeTier!=='Mestre'||!ambassador.activeTierConfirmed))throw Error('Este afiliado não está ativo.');
   }
   const eligible:CheckoutEligibility={buyerMestre:p.activeTierConfirmed===true&&p.activeTier==='Mestre',referrerUid,referrerMestre:ambassador.activeTierConfirmed===true&&ambassador.activeTier==='Mestre'&&ambassador.ambassadorActive===true,alreadyQualified:!!p.qualifiedOrderId};
   return {coins,eligibility:eligible,apply:()=>{

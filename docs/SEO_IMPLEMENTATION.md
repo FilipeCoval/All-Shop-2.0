@@ -39,7 +39,7 @@ Plano da auditoria de 26/12/2026. A numeração segue a auditoria, independentem
 ## Fase 5 — Marketing e crescimento (plano por executar nesta auditoria)
 - [ ] Preparar publicidade orgânica nas redes sociais e campanha de lançamento ERYONE.
 - [ ] Preparar propostas de packs e conteúdos sobre impressão 3D.
-- [ ] Planear divulgação pelo programa de embaixadores e pequenos testes de publicidade paga.
+- [ ] Planear divulgação pelo programa de afiliados e pequenos testes de publicidade paga.
 
 ## Ponto de situação em 30/12/2026
 Fases 1–3: base técnica publicada; acompanhar dados de indexação e desempenho. Fase 4: feed e checkout direto preparados. A ativação das listagens gratuitas exige conta Merchant Center, confirmação da propriedade do domínio e configuração de envio/devoluções, seguida da análise da Google. Fase 5 continua pendente.

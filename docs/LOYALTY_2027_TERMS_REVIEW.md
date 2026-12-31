@@ -5,7 +5,7 @@
 - Imagens de fundos de catálogo: adiadas a pedido do proprietário.
 - Esta alteração é de documentação e apresentação. Nenhuma ativação, migração, alteração de preços, inventário, carteira ou encomendas. Não publicar sem validação.
 - Critérios conferidos com `src/domain/liveLoyalty.ts`, `src/domain/loyaltyRewards.ts`, `src/server/loyaltyWallet.ts` e regras de campanhas. Compras e benefícios do novo programa sujeitos à ativação real, e não apenas à mudança de data. Não acumula AllCoins com quaisquer cupões.
-- Regras de embaixador: 1% da contribuição real, não 1% da receita. Convite associado antes da primeira compra de novo cliente; qualificação ≥50 € em produtos pagos e margem ≥5%. 100 AllPoints ao convidado; sem comissões indiretas. Recompensa própria Mestre: 1% dos produtos pagos. A elegibilidade Mestre/embaixador é registada à data da encomenda. Não revelar objetivos internos de contribuição para escalões superiores.
+- Regras de afiliado: 1% da contribuição real, não 1% da receita. Convite associado antes da primeira compra de novo cliente; qualificação ≥50 € em produtos pagos e margem ≥5%. 100 AllPoints ao convidado; sem comissões indiretas. Recompensa própria Mestre: 1% dos produtos pagos. A elegibilidade Mestre/afiliado é registada à data da encomenda. Não revelar objetivos internos de contribuição para escalões superiores.
 - Não se promete confirmação automática no 14.º dia, nem prazo fixo de suporte ou pré-reserva garantida.
 
 ## Bloqueadores do lançamento real

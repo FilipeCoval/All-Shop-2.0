@@ -5,7 +5,7 @@ export default function LoyaltyTerms() {
   return <section id="clube-allpoints" className="space-y-5">
     <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2"><Award size={22} className="text-amber-600"/> 7. Regulamento do Clube AllPoints</h2>
     <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900 text-sm">
-      <strong>Transição para 2027.</strong> Os níveis e os AllPoints já conquistados mantêm-se. Os novos escalões, AllCoins e All-Shop Ambassadors estão previstos para encomendas a partir de 1 de janeiro de 2027, sujeitos à ativação e às condições abaixo. A data, por si só, não ativa a carteira ou atribui recompensas retroativas.
+      <strong>Transição para 2027.</strong> Os níveis e os AllPoints já conquistados mantêm-se. Os novos escalões, AllCoins e Programa de afiliados All-Shop estão previstos para encomendas a partir de 1 de janeiro de 2027, sujeitos à ativação e às condições abaixo. A data, por si só, não ativa a carteira ou atribui recompensas retroativas.
     </div>
     <div>
       <h3 className="font-bold text-gray-900 mb-2">7.1. Escalões e AllPoints</h3>
@@ -21,7 +21,7 @@ export default function LoyaltyTerms() {
         <li>Ouro: acesso antecipado a campanhas selecionadas e prioridade no atendimento.</li>
         <li>Platina: campanhas e recompensas exclusivas.</li>
         <li>Diamante: prioridade na gestão das pré-reservas e ofertas selecionadas.</li>
-        <li>Mestre: AllCoins nas próprias compras elegíveis e possibilidade de aderir ao programa de embaixadores, após ativação.</li>
+        <li>Mestre: AllCoins nas próprias compras elegíveis e possibilidade de aderir ao programa de afiliados, após ativação.</li>
       </ul>
       <p className="mt-2">Os benefícios dos escalões anteriores mantêm-se. As campanhas podem ter datas, escalões específicos, produtos ou categorias elegíveis, valor mínimo, limite de desconto, custo em AllPoints e limites de utilização. A elegibilidade é conferida na compra. A prioridade no atendimento e nas pré-reservas não garante resposta imediata, prazo fixo, disponibilidade de produto ou reserva automática de stock.</p>
     </div>
@@ -32,9 +32,9 @@ export default function LoyaltyTerms() {
       <p className="mt-2"><strong>1 AllCoin equivale a 1 € de desconto</strong> em produtos na loja. O saldo disponível pode ser utilizado até ao valor elegível dos produtos, não nos portes. Não acumula com cupões, incluindo vouchers AllPoints. Os AllCoins não são dinheiro, não podem ser comprados, transferidos nem levantados. Cancelamentos e devoluções podem implicar correção ou reversão das recompensas, saldo, qualificação do convite e progressão resultante da encomenda, conforme a sua validação. Num reembolso integral confirmado, o saldo AllCoins utilizado é reposto; numa devolução parcial, a recompensa é recalculada sobre a compra restante. As correções de reembolsos são refletidas nos movimentos da conta.</p>
     </div>
     <div>
-      <h3 className="font-bold text-gray-900 mb-2">7.4. All-Shop Ambassadors</h3>
-      <p>A adesão é opcional para membros Mestre com o programa ativo. O embaixador partilha o seu código ou ligação de recomendação para convidar novos clientes. O convite deve ser associado antes da primeira compra do novo cliente; a qualificação exige uma compra confirmada de pelo menos 50 € em produtos, após descontos e sem portes, e contribuição de pelo menos 5%. O convidado recebe 100 AllPoints uma única vez após a confirmação.</p>
-      <p className="mt-2">A ligação confirmada mantém-se para compras futuras elegíveis do cliente diretamente associado, sem necessidade de repetir o código. Se o embaixador for Mestre e estiver ativo à data da compra e o programa estiver em vigor, pode receber 1% da contribuição real da venda, não 1% do valor total da encomenda. Aplicam-se os mesmos critérios de confirmação, margem mínima após recompensas e eventuais reversões descritos acima. Não existem equipas, comissões indiretas nem recompensas do novo programa pelo simples registo.</p>
+      <h3 className="font-bold text-gray-900 mb-2">7.4. Programa de afiliados All-Shop</h3>
+      <p>A adesão é opcional para membros Mestre com o programa ativo. O afiliado partilha o seu código ou ligação de recomendação para convidar novos clientes. O convite deve ser associado antes da primeira compra do novo cliente; a qualificação exige uma compra confirmada de pelo menos 50 € em produtos, após descontos e sem portes, e contribuição de pelo menos 5%. O convidado recebe 100 AllPoints uma única vez após a confirmação.</p>
+      <p className="mt-2">A ligação confirmada mantém-se para compras futuras elegíveis do cliente diretamente associado, sem necessidade de repetir o código. Se o afiliado for Mestre e estiver ativo à data da compra e o programa estiver em vigor, pode receber 1% da contribuição real da venda, não 1% do valor total da encomenda. Aplicam-se os mesmos critérios de confirmação, margem mínima após recompensas e eventuais reversões descritos acima. Não existem equipas, comissões indiretas nem recompensas do novo programa pelo simples registo.</p>
       <p className="mt-2">Até à ativação do novo programa aplica-se o programa de convites atual: 50 AllPoints para quem convida e 25 AllPoints para quem se regista através de um convite válido, conforme as condições da conta. Após a ativação, não se atribuem as recompensas antigas pelo simples registo no contexto deste programa.</p>
     </div>
     <div>
