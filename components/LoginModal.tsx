@@ -1,4 +1,6 @@
 import { loyaltyProfileRequest } from '../services/api';
+import BirthdayField from './BirthdayField';
+import { birthdayError } from '../src/domain/customerBirthday';
 
 import React, { useState, useEffect } from 'react';
 import { X, Mail, Lock, Eye, EyeOff, CheckCircle, AlertCircle, ArrowRight } from 'lucide-react';
@@ -19,6 +21,7 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin }) => 
   const [view, setView] = useState<ModalView>('login');
   
   const [name, setName] = useState('');
+  const [birthday, setBirthday] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -35,6 +38,7 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin }) => 
       setSuccessMsg(null);
       setPassword('');
       setConfirmPassword('');
+      setBirthday('');
     }
   }, [isOpen]);
 
@@ -116,7 +120,11 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin }) => 
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setError(null);
+
+    const dateError = birthdayError(birthday);
+    if (dateError) { setError(dateError); return; }
 
     if (password.length < 6) {
         setError('A palavra-passe deve ter pelo menos 6 caracteres.');
@@ -142,19 +150,24 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin }) => 
             uid: firebaseUser.uid,
             name,
             email: safeEmail,
+            ...(birthday ? { birthday } : {}),
             addresses: [],
             loyaltyPoints: 0 // Will give points if referred
         };
 
         try {
             // The profile listener may have created the account first. Never overwrite balances.
-            await setDoc(doc(modularDb, "users", firebaseUser.uid), {uid:firebaseUser.uid,name,email:safeEmail}, {merge:true});
+            await setDoc(doc(modularDb, "users", firebaseUser.uid), {uid:firebaseUser.uid,name,email:safeEmail,...(birthday ? {birthday} : {})}, {merge:true});
             const referrerId = localStorage.getItem('allshop_referrer');
             if (Date.now()<Date.parse('2027-01-01T00:00:00Z') && referrerId && !/^AS[A-Z0-9]{10}$/.test(referrerId) && referrerId !== firebaseUser.uid) {
                 try { await sendEmailVerification(firebaseUser); alert('Confirma o email que te enviámos e volta a iniciar sessão para receberes o bónus de convite antes de 1 de janeiro.'); }
                 catch { alert('Não foi possível enviar a confirmação do email. Podes pedir novamente na área de cliente.'); }
             }
-        } catch(dbErr) { console.debug("Database sync on register restricted."); }
+        } catch(dbErr) {
+            console.debug("Database sync on register restricted.");
+            delete newUser.birthday;
+            if (birthday) alert('A conta foi criada, mas não foi possível guardar a data de nascimento. Guarda-a em Meu Perfil para receberes o bónus de aniversário.');
+        }
 
         onLogin(newUser);
         onClose();
@@ -261,6 +274,7 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onLogin }) => 
                         <label className="block text-sm font-medium text-gray-700 mb-1">Nome Completo</label>
                         <input type="text" required value={name} onChange={(e) => setName(e.target.value)} className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary outline-none transition-all bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 dark:border-gray-700" placeholder="João Silva" />
                     </div>
+                    <BirthdayField id="register-birthday" value={birthday} onChange={setBirthday} />
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">E-mail</label>
                         <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary outline-none transition-all bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 dark:border-gray-700" placeholder="seu@email.com" />

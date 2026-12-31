@@ -1,4 +1,5 @@
 import { couponAvailable, couponSharingEnabled } from '../src/domain/couponPolicy';
+import { hasBirthday } from '../src/domain/customerBirthday';
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Award, Calendar, Check, CircleHelp, Coins, Copy, Crown, Gem, Gift, History, Loader2, Lock, Medal, Share2, ShieldCheck, Star, Ticket, Trophy, UsersRound } from 'lucide-react';
 import type { User, Coupon } from '../types';
@@ -174,7 +175,7 @@ export default function LoyaltyPage({ user, onUpdateUser, onOpenLogin, isEmbedde
         <article className="lp-reward"><Gift size={22}/><h3>Faça compras</h3><p>1 ponto por euro elegível no Bronze, 1,25× na Prata e 1,5× desde Ouro.</p></article>
         <article className="lp-reward"><Star size={22}/><h3>Avalie produtos</h3><p>15 pontos por avaliação, 30 se incluir foto.</p></article>
         <article className="lp-reward"><Share2 size={22}/><h3>Partilhe produtos</h3><p>Ganhe 5 AllPoints uma vez por dia ao partilhar um produto.</p></article>
-        <article className="lp-reward"><Calendar size={22}/><h3>Aniversário</h3><p>100 pontos uma vez por ano, quando iniciares sessão no dia do aniversário e tiveres a data de nascimento registada.</p></article>
+        <article className="lp-reward"><Calendar size={22}/><h3>Aniversário</h3><p>100 pontos uma vez por ano, quando iniciares sessão no dia do aniversário e tiveres a data de nascimento registada. A data é opcional e pode ser guardada em Meu Perfil.</p>{user && !hasBirthday(user.birthday) && <a href="#account?tab=profile" className="lp-inline-link mt-3">Registar data de nascimento <ArrowRight size={16}/></a>}</article>
         {!launched&&<article className="lp-reward"><Share2 size={22}/><h3>Convide amigos</h3><p>Programa atual: 50 pontos para quem convida e 25 para o novo cliente, após confirmar o email e iniciar sessão até ao final de 2026.</p><button className="lp-inline-link" onClick={() => void share()}>{copied.startsWith(SHARE_URL) ? 'Link copiado' : 'Partilhar convite'} <ArrowRight size={16}/></button></article>}
       </div>
     </section>

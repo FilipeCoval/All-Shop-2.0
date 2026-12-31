@@ -1,4 +1,6 @@
 import OrderNextSteps from './OrderNextSteps';
+import BirthdayField from './BirthdayField';
+import { birthdayError, birthdayInputValue, hasBirthday } from '../src/domain/customerBirthday';
 import { needsOrderPayment, needsOrderConfirmation } from '../src/domain/orderContact';
 import { sendEmailVerification } from 'firebase/auth';
 import NotificationPreferences from './NotificationPreferences';
@@ -95,16 +97,28 @@ const CircularProgress: React.FC<{ progress: number; size: number; strokeWidth: 
 };
 
 const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdateUser, wishlist, onToggleWishlist, onAddToCart, publicProducts, onOpenSupportChat, onCheckout }) => {
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() => window.location.hash.includes('tab=orders') ? 'orders' : window.location.hash.includes('tab=support') ? 'support' : 'overview');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => window.location.hash.includes('tab=profile') ? 'profile' : window.location.hash.includes('tab=orders') ? 'orders' : window.location.hash.includes('tab=support') ? 'support' : 'overview');
   
   const [profileForm, setProfileForm] = useState({ 
     name: user?.name || '', 
     email: user?.email || '', 
     phone: user?.phone || '', 
     nif: user?.nif || '',
-    birthday: user?.birthday || ''
+    birthday: birthdayInputValue(user?.birthday)
   });
+  const profileBaseline = useRef({ uid: user.uid, ...profileForm });
+  useEffect(() => {
+    const next = { name: user.name || '', email: user.email || '', phone: user.phone || '', nif: user.nif || '', birthday: birthdayInputValue(user.birthday) };
+    const previous = profileBaseline.current;
+    profileBaseline.current = { uid: user.uid, ...next };
+    setProfileForm(current => previous.uid !== user.uid ? next : Object.fromEntries(
+      Object.entries(next).map(([key, value]) => [key, current[key as keyof typeof current] === previous[key as keyof typeof next] ? value : current[key as keyof typeof current]]),
+    ) as typeof current);
+  }, [user.uid, user.name, user.email, user.phone, user.nif, user.birthday]);
   const [profileSaved, setProfileSaved] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const profileSavePending = useRef(false);
   const [verificationMessage,setVerificationMessage]=useState('');
   const [verificationBusy,setVerificationBusy]=useState(false);
   const [emailVerified,setEmailVerified]=useState(auth.currentUser?.emailVerified===true);
@@ -143,7 +157,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
 
   // Notifications State
   const [notifLoading, setNotifLoading] = useState(false);
-  useEffect(()=>{const navigate=()=>{if(window.location.hash.includes('tab=support'))setActiveTab('support');else if(window.location.hash.includes('tab=orders'))setActiveTab('orders');};window.addEventListener('hashchange',navigate);return()=>window.removeEventListener('hashchange',navigate);},[]);
+  useEffect(()=>{const navigate=()=>{if(window.location.hash.includes('tab=profile'))setActiveTab('profile');else if(window.location.hash.includes('tab=support'))setActiveTab('support');else if(window.location.hash.includes('tab=orders'))setActiveTab('orders');};window.addEventListener('hashchange',navigate);return()=>window.removeEventListener('hashchange',navigate);},[]);
   const [isPushEnabled, setIsPushEnabled] = useState(user.notificationsEnabled || false);
   const [currentToken, setCurrentToken] = useState<string | null>(null);
 
@@ -221,10 +235,19 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
 
   const handleProfileSubmit = async (e: React.FormEvent) => { 
     e.preventDefault(); 
-    // Enviar apenas os campos do formulário para evitar erros de undefined
-    try { await onUpdateUser({ ...profileForm }); } catch { return; } 
-    setProfileSaved(true); 
-    setTimeout(() => setProfileSaved(false), 3000); 
+    if (profileSavePending.current) return;
+    setProfileSaved(false);
+    const dateError = birthdayError(profileForm.birthday);
+    setProfileError(dateError || '');
+    if (dateError) return;
+    profileSavePending.current = true;
+    setProfileSaving(true);
+    try {
+      await onUpdateUser({ name: profileForm.name, phone: profileForm.phone, nif: profileForm.nif, birthday: profileForm.birthday });
+      setProfileSaved(true);
+      setTimeout(() => setProfileSaved(false), 3000);
+    } catch { setProfileError('Não foi possível guardar as alterações. Os dados continuam no formulário; tenta novamente.'); }
+    finally { profileSavePending.current = false; setProfileSaving(false); }
   };
 
   const handleToggleNotifications = async () => {
@@ -639,6 +662,11 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
 
           {/* Main Content */}
           <div className="flex-1">
+            {activeTab !== 'profile' && !hasBirthday(user.birthday) && <section aria-label="Bónus de aniversário" className="mb-6 rounded-2xl border border-blue-100 dark:border-slate-700 bg-blue-50 dark:bg-slate-800 p-5">
+              <h2 className="font-bold text-gray-900 dark:text-white">Recebe 100 AllPoints no teu aniversário</h2>
+              <p className="text-sm text-gray-600 dark:text-slate-300 mt-2">Ainda falta uma data de nascimento válida no teu perfil. É opcional: guarda-a e inicia sessão no dia do teu aniversário para receberes o bónus uma vez por ano.</p>
+              <a href="#account?tab=profile" className="inline-block mt-3 font-bold text-primary underline">Registar data de nascimento</a>
+            </section>}
             
             {/* OVERVIEW */}
             {activeTab === 'overview' && (
@@ -1128,9 +1156,10 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
                               <div><label className="block text-xs font-bold text-gray-500 dark:text-slate-400 uppercase mb-2">Email</label><input type="email" disabled value={profileForm.email} className="w-full p-3 bg-gray-100 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700 rounded-xl text-gray-500 dark:text-slate-500 cursor-not-allowed" />{!emailVerified&&<div className="mt-2 text-sm"><p>Confirma o email para associar compras anteriores efetuadas como convidado.</p><button type="button" disabled={verificationBusy} onClick={()=>void verifyEmail()} className="text-primary underline font-semibold">Confirmar email</button></div>}{verificationMessage&&<p role="status" className="text-sm mt-2">{verificationMessage}</p>}</div>
                               <div><label className="block text-xs font-bold text-gray-500 dark:text-slate-400 uppercase mb-2">Telemóvel</label><input type="tel" value={profileForm.phone} onChange={e => setProfileForm({...profileForm, phone: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary outline-none text-gray-900 dark:text-white" /></div>
                               <div><label className="block text-xs font-bold text-gray-500 dark:text-slate-400 uppercase mb-2">NIF (para faturas)</label><input type="text" value={profileForm.nif} onChange={e => setProfileForm({...profileForm, nif: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary outline-none text-gray-900 dark:text-white" /></div>
-                              <div><label className="block text-xs font-bold text-gray-500 dark:text-slate-400 uppercase mb-2">Data de Nascimento</label><input type="date" value={profileForm.birthday} onChange={e => setProfileForm({...profileForm, birthday: e.target.value})} className="w-full p-3 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary outline-none text-gray-900 dark:text-white" /></div>
+                              <BirthdayField id="profile-birthday" value={profileForm.birthday} onChange={birthday => { setProfileForm({...profileForm, birthday}); setProfileSaved(false); setProfileError(''); }} />
                           </div>
-                          <button type="submit" className="bg-primary text-white px-8 py-3 rounded-xl font-bold shadow-lg hover:bg-blue-600 transition-colors flex items-center gap-2"><Save size={20}/> Guardar Alterações</button>
+                          {profileError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{profileError}</p>}
+                          <button type="submit" disabled={profileSaving} className="bg-primary text-white px-8 py-3 rounded-xl font-bold shadow-lg hover:bg-blue-600 transition-colors flex items-center gap-2 disabled:opacity-70"><Save size={20}/> {profileSaving ? 'A guardar…' : 'Guardar Alterações'}</button>
                       </form>
                   </div>
 

@@ -33,6 +33,15 @@ assert(!birthdayEligible('2026-12-28',now));
 assert(!birthdayEligible('1990-02-30',now));
 assert.equal((await claimPersonalPoints(db,'buyer','birthday',undefined,now)).awarded,100);
 assert.equal((await claimPersonalPoints(db,'buyer','birthday',undefined,now)).awarded,0);
+// Updating a date or repeating the request cannot award a second annual bonus.
+put('users/birthday-test',{loyaltyPoints:0,pointsHistory:[],birthday:'1992-12-29'});
+assert.equal((await claimPersonalPoints(db,'birthday-test','birthday',undefined,now)).awarded,0);
+put('users/birthday-test',{...store.get('users/birthday-test'),birthday:'1992-12-28T00:00:00.000Z'});
+assert.equal((await claimPersonalPoints(db,'birthday-test','birthday',undefined,now)).awarded,100);
+put('users/birthday-test',{...store.get('users/birthday-test'),birthday:'1992-12-29'});
+assert.equal((await claimPersonalPoints(db,'birthday-test','birthday',undefined,now+86400000)).awarded,0);
+assert.equal((await claimPersonalPoints(db,'birthday-test','birthday',undefined,Date.parse('2027-12-29T13:00:00Z'))).awarded,100);
+assert.equal(store.get('users/birthday-test').loyaltyPoints,200);
 assert.equal((await claimPersonalPoints(db,'buyer','share',123,now)).awarded,5);
 assert.equal((await claimPersonalPoints(db,'buyer','share',123,now)).awarded,0);
 await assert.rejects(claimPersonalPoints(db,'buyer','share',456,now+86400000));
