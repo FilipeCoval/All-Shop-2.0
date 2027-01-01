@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import HomeBannerCarousel, { bannerGesture, type HomeBannerSlide } from '../components/HomeBannerCarousel';
 import StoreReviewCarousel, { reviewWindow, type StoreReview } from '../components/StoreReviewCarousel';
+import { AFFILIATE_HOME_BANNERS } from '../src/domain/homeBanner';
 
 assert.deepEqual(bannerGesture(3, 5), { suppressClick: false, direction: 0 });
 assert.deepEqual(bannerGesture(-150, 15), { suppressClick: true, direction: 1 });
@@ -10,7 +11,7 @@ assert.deepEqual(bannerGesture(15, 150), { suppressClick: true, direction: 0 });
 assert.deepEqual(bannerGesture(25, 0), { suppressClick: true, direction: 0 });
 
 const slides: HomeBannerSlide[] = [
-  { id: 0, title: 'Novo ano', teaser: true },
+  AFFILIATE_HOME_BANNERS[0],
   { id: 1, title: 'Produto A', image: '/example.png', subtitle: 'Descrição', cta: 'Comprar agora', linkProductId: 1 },
   { id: 2, title: 'Campanha', image: '/example.png', subtitle: 'Descrição', cta: 'Ver produtos' },
 ];
