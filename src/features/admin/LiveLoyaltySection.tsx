@@ -14,6 +14,7 @@ const money = (cents: number | null) => cents === null ? '—' : euro.format(cen
 const label = { eligible: 'Pronta para conferência', review: 'A conferir dados', waiting: 'Em espera', excluded: 'Excluída' };
 
 export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnapshot; onOrder: (id: string) => void }) {
+  const [programActive,setProgramActive]=useState<boolean|null>(null);
   const [wallets,setWallets]=useState<Record<string,{balanceCents:number;tier:string;contributionCents:number;ambassadorActive:boolean;referredCustomers:number;pendingReferrals:number;referredCoinsCents:number;referredPaidCents:number}>|null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [busy, setBusy] = useState('');
@@ -22,7 +23,7 @@ export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnaps
   const [filter, setFilter] = useState('all');
   const refresh = useCallback(async () => {
     setBusy('refresh'); setError('');
-    try { const [review,wallet]=await Promise.all([loadLoyaltyReviews(),loyaltyProfileRequest('admin_wallets')]);setRows(review.rows as Row[]);setWallets(wallet.wallets); }
+    try { const [review,wallet]=await Promise.all([loadLoyaltyReviews(),loyaltyProfileRequest('admin_wallets')]);setRows(review.rows as Row[]);setWallets(wallet.wallets);setProgramActive(wallet.program?.active===true); }
     catch (cause) { setRows(null); setError(cause instanceof Error ? cause.message : 'Não foi possível carregar os dados.'); }
     finally { setBusy(''); }
   }, []);
@@ -65,6 +66,7 @@ export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnaps
     <section className="admin-table-card p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold flex items-center gap-2"><ShieldCheck size={23}/> Fidelização e Afiliados</h2><div className="flex flex-wrap gap-2"><button type="button" className="admin-secondary-button" onClick={()=>document.getElementById('conquistas-anuais')?.scrollIntoView({behavior:'smooth',block:'start'})}>Conquistas anuais</button><button className="admin-secondary-button" disabled={!!busy} onClick={() => void refresh()}><RefreshCw size={16}/> Atualizar</button></div></div>
       <p className="text-sm opacity-80">Apenas novas encomendas criadas a partir de 1 de janeiro de 2027 (Portugal). O histórico de 2026 mantém os níveis Bronze, Prata e Ouro, os pontos e os vouchers. As recompensas são atribuídas ao confirmar vendas elegíveis após 14 dias da entrega.</p>
+      <p className="font-semibold" role="status">{programActive===null?'A confirmar ativação no servidor…':programActive?'Programa 2027 ativo.':'Programa 2027 ainda não ativo no servidor.'}</p>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[["Clientes", clients.length], ["Vendas conferidas", rows?.filter(row => row.verified).length], ["Prontas a conferir", rows?.filter(row => row.state === 'eligible' && !row.verified).length], ["Dados a corrigir", rows?.filter(row => !row.outsideProgram && (row.state === 'review' || row.stale)).length]].map(([title, value]) => <div key={title} className="rounded-xl border border-slate-400/25 p-4"><div className="text-sm opacity-70">{title}</div><div className="text-2xl font-bold">{value ?? '—'}</div></div>)}
       </div>
@@ -83,7 +85,7 @@ export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnaps
       <section className="admin-table-card p-5 space-y-3">
         <div className="flex flex-wrap justify-between items-center gap-2"><h2 className="text-lg font-bold">Encomendas do programa 2027</h2><select className="rounded-lg border border-slate-400/40 bg-transparent p-2" value={filter} onChange={event => setFilter(event.target.value)} aria-label="Filtrar encomendas"><option value="all">Todas</option><option value="eligible">Prontas a conferir</option><option value="review">Dados a corrigir</option><option value="waiting">Em espera</option><option value="verified">Conferidas</option><option value="stale">Conferência desatualizada</option><option value="excluded">Excluídas</option></select></div>
         <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-slate-400/30"><th className="p-2">Encomenda</th><th className="p-2">Produtos pagos</th><th className="p-2">Contribuição</th><th className="p-2">Estado</th><th className="p-2">Ação</th></tr></thead><tbody>{visible.map(row => <tr key={row.documentId} className="border-b border-slate-400/15"><td className="p-2"><button className="text-blue-500 font-semibold underline" onClick={() => onOrder(row.id)}>#{row.id}</button></td><td className="p-2 whitespace-nowrap">{money(row.paidCents)}</td><td className="p-2 whitespace-nowrap">{money(row.contributionCents)}</td><td className="p-2"><strong>{row.verified ? 'Conferida' : row.stale ? 'Requer nova conferência' : label[row.state]}</strong>{row.reasons.map((reason, i) => <div key={i} className="text-xs opacity-75">{reason}</div>)}{row.shippingNeedsConfirmation && !row.verified && <div className="text-xs opacity-75">Portes por confirmar: {money(row.freightCents)}</div>}{row.recordedFreight && <div className="text-xs text-green-600">Portes reais registados: {money(row.freightCents)}</div>}</td><td className="p-2"><div className="flex flex-wrap gap-2">{row.canRecordFreight && <button className="text-blue-500 underline" disabled={!!busy} onClick={() => void recordFreight(row)}>{row.recordedFreight ? 'Editar portes reais' : 'Registar portes reais'}</button>}{row.verified || row.stale ? <button className="text-red-500 underline" disabled={!!busy} onClick={() => void revoke(row)}>Retirar</button> : row.state === 'eligible' && !row.shippingNeedsConfirmation ? <button className="rounded-lg bg-blue-600 text-white px-3 py-2 font-semibold" disabled={!!busy} onClick={() => void verify(row)}>Conferir</button> : null}</div></td></tr>)}</tbody></table>{!visible.length && <p className="p-4 opacity-70">Sem encomendas novas de 2027 neste filtro.</p>}</div>
-        <p className="text-xs opacity-70">Uma alteração na venda invalida a conferência. Não existe comissão sem um afiliado Mestre ativo e elegível à data da compra; a carteira permanece desativada.</p>
+        <p className="text-xs opacity-70">Uma alteração na venda invalida a conferência. Não existe comissão sem um afiliado Mestre ativo e elegível à data da compra. A atribuição depende da ativação confirmada no servidor e da validação da venda.</p>
       </section>
     </>}
   </div>;

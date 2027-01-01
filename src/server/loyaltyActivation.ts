@@ -9,3 +9,9 @@ export function loyaltyWritesEnabled(): boolean {
 export function loyaltyMedalsWritesEnabled(): boolean {
   return !process.env.VERCEL_ENV || process.env.VERCEL_ENV === 'production';
 }
+
+export function loyaltyProgramStatus(now = Date.now()) {
+  const started = now >= Date.parse('2027-01-01T00:00:00Z');
+  const active = started && loyaltyWritesEnabled();
+  return { started, active, birthdayAutomatic: active && !!process.env.CRON_SECRET, startsAt: '2027-01-01T00:00:00Z' };
+}

@@ -138,6 +138,27 @@ try {
   assert.equal((await profile(refundClient.uid).get()).data().balanceCents,0);
   assert.equal((await db.collection('loyalty_checkout_receipts_v1').doc(refundId).get()).data().released,false);
   console.log('Emulator after-sales: partial refund, complete refund, correction and ledger reconciled.');
+  const {awardBirthdays,birthdayRunDays}=await import('../src/server/birthdayAwards.ts');
+  const {claimPersonalPoints}=await import('../src/server/loyaltyLegacyPoints.ts');
+  const birthdayCustomer=await makeClient('birthday-customer');
+  await db.collection('users').doc(birthdayCustomer.uid).set({uid:birthdayCustomer.uid,email:birthdayCustomer.email,birthday:'1990-01-01',loyaltyPoints:0,pointsHistory:[]});
+  const birthdayNow=Date.parse('2027-01-01T10:00:00Z');
+  const birthdayAccount=async uid=>uid===birthdayCustomer.uid?{disabled:false,createdAt:Date.parse('2026-01-01T00:00:00Z')}:null;
+  assert.deepEqual(birthdayRunDays(birthdayNow),['2027-01-01']);
+  const dryBirthday=await awardBirthdays(db,birthdayAccount,birthdayNow,true);
+  assert.equal(dryBirthday.eligible,1);
+  assert.equal((await db.collection('users').doc(birthdayCustomer.uid).get()).data().loyaltyPoints,0);
+  await Promise.all([awardBirthdays(db,birthdayAccount,birthdayNow),awardBirthdays(db,birthdayAccount,birthdayNow),claimPersonalPoints(db,birthdayCustomer.uid,'birthday',undefined,birthdayNow)]);
+  assert.equal((await db.collection('users').doc(birthdayCustomer.uid).get()).data().loyaltyPoints,100,'Cron retries, two parallel runs and an old client share one annual claim');
+  await awardBirthdays(db,birthdayAccount,birthdayNow+86400000);
+  assert.equal((await db.collection('users').doc(birthdayCustomer.uid).get()).data().loyaltyPoints,100);
+  const missed=await makeClient('birthday-missed');
+  await db.collection('users').doc(missed.uid).set({uid:missed.uid,birthday:'1992-01-02',loyaltyPoints:0,pointsHistory:[]});
+  await awardBirthdays(db,async uid=>uid===missed.uid?{disabled:false,createdAt:Date.parse('2026-01-01T00:00:00Z')}:null,Date.parse('2027-01-03T10:00:00Z'));
+  assert.equal((await db.collection('users').doc(missed.uid).get()).data().loyaltyPoints,100,'Missed run recovered without customer login');
+  await deny(()=>getDoc(doc(birthdayCustomer.firestore,'loyalty_birthday_runs_v1','2027-01-01')));
+  await deny(()=>updateDoc(doc(birthdayCustomer.firestore,'users',birthdayCustomer.uid),{loyaltyPoints:10000}));
+  console.log('Emulator birthdays: no login, dry run, recovery, concurrent cron/login and private audit: OK.');
   console.log('Emulator integration: Auth, Firestore, Storage, forged balances, concurrent debit and settlement, referral and repeat reversal passed.');
 } finally {
   await Promise.all(clients.map(terminate));

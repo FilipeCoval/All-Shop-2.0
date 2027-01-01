@@ -1,6 +1,7 @@
 
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [{ "path": "/api/admin?resource=birthday-cron", "schedule": "15 8 * * *" }],
   "functions": {
     "api/update-order.ts": {
       "maxDuration": 60
