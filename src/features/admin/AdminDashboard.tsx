@@ -322,7 +322,7 @@ export function AdminDashboard({ email, isDarkMode, onLogout, onToggleDarkMode }
           </>
         )}
 
-        {data && tab === 'products' && <ProductsSection products={data.products} groups={stockGroups} search={search} onCreateProduct={() => { setEditingProduct(null); setCatalogEditorOpen(true); }} onEditProduct={(product) => { setEditingProduct(product); setCatalogEditorOpen(true); }} onCreateLot={(productId) => { setEditingLot(null); setInitialLotProductId(productId); setLotEditorOpen(true); }} onOpenStock={(group) => { setSelectedStock(group); setSelectedOrder(null); }} />}
+        {data && tab === 'products' && <ProductsSection products={data.products} groups={stockGroups} search={search} onClearSearch={() => setSearch('')} onCreateProduct={() => { setEditingProduct(null); setCatalogEditorOpen(true); }} onEditProduct={(product) => { setEditingProduct(product); setCatalogEditorOpen(true); }} onCreateLot={(productId) => { setEditingLot(null); setInitialLotProductId(productId); setLotEditorOpen(true); }} onOpenStock={(group) => { setSelectedStock(group); setSelectedOrder(null); }} />}
         {data && tab === 'traffic' && <TrafficSection />}
         {data && tab === 'orders' && <OrdersSection orders={data.orders.filter((order) => !isPreorderWorkflowOrder(order))} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} />}
         {data && tab === 'preorders' && <div className="stacked-tables"><PreordersSection orders={data.orders} users={data.users} search={search} onOpen={(order) => { setSelectedOrder(order); setSelectedStock(null); }} /><ProductRequestsSection requests={data.requests} search={search} onRequest={(request) => setActionTarget({ kind: 'request', value: request })}/></div>}

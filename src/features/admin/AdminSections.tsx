@@ -9,6 +9,7 @@ import type { AdminCoupon, AdminOrder, AdminUser, ImportShipment, ProductRequest
 import { calculateOrderProductValuation } from '../../domain/orderProductValuation';
 import { normalizeProductAvailabilityMode } from '../../domain/productAvailability';
 import { catalogContentIssues } from '../../domain/catalogContentHealth';
+import { defaultProductFilters, selectProductList, type ProductFilters } from './productListView';
 import { buildReportTimeline, type ReportTimelinePoint } from './reportTimeline';
 import { afterSalesPeriod, afterSalesImpact, afterSalesTotals, AFTER_SALES_MONEY_LABELS, AFTER_SALES_STATES, type AfterSalesCase } from '../../domain/afterSales';
 
@@ -36,17 +37,20 @@ function ReportTimelineTooltip({ active, payload }: {
   </div>;
 }
 
-export function ProductsSection({ products, groups, search, onCreateProduct, onEditProduct, onCreateLot, onOpenStock }: {
+export function ProductsSection({ products, groups, search, onClearSearch, onCreateProduct, onEditProduct, onCreateLot, onOpenStock }: {
   products: Product[];
   groups: StockGroup[];
   search: string;
+  onClearSearch?: () => void;
   onCreateProduct: () => void;
   onEditProduct: (product: Product) => void;
   onCreateLot: (productId?: number) => void;
   onOpenStock: (group: StockGroup) => void;
 }) {
-  const query = search.toLocaleLowerCase('pt');
-  const visible = products.filter((product) => `${product.name} ${product.category}`.toLocaleLowerCase('pt').includes(query));
+  const [filters, setFilters] = useState<ProductFilters>(defaultProductFilters);
+  const visible = useMemo(() => selectProductList(products, groups, search, filters), [products, groups, search, filters]);
+  const categories = [...new Set([...products.map(product => product.category).filter(Boolean), ...(filters.category ? [filters.category] : [])])].sort((a,b) => a.localeCompare(b,'pt'));
+  const clearFilters = () => { setFilters(defaultProductFilters); onClearSearch?.(); };
   const groupFor = (product: Product) => groups.find((group) => group.productId === product.id);
   const available = groups.reduce((sum, group) => sum + group.available, 0);
   const incoming = groups.reduce((sum, group) => sum + group.incoming, 0);
@@ -59,7 +63,19 @@ export function ProductsSection({ products, groups, search, onCreateProduct, onE
       <div className={attention || contentAttention ? 'needs-attention' : ''}><small>A verificar</small><strong>{attention + contentAttention}</strong><span>{attention ? `${attention} no inventário · ${contentAttention} no conteúdo` : contentAttention ? `${contentAttention} fichas de produto a melhorar` : 'inventário e conteúdo consistentes'}</span></div>
       <div className="products-primary-actions"><button onClick={onCreateProduct}><Plus /> Novo produto</button><button onClick={() => onCreateLot()}><PackagePlus /> Entrada de stock</button></div>
     </section>
-    <TableCard title="Produtos e inventário" description="Preço, descrição, variantes e lotes organizados por produto — sem caminhos duplicados." count={`${visible.length} produtos`}>
+    <TableCard title="Produtos e inventário" description="Preço, descrição, variantes e lotes organizados por produto — sem caminhos duplicados." count={`${visible.length} de ${products.length} produtos`} toolbar={<div className="product-list-filters" aria-label="Filtros de produtos">
+      <label>Stock<select aria-label="Stock" value={filters.stock} onChange={event => setFilters({...filters, stock: event.target.value as ProductFilters['stock']})}>
+        <option value="all">Todo o stock</option><option value="free">Com unidades livres</option><option value="empty">Esgotados — sem unidades livres</option><option value="reserved">Com reservas</option><option value="incoming">Com stock a caminho</option>
+      </select></label>
+      <label>Visibilidade<select aria-label="Visibilidade" value={filters.visibility} onChange={event => setFilters({...filters, visibility: event.target.value as ProductFilters['visibility']})}>
+        <option value="all">Públicos e privados</option><option value="public">Só públicos</option><option value="private">Só privados</option>
+      </select></label>
+      <label>Categoria<select aria-label="Categoria" value={filters.category} onChange={event => setFilters({...filters, category: event.target.value})}><option value="">Todas as categorias</option>{categories.map(category => <option key={category} value={category}>{category}</option>)}</select></label>
+      <label>Ordenar por<select aria-label="Ordenar por" value={filters.sort} onChange={event => setFilters({...filters, sort: event.target.value as ProductFilters['sort']})}>
+        <option value="name-asc">Nome: A–Z</option><option value="name-desc">Nome: Z–A</option><option value="free-asc">Livre: menor primeiro</option><option value="free-desc">Livre: maior primeiro</option><option value="reserved-desc">Reservas: maior primeiro</option><option value="incoming-desc">A caminho: maior primeiro</option><option value="price-asc">Preço: menor primeiro</option><option value="price-desc">Preço: maior primeiro</option>
+      </select></label>
+      <div className="product-list-filter-footer"><p role="status">A mostrar {visible.length} de {products.length} produtos{search.trim() ? ` · pesquisa: “${search.trim()}”` : ''}.</p><button type="button" className="table-action" onClick={clearFilters}>Limpar filtros e pesquisa</button><small>“Esgotados” inclui produtos com Livre a zero, mesmo que tenham reservas ou unidades a caminho.</small></div>
+    </div>}>
       <table className="products-table"><colgroup><col className="product-col" /><col className="price-col" /><col className="number-col" /><col className="number-col" /><col className="number-col" /><col className="incoming-col" /><col className="state-col" /><col className="actions-col" /></colgroup><thead><tr><th>Produto</th><th>Preço e opções</th><th>Físico</th><th>Reserva</th><th>Livre</th><th className="stock-incoming" scope="col" title="Unidades compradas em lotes ainda por receber">A caminho</th><th>Estado</th><th>Ações</th></tr></thead>
         <tbody>{visible.map((product) => { const group = groupFor(product); const contentIssues = catalogContentIssues(product); return <tr key={product.id}>
           <td><div className="product-cell"><img src={product.image} alt="" /><span><strong>{product.name}</strong><small>{product.category} · ID {product.id}</small>{contentIssues.length ? <button type="button" className="catalog-content-warning" onClick={() => onEditProduct(product)} title={contentIssues.map((issue) => issue.label).join('\n')}>{contentIssues.length} melhoria{contentIssues.length === 1 ? '' : 's'} no conteúdo</button> : <em className="catalog-content-ok">Conteúdo completo</em>}</span></div></td>
@@ -67,7 +83,7 @@ export function ProductsSection({ products, groups, search, onCreateProduct, onE
           <td>{group?.physical ?? 0}</td><td>{group?.reserved ?? 0}</td><td><b className="number-good">{group?.available ?? 0}</b></td><td className="stock-incoming"><b className={(group?.incoming ?? 0) > 0 ? 'number-incoming' : 'number-incoming-empty'}>{group?.incoming ?? 0}</b></td>
           <td>{group?.warnings.length ? <button className="warning-pill workspace-status" onClick={() => group && onOpenStock(group)} title={group.warnings.join('\n')}><AlertTriangle /> Verificar</button> : <span className={product.isPrivate ? 'neutral-pill' : normalizeProductAvailabilityMode(product) === 'OUT_OF_STOCK' ? 'warning-pill' : 'ok-pill'}>{product.isPrivate ? 'Privado' : availabilityLabel(product)}</span>}</td>
           <td><div className="product-row-actions"><button onClick={() => onEditProduct(product)} title="Gerir produto"><Pencil /> Gerir</button><button onClick={() => onCreateLot(product.id)} title="Adicionar lote"><PackagePlus /> Lote</button>{group && <button onClick={() => onOpenStock(group)} title="Ver stock"><PackageSearch /> Stock</button>}</div></td>
-        </tr>; })}</tbody>
+        </tr>; })}{!visible.length && <tr className="product-list-empty"><td colSpan={8}>Não existem produtos com estes filtros. Altera os filtros ou limpa a pesquisa.</td></tr>}</tbody>
       </table>
     </TableCard>
   </div>;
@@ -318,6 +334,6 @@ export function ReportsSection({ orders, groups, users, categories, afterSales =
   </div>;
 }
 
-function TableCard({ title, description, count, action, children }: { title: string; description: string; count: string; action?: React.ReactNode; children: React.ReactNode }) {
-  return <div className="admin-table-card"><div className="table-heading"><div><h2>{title}</h2><p>{description}</p></div><div className="table-heading-actions"><span>{count}</span>{action}</div></div><div className="table-scroll">{children}</div></div>;
+function TableCard({ title, description, count, action, toolbar, children }: { title: string; description: string; count: string; action?: React.ReactNode; toolbar?: React.ReactNode; children: React.ReactNode }) {
+  return <div className="admin-table-card"><div className="table-heading"><div><h2>{title}</h2><p>{description}</p></div><div className="table-heading-actions"><span>{count}</span>{action}</div></div>{toolbar}<div className="table-scroll">{children}</div></div>;
 }
