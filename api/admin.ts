@@ -25,6 +25,10 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const selected = await import('../src/server/cartReservationCleanup.js');
     return selected.default(request as any, response as any);
   }
+  if (resource === 'birthday-cron') {
+    const selected = await import('../src/server/birthdayCron.js');
+    return selected.default(request, response);
+  }
   if (resource === 'push-devices') {
     const selected = await import('../src/server/pushDevices.js');
     return selected.default(request, response);

@@ -1,6 +1,6 @@
 import { couponAvailable, couponHolderAllowed, couponUsageLimit } from '../../domain/couponPolicy.js';
 import { claimPersonalPoints, submitProductReview, claimLegacyInvite } from '../loyaltyLegacyPoints.js';
-import { loyaltyMedalsWritesEnabled } from '../loyaltyActivation.js';
+import { loyaltyMedalsWritesEnabled, loyaltyProgramStatus } from '../loyaltyActivation.js';
 import { closeAnnualForCustomer } from '../loyaltyAnnual.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { loadWallet, setAmbassador } from '../loyaltyWallet.js';
@@ -14,6 +14,7 @@ const validId = (id: unknown): id is string => typeof id === 'string' && id.leng
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'private, no-store');
   if (!requirePost(req, res)) return;
+  if (req.body?.action === 'program_status') return res.json({ success: true, program: loyaltyProgramStatus() });
   const db = getAdminDb(), profiles = db.collection(LOYALTY_PROFILE_COLLECTION);
   const action = req.body?.action;
   // Exact-code lookup only. Do not return the issuer, document ID, or any
@@ -88,7 +89,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const admin = await requireAdmin(req);
   if(action==='admin_wallets'){
     const records=await profiles.get();
-    return res.json({success:true,wallets:Object.fromEntries(records.docs.map(doc=>{const p=doc.data();return [doc.id,{balanceCents:Number(p.balanceCents||0),tier:p.activeTierConfirmed?p.activeTier:null,contributionCents:Number(p.contributionCents||0),ambassadorActive:p.ambassadorActive===true&&p.activeTier==='Mestre',referredCustomers:Number(p.referredCustomers||0),pendingReferrals:Number(p.pendingReferrals||0),referredPaidCents:Number(p.referredPaidCents||0),referredCoinsCents:Number(p.referredCoinsCents||0)}];}))});
+    return res.json({success:true,program:loyaltyProgramStatus(),wallets:Object.fromEntries(records.docs.map(doc=>{const p=doc.data();return [doc.id,{balanceCents:Number(p.balanceCents||0),tier:p.activeTierConfirmed?p.activeTier:null,contributionCents:Number(p.contributionCents||0),ambassadorActive:p.ambassadorActive===true&&p.activeTier==='Mestre',referredCustomers:Number(p.referredCustomers||0),pendingReferrals:Number(p.pendingReferrals||0),referredPaidCents:Number(p.referredPaidCents||0),referredCoinsCents:Number(p.referredCoinsCents||0)}];}))});
   }
   if (action === 'admin_medals') {
 

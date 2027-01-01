@@ -664,7 +664,7 @@ const ClientArea: React.FC<ClientAreaProps> = ({ user, orders, onLogout, onUpdat
           <div className="flex-1">
             {activeTab !== 'profile' && !hasBirthday(user.birthday) && <section aria-label="Bónus de aniversário" className="mb-6 rounded-2xl border border-blue-100 dark:border-slate-700 bg-blue-50 dark:bg-slate-800 p-5">
               <h2 className="font-bold text-gray-900 dark:text-white">Recebe 100 AllPoints no teu aniversário</h2>
-              <p className="text-sm text-gray-600 dark:text-slate-300 mt-2">Ainda falta uma data de nascimento válida no teu perfil. É opcional: guarda-a e inicia sessão no dia do teu aniversário para receberes o bónus uma vez por ano.</p>
+              <p className="text-sm text-gray-600 dark:text-slate-300 mt-2">Ainda falta uma data de nascimento válida no teu perfil. É opcional: guarda-a para receberes automaticamente o bónus uma vez por ano, mesmo sem iniciares sessão nesse dia.</p>
               <a href="#account?tab=profile" className="inline-block mt-3 font-bold text-primary underline">Registar data de nascimento</a>
             </section>}
             

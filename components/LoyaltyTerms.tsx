@@ -5,7 +5,7 @@ export default function LoyaltyTerms() {
   return <section id="clube-allpoints" className="space-y-5">
     <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2"><Award size={22} className="text-amber-600"/> 7. Regulamento do Clube AllPoints</h2>
     <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900 text-sm">
-      <strong>Transição para 2027.</strong> Os níveis e os AllPoints já conquistados mantêm-se. Os novos escalões, AllCoins e Programa de afiliados All-Shop estão previstos para encomendas a partir de 1 de janeiro de 2027, sujeitos à ativação e às condições abaixo. A data, por si só, não ativa a carteira ou atribui recompensas retroativas.
+      <strong>Programa em vigor desde 2027.</strong> Os níveis e os AllPoints já conquistados mantêm-se. Os novos escalões, AllCoins e Programa de afiliados All-Shop aplicam-se às encomendas elegíveis a partir de 1 de janeiro de 2027, nas condições abaixo. Não são atribuídas recompensas retroativas por compras anteriores.
     </div>
     <div>
       <h3 className="font-bold text-gray-900 mb-2">7.1. Escalões e AllPoints</h3>
@@ -13,6 +13,7 @@ export default function LoyaltyTerms() {
       <p className="mt-2">Nas compras elegíveis, o multiplicador de AllPoints é 1× em Bronze, 1,25× em Prata e 1,5× desde Ouro. Os AllPoints podem ser trocados por vouchers conforme os requisitos, as condições e as disponibilidades apresentados na conta. Os vouchers individuais já resgatados podem ser oferecidos a outra pessoa; cada código mantém o desconto, os requisitos e o limite de uma utilização. As campanhas exclusivas mantêm as regras do respetivo escalão.</p>
       <p className="mt-2">A progressão para Platina, Diamante e Mestre considera a contribuição elegível confirmada das novas compras abrangidas pelo programa de 2027, não apenas o montante gasto. O Clube apresenta o progresso aproximado. As compras anteriores não geram progresso adicional para estes três escalões. A progressão e as novas recompensas exigem conta associada e elegibilidade registada na criação do pedido, incluindo pré-reservas efetuadas com sessão iniciada e encomendas novas registadas pela administração com associação explícita ao cliente. Pedidos sem esse registo não geram retroativamente as novas recompensas.</p>
     </div>
+    <p>O bónus de aniversário é de 100 AllPoints, atribuído automaticamente uma vez por ano, com a data de nascimento válida guardada no perfil. Não exige início de sessão no próprio dia. Se uma execução falhar, o sistema recupera o dia anterior sem duplicar o bónus.</p>
     <div>
       <h3 className="font-bold text-gray-900 mb-2">7.2. Benefícios por escalão</h3>
       <ul className="list-disc pl-5 space-y-1">
@@ -35,7 +36,7 @@ export default function LoyaltyTerms() {
       <h3 className="font-bold text-gray-900 mb-2">7.4. Programa de afiliados All-Shop</h3>
       <p>A adesão é opcional para membros Mestre com o programa ativo. O afiliado partilha o seu código ou ligação de recomendação para convidar novos clientes. O convite deve ser associado antes da primeira compra do novo cliente; a qualificação exige uma compra confirmada de pelo menos 50 € em produtos, após descontos e sem portes, e contribuição de pelo menos 5%. O convidado recebe 100 AllPoints uma única vez após a confirmação.</p>
       <p className="mt-2">A ligação confirmada mantém-se para compras futuras elegíveis do cliente diretamente associado, sem necessidade de repetir o código. Se o afiliado for Mestre e estiver ativo à data da compra e o programa estiver em vigor, pode receber 1% da contribuição real da venda, não 1% do valor total da encomenda. Aplicam-se os mesmos critérios de confirmação, margem mínima após recompensas e eventuais reversões descritos acima. Não existem equipas, comissões indiretas nem recompensas do novo programa pelo simples registo.</p>
-      <p className="mt-2">Até à ativação do novo programa aplica-se o programa de convites atual: 50 AllPoints para quem convida e 25 AllPoints para quem se regista através de um convite válido, conforme as condições da conta. Após a ativação, não se atribuem as recompensas antigas pelo simples registo no contexto deste programa.</p>
+      <p className="mt-2">O programa anterior de convites terminou em 31 de dezembro de 2026. Desde 1 de janeiro de 2027, não se atribuem as recompensas antigas pelo simples registo. O bónus do novo convite depende da primeira compra elegível confirmada.</p>
     </div>
     <div>
       <h3 className="font-bold text-gray-900 mb-2">7.5. Conquistas anuais e avaliações</h3>

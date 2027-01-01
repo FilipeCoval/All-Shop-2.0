@@ -55,7 +55,7 @@
     "test:pwa": "tsx tests/pwaConfig.test.ts && tsx tests/floatingAssistant.test.ts && npm run test:store-updates",
     "test:android": "tsx tests/nativeAndroid.test.ts",
     "test:brand": "tsx tests/brandIdentity.test.ts",
-    "test:birthday": "tsx tests/customerBirthday.test.ts && tsx tests/loyaltyHighPriorities.test.ts",
+    "test:birthday": "tsx tests/customerBirthday.test.ts && tsx tests/birthdayCron.test.ts && tsx tests/loyaltyHighPriorities.test.ts",
     "test:birthday-browser": "node tests/birthdayBrowser.test.mjs",
     "test:checkout": "tsx tests/checkoutCore.test.ts && tsx tests/orderContact.test.ts && tsx tests/postalAddress.test.ts && tsx tests/variantLabel.test.ts",
     "test:preorder": "tsx tests/preorderOffer.test.ts && tsx tests/preorderFlow.test.ts && tsx tests/preorderRouting.test.ts",
