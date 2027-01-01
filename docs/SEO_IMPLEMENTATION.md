@@ -38,7 +38,9 @@ Plano da auditoria de 26/12/2026. A numeração segue a auditoria, independentem
 
 ## Fase 5 — Marketing e crescimento (plano por executar nesta auditoria)
 - [ ] Preparar publicidade orgânica nas redes sociais e campanha de lançamento ERYONE.
-- [ ] Preparar propostas de packs e conteúdos sobre impressão 3D.
+- [ ] Criar conteúdos sobre impressão 3D.
+- Packs de filamentos adiados por decisão do proprietário em 01/01/2027; retomar apenas quando existir stock suficiente.
+- [x] Divulgação no site: substituir os dois teasers antigos do carrossel por dois banners sobre o programa de afiliados e o bónus do convidado, com acesso às condições.
 - [ ] Planear divulgação pelo programa de afiliados e pequenos testes de publicidade paga.
 
 ## Ponto de situação em 30/12/2026

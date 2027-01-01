@@ -10,7 +10,7 @@ import { useStoreCategories } from '../hooks/useStoreCategories';
 import StoreReviews from './StoreReviews';
 import HomeBannerCarousel, { type HomeBannerSlide } from './HomeBannerCarousel';
 import { categoryCarouselItems } from '../src/domain/initialStoreCategories';
-import { HOME_FIRST_BANNER_ID, HOME_FIRST_BANNER_IMAGE } from '../src/domain/homeBanner';
+import { AFFILIATE_HOME_BANNERS, HOME_FIRST_BANNER_ID, HOME_FIRST_BANNER_IMAGE } from '../src/domain/homeBanner';
 
 interface HomeProps {
   products: Product[];
@@ -54,7 +54,7 @@ const Home: React.FC<HomeProps> = ({
   const [subStatus, setSubStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   
   // --- HERO BANNER STATE ---
-  const showNewYearTeaser = !searchTerm.trim() && selectedCategory === 'Todas';
+  const showAffiliateBanners = !searchTerm.trim() && selectedCategory === 'Todas';
   const slides: HomeBannerSlide[] = [
     {
       id: HOME_FIRST_BANNER_ID,
@@ -64,8 +64,7 @@ const Home: React.FC<HomeProps> = ({
       image: HOME_FIRST_BANNER_IMAGE,
       linkProductId: 6
     },
-    ...(showNewYearTeaser ? [{ id: 0, title: '2027 — Um novo nível está a chegar.', teaser: true as const }] : []),
-    ...(showNewYearTeaser ? [{ id: 4, title: 'Novas marcas de filamentos estão a chegar', filamentTeaser: true as const }] : []),
+    ...(showAffiliateBanners ? AFFILIATE_HOME_BANNERS : []),
     {
       id: 2,
       title: "Stock 100% Nacional 🇵🇹",
@@ -121,7 +120,7 @@ const Home: React.FC<HomeProps> = ({
   };
 
   const handleBannerClick = (slide: HomeBannerSlide) => {
-    if ('teaser' in slide || 'filamentTeaser' in slide) return;
+    if ('affiliate' in slide) { window.location.hash = '#allpoints'; return; }
     if (slide.linkProductId) window.location.hash = `#product/${slide.linkProductId}`;
     else if (slide.category) {
         onCategoryChange(slide.category);

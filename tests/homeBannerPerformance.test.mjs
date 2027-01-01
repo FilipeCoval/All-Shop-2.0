@@ -7,12 +7,11 @@ import { readFileSync } from 'node:fs';
 const server = await createServer({server:{middlewareMode:true},appType:'custom'});
 try {
   const {default:Carousel,bannerGesture} = await server.ssrLoadModule('/components/HomeBannerCarousel.tsx');
-  const {HOME_FIRST_BANNER_IMAGE:hero, HOME_FIRST_BANNER_ID:id, homeBannerPreloadHtml, upcomingBannerImage} = await server.ssrLoadModule('/src/domain/homeBanner.ts');
+  const {HOME_FIRST_BANNER_IMAGE:hero, HOME_FIRST_BANNER_ID:id, AFFILIATE_HOME_BANNERS:affiliates, homeBannerPreloadHtml, upcomingBannerImage} = await server.ssrLoadModule('/src/domain/homeBanner.ts');
   const {storeImage,storeImageSet} = await server.ssrLoadModule('/src/domain/storeImages.ts');
   const slides = [
     {id,title:'Xiaomi',subtitle:'4K',cta:'Comprar',image:hero},
-    {id:0,title:'2027',teaser:true},
-    {id:4,title:'Filamentos',filamentTeaser:true},
+    ...affiliates,
     {id:2,title:'Stock',subtitle:'Portugal',cta:'Ver',image:'/stock.webp'},
     {id:3,title:'Envios',subtitle:'Portugal',cta:'Ver',image:'/shipping.webp'},
   ];
@@ -26,8 +25,11 @@ try {
   assert.doesNotMatch(images[2],/\ssrc(?:Set)?=/i);
   assert.match(html,/aria-hidden="false"[^>]*class="[^"]*visible"/);
   assert.match(html,/data-testid="banner-navigation"/);
-  assert.match(html,/aria-label="Mostrar banner: 2027"/);
-  assert.match(html,/aria-label="Mostrar banner: Filamentos"/);
+  assert.match(html,/aria-label="Mostrar banner: Recomenda a All-Shop. Ganha AllCoins."/);
+  assert.match(html,/aria-label="Mostrar banner: 100 AllPoints para o teu convidado."/);
+  assert.doesNotMatch(html,/Um novo nível está a chegar|Novas marcas de filamentos estão a chegar/);
+  assert.match(html,/clientes de nível Mestre/);
+  assert.match(html,/primeira compra elegível de pelo menos 50/);
   assert.equal(upcomingBannerImage(slides,0),undefined);
   assert.equal(upcomingBannerImage(slides,2),'/stock.webp');
   assert.equal(upcomingBannerImage(slides,4),hero);
@@ -39,7 +41,7 @@ try {
   assert.ok(preload.includes('imagesrcset="'+storeImageSet(hero)+'"'));
   assert.match(preload,/imagesizes="100vw" fetchpriority="high"/);
   const homeSource=readFileSync('components/Home.tsx','utf8');
-  assert.ok(homeSource.indexOf('id: HOME_FIRST_BANNER_ID') < homeSource.indexOf('id: 0, title:'));
+  assert.ok(homeSource.indexOf('id: HOME_FIRST_BANNER_ID') < homeSource.indexOf('...(showAffiliateBanners'));
   assert.ok(readFileSync('index.html','utf8').includes('<!-- HOME_HERO_PRELOAD -->'));
   console.log('Home banner: first photo, matching responsive preload, deferred hidden images, upcoming slide and gesture checks OK');
 } finally { await server.close(); }

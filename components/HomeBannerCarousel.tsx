@@ -1,11 +1,11 @@
 import { storeImage, storeImageSet } from '../src/domain/storeImages';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
-import NewYearTeaser from './NewYearTeaser';
+import AffiliateHomeBanner from './AffiliateHomeBanner';
 import { upcomingBannerImage } from '../src/domain/homeBanner';
 
 export type HomeBannerSlide = { id: number; title: string } & (
-  { teaser: true } | { filamentTeaser: true } | { subtitle: string; cta: string; image: string; linkProductId?: number; category?: string; action?: () => void }
+  { affiliate: 'program' | 'invite'; subtitle: string; cta: string } | { subtitle: string; cta: string; image: string; linkProductId?: number; category?: string; action?: () => void }
 );
 type Gesture = { id: number; x: number; y: number };
 export function bannerGesture(dx: number, dy: number) {
@@ -28,7 +28,7 @@ export default function HomeBannerCarousel({ slides, onActivate }: {
 
   useEffect(() => {
     if (count < 2 || pressing || keyboardFocus || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const timer = window.setTimeout(() => setCurrent((active + 1) % count), 'teaser' in slides[active] ? 8000 : 6000);
+    const timer = window.setTimeout(() => setCurrent((active + 1) % count), 'affiliate' in slides[active] && slides[active].affiliate === 'program' ? 8000 : 6000);
     return () => window.clearTimeout(timer);
   }, [active, count, pressing, keyboardFocus, slides[active]?.id]);
 
@@ -88,11 +88,7 @@ export default function HomeBannerCarousel({ slides, onActivate }: {
       <div className="grid min-h-[236px] md:min-h-[306px]" data-testid="banner-viewport">
         {slides.map((slide, index) => (
           <div key={slide.id} aria-hidden={index !== active} className={`relative col-start-1 row-start-1 flex min-w-0 flex-col overflow-hidden ${index === active ? 'visible' : 'invisible pointer-events-none'}`}>
-            {'teaser' in slide ? <NewYearTeaser /> : 'filamentTeaser' in slide ? <div className="relative flex w-full flex-1 flex-col items-center justify-center bg-[#111b2b] px-5 py-8 text-center text-white" style={{backgroundImage:'radial-gradient(ellipse at 80% 20%, #713619 0%, transparent 48%), linear-gradient(110deg, #0b1423, #142238)'}}>
-              <span className="text-xs font-bold uppercase tracking-widest text-orange-300">Novidades em breve</span>
-              <h2 className="mt-3 text-2xl font-extrabold md:text-4xl">Novas marcas de filamentos estão a chegar</h2>
-              <p className="mt-3 max-w-xl text-sm text-slate-200 md:text-lg">Estamos a preparar mais opções para os teus projetos de impressão 3D. Fica atento!</p>
-            </div> : <>
+            {'affiliate' in slide ? <AffiliateHomeBanner kind={slide.affiliate} active={index === active} onActivate={() => onActivate(slide)} /> : <>
               <img src={index === active || requestedImages.has(slide.image) ? storeImage(slide.image, true) : undefined} srcSet={index === active || requestedImages.has(slide.image) ? storeImageSet(slide.image) : undefined} sizes="100vw" decoding="async" {...{fetchpriority: index === active ? "high" : "low"}} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
               <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-black/35"/>
               <div className="relative mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-center px-5 py-5 text-center text-white md:px-8 md:py-7">
