@@ -104,6 +104,8 @@ export interface AdminOrder {
   discountValue?: number;
   shippingCost?: number;
   storeShippingCost?: number;
+  storeShippingCostRevision?: number;
+  storeShippingCostUpdatedAt?: string;
   totalProductCost?: number;
   serialNumbersUsed?: string[];
   fulfillmentStatus?: string;

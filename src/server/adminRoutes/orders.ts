@@ -1,4 +1,5 @@
 import { STORE_ADDRESS } from '../../../storeAddress.js';
+import { prepareShippingCostCorrection } from '../orderShippingCost.js';
 import { prepareLoyaltyReversal, prepareRegisteredSaleProof } from '../loyaltyWallet.js';
 import { loyaltyMultiplier, greaterTier } from '../../domain/loyaltyRewards.js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
@@ -291,6 +292,17 @@ export default async function handler(request: VercelRequest, response: VercelRe
     }
     const orderId = cleanOrderId(request.body?.orderId);
     if (!orderId) throw new ApiError(400, 'A encomenda não foi indicada.');
+    if (action === 'update_store_shipping_cost') {
+      if (!Number.isSafeInteger(request.body?.expectedRevision) || request.body.expectedRevision < 0) throw new ApiError(400, 'Atualize os dados da encomenda antes de corrigir os portes.');
+      const ref = await resolveExistingOrderRef(database, orderId);
+      const result = await database.runTransaction(async tx => {
+        const change = await prepareShippingCostCorrection(database, tx, await tx.get(ref), request.body.cents, admin, Date.now(), request.body.expectedRevision);
+        change.apply();
+        return {changed:change.changed,revision:change.revision,requiresReview:change.requiresReview};
+      });
+      response.setHeader('Cache-Control', 'no-store');
+      return response.status(200).json({success:true,...result});
+    }
     if (action === 'release_pending_serials') {
       const result = await releasePendingSerials(database, await resolveExistingOrderRef(database, orderId), orderId, admin);
       return response.status(200).json({ success: true, ...result });

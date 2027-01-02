@@ -8,6 +8,8 @@ on:
       - 'src/server/birthdayAwards.ts'
       - 'src/server/birthdayCron.ts'
       - 'src/server/loyaltyActivation.ts'
+      - 'src/server/orderShippingCost.ts'
+      - 'src/server/adminRoutes/orders.ts'
       - 'src/server/loyaltyWallet.ts'
       - 'src/domain/loyaltyRewards.ts'
       - 'src/domain/liveLoyalty.ts'

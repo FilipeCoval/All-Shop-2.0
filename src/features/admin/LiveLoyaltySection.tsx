@@ -44,7 +44,7 @@ export default function LiveLoyaltySection({ data, onOrder }: { data: AdminSnaps
     if (!Number.isSafeInteger(cents) || cents > 1000000) { setError('Custo inválido.'); return; }
     if (!window.confirm(`Registar ${money(cents)} como custo comprovado de transporte de #${row.id}? Não altera o preço da encomenda. Se já foi conferida, reverte as recompensas para permitir nova conferência.`)) return;
     setBusy(row.documentId); setError('');
-    try { setRows((await recordLoyaltyFreight(row.documentId, row.fingerprint, cents)).rows as Row[]); }
+    try { await recordLoyaltyFreight(row.documentId, row.fingerprint, cents); await refresh(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Falha ao registar os portes.'); }
     finally { setBusy(''); }
   };

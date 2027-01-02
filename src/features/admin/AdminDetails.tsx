@@ -1,6 +1,9 @@
 import '../../styles/adminInventoryLots.css';
 import { AlertTriangle, CalendarDays, CheckCircle2, CreditCard, Mail, MapPin, Package, Phone, Printer, RefreshCw, Save, Trash2, Truck, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Pencil } from 'lucide-react';
+import { orderShippingCosts, parseShippingCost } from '../../domain/orderShippingCost';
+import { updateOrderStoreShippingCost } from './adminMutations';
 import type { AdminOrder, InventoryLot, OrderStatus, StockGroup } from './adminTypes';
 import type { Product } from '../../types/domain';
 import { adminMutationsAvailable, confirmFixedOrderColor, cancelPreorder, classifyLegacyInventoryLots, confirmInventoryLotReceived, confirmPreorderBalance, confirmPreorderDeposit, deleteCancelledOrder, linkOrderToCustomerAccount, reviewOrderRequest, setOrderStatus, syncProductStock, updateOrderTracking, updateOrderShippingAddress } from './adminMutations';
@@ -66,12 +69,11 @@ function OrderDetail({ order, lots, products, cases, onChanged, onDeleted, advan
     const product = products.find((candidate) => candidate.id === Number(item.productId));
     return sum + Math.max(0, Number(product?.weight ?? 0)) * Math.max(0, Number(item.quantity ?? 0));
   }, 0);
-  const customerShipping = pickup ? 0 : Math.max(0, Number(order.shippingCost ?? Math.max(0, Number(order.total ?? 0) - productRevenue)));
-  const storeShipping = pickup ? 0 : Math.max(0, Number(order.storeShippingCost ?? 5.4));
-  const shippingExpense = baseline?.shippingExpense ?? Math.max(0, storeShipping - customerShipping);
+  const {customer:customerShipping,carrier:storeShipping,expense:currentShippingExpense} = orderShippingCosts(order, productRevenue);
+  const shippingExpense = baseline && !order.storeShippingCostRevision ? baseline.shippingExpense : currentShippingExpense;
   const profit = netProductCost == null ? null : productRevenue - netProductCost - shippingExpense;
   const afterSalesTotal = afterSalesTotals(cases);
-  const baseProfit = cases[0]?.baseline.profit ?? profit;
+  const baseProfit = baseline && !order.storeShippingCostRevision ? baseline.profit : profit;
   const pendingRequest = order.cancellationRequest?.status === 'Pendente' ? { label: 'Cancelamento', ...order.cancellationRequest } : order.returnRequest?.status === 'Pendente' ? { label: 'Devolução', ...order.returnRequest } : null;
   const preorder = order.preorder?.kind === 'PREORDER' ? order.preorder : null;
   const preorderReadyForFulfillment = !preorder || preorder.status === 'BALANCE_RECEIVED' || preorder.status === 'FULFILLED';
@@ -86,8 +88,26 @@ function OrderDetail({ order, lots, products, cases, onChanged, onDeleted, advan
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editingShippingCost,setEditingShippingCost]=useState(false);
+  const [shippingCostDraft,setShippingCostDraft]=useState('');
+  const [shippingRevision,setShippingRevision]=useState(0);
+  const shippingSavePending=useRef(false);
+  const saveShippingCost=async(event:React.FormEvent)=>{
+    event.preventDefault();
+    if(shippingSavePending.current)return;
+    const cents=parseShippingCost(shippingCostDraft);
+    if(cents===null){setError('Indique um custo válido, por exemplo 8,50.');return;}
+    shippingSavePending.current=true;setBusy(true);setError(null);setMessage(null);
+    try{
+      const result=await updateOrderStoreShippingCost(order.id,cents,shippingRevision);
+      await onChanged();
+      setEditingShippingCost(false);
+      setMessage(result.requiresReview?'Custo real dos portes atualizado. As recompensas anteriores foram revertidas; confirme novamente a fidelização.':'Custo real dos portes atualizado. Relatórios e fidelização usam o valor corrigido.');
+    }catch(cause){setError(cause instanceof Error?cause.message:'Não foi possível guardar. O valor continua no formulário.');}
+    finally{shippingSavePending.current=false;setBusy(false);}
+  };
 
-  useEffect(() => { setStatus(order.status); setTracking(order.trackingNumber ?? ''); setPackageTrackings((order.packages ?? []).map((pkg) => pkg.trackingNumber ?? '')); setAccountEmail(customer?.email ?? ''); setAccountLinked(Boolean(order.userId)); setAddress({ name: customer?.name ?? '', phone: customer?.phone ?? '', street: customer?.street ?? '', doorNumber: customer?.doorNumber ?? '', addressExtra: customer?.addressExtra ?? '', zip: customer?.zip ?? '', city: customer?.city ?? '' }); setMessage(null); setError(null); }, [order, customer?.email]);
+  useEffect(() => { setStatus(order.status); setTracking(order.trackingNumber ?? ''); setPackageTrackings((order.packages ?? []).map((pkg) => pkg.trackingNumber ?? '')); setAccountEmail(customer?.email ?? ''); setAccountLinked(Boolean(order.userId)); setAddress({ name: customer?.name ?? '', phone: customer?.phone ?? '', street: customer?.street ?? '', doorNumber: customer?.doorNumber ?? '', addressExtra: customer?.addressExtra ?? '', zip: customer?.zip ?? '', city: customer?.city ?? '' }); }, [order, customer?.email]);
 
   const run = async (operation: () => Promise<unknown>, success: string, afterSuccess?: () => void) => {
     setBusy(true); setError(null); setMessage(null);
@@ -151,10 +171,14 @@ function OrderDetail({ order, lots, products, cases, onChanged, onDeleted, advan
 
   return <div className="detail-body">
     <div className="detail-status"><span className={`status status-${order.status.toLocaleLowerCase('pt').replace(/\s/g, '-')}`}>{order.status}</span><strong>{euro.format(Number(order.total ?? 0))}</strong></div>
+    {!pickup && <DetailSection title="Custo real do envio">
+      <div className="order-financials"><span><small>Portes cobrados ao cliente</small><strong>{euro.format(customerShipping)}</strong></span><span><small>Total pago à transportadora</small><strong>{euro.format(storeShipping)} {!editingShippingCost&&<button type="button" className="icon-button" aria-label="Editar custo real dos portes" disabled={busy||!adminMutationsAvailable} onClick={()=>{setShippingCostDraft(storeShipping.toFixed(2).replace('.',','));setShippingRevision(order.storeShippingCostRevision??0);setError(null);setMessage(null);setEditingShippingCost(true);}}><Pencil size={16}/></button>}</strong></span></div>
+      {editingShippingCost&&<form onSubmit={saveShippingCost} className="shipping-cost-editor"><label htmlFor="order-real-shipping-cost">Total pago à transportadora (€)<input id="order-real-shipping-cost" type="text" inputMode="decimal" autoComplete="off" value={shippingCostDraft} disabled={busy} onChange={event=>setShippingCostDraft(event.target.value)} aria-describedby="order-real-shipping-help" /></label><p id="order-real-shipping-help" className="field-help">Indique o custo total deste envio, não apenas a diferença. O valor cobrado ao cliente mantém-se. Recompensas já confirmadas exigem nova conferência após a correção.</p><div className="admin-form-row"><button type="submit" className="save-button" disabled={busy}><Save size={16}/>{busy?'A guardar…':'Guardar custo real'}</button><button type="button" className="save-button secondary" disabled={busy} onClick={()=>setEditingShippingCost(false)}>Cancelar</button></div></form>}
+    </DetailSection>}
     <DetailSection title={order.status === 'Entregue' ? 'Resultado desta encomenda' : 'Resultado previsto'}>
       {profit == null ? <p className="order-financial-pending">O custo final é confirmado quando a encomenda é expedida/levantada. Depois de entregue, este resumo passa a refletir o valor usado nos relatórios.</p> : <><div className="order-financials"><span><small>Receita dos artigos</small><strong>{euro.format(productRevenue)}</strong></span><span><small>Custo dos produtos</small><strong>{euro.format(netProductCost ?? 0)}</strong></span>{!pickup && <span><small>Portes suportados</small><strong>{euro.format(shippingExpense)}</strong></span>}<span className={profit < 0 ? 'negative' : ''}><small>Lucro líquido</small><strong>{euro.format(profit)}</strong></span></div>{cashbackReceived > 0 && <p className="order-financial-note">Inclui {euro.format(cashbackReceived)} de cashback já recebido.</p>}{order.status !== 'Entregue' && <p className="order-financial-note">Este é o valor previsto; entra no relatório financeiro quando a encomenda for marcada como entregue.</p>}</>}
     </DetailSection>
-    {cases.length > 0 && <DetailSection title="Resultado após devoluções e trocas"><div className="order-financials"><span><small>Resultado original preservado</small><strong>{euro.format(baseProfit ?? 0)}</strong></span><span><small>Ajustamentos confirmados</small><strong>{euro.format(afterSalesTotal.confirmed)}</strong></span><span><small>Resultado acumulado</small><strong>{euro.format((baseProfit ?? 0) + afterSalesTotal.confirmed)}</strong></span></div><p className="field-help">Por receber: {euro.format(afterSalesTotal.pendingCredits)} · Custos pendentes: {euro.format(afterSalesTotal.pendingCosts)}. Valores pendentes não entram no resultado confirmado.</p></DetailSection>}
+    {cases.length > 0 && <DetailSection title="Resultado após devoluções e trocas"><div className="order-financials"><span><small>Resultado base atualizado</small><strong>{euro.format(baseProfit ?? 0)}</strong></span><span><small>Ajustamentos confirmados</small><strong>{euro.format(afterSalesTotal.confirmed)}</strong></span><span><small>Resultado acumulado</small><strong>{euro.format((baseProfit ?? 0) + afterSalesTotal.confirmed)}</strong></span></div><p className="field-help">Por receber: {euro.format(afterSalesTotal.pendingCredits)} · Custos pendentes: {euro.format(afterSalesTotal.pendingCosts)}. Valores pendentes não entram no resultado confirmado.</p></DetailSection>}
     {(fulfillmentComplete || cases.length > 0) && <AfterSalesPanel order={order} cases={cases} lots={lots} onChanged={onChanged} />}
     {preorder && <DetailSection title="Pré-reserva · gestão do pagamento">
       <div className="preorder-admin-card">

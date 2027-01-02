@@ -1,4 +1,5 @@
 import { variantLabel } from '../../domain/variantLabel';
+import { orderShippingCosts } from '../../domain/orderShippingCost';
 import { fixedFilamentColor } from '../../domain/filamentColor';
 import '../../styles/adminInventoryLots.css';
 import { useMemo, useState } from 'react';
@@ -237,13 +238,14 @@ export function ReportsSection({ orders, groups, users, categories, afterSales =
     };
     const getFinancials = (order: AdminOrder) => {
       const preserved = afterSales.find((item) => item.orderId === order.id.replace(/^#/, ''))?.baseline;
-      if (preserved) return { ...preserved, revenue: preserved.revenue };
+      if (preserved) {
+        if (!order.storeShippingCostRevision) return preserved;
+        const shippingExpense = orderShippingCosts(order, preserved.revenue).expense;
+        return {...preserved,shippingExpense,profit:preserved.revenue-preserved.productCost-shippingExpense};
+      }
       const productRevenue = getProductRevenue(order);
       const productCost = getProductCost(order);
-      const pickup = order.shippingInfo?.deliveryMethod === 'Pickup';
-      const customerShipping = pickup ? 0 : Number(order.shippingCost ?? Math.max(0, Number(order.total ?? 0) - productRevenue));
-      const carrierCost = pickup ? 0 : Number(order.storeShippingCost ?? 5.4);
-      const shippingExpense = Math.max(0, carrierCost - customerShipping);
+      const shippingExpense = orderShippingCosts(order, productRevenue).expense;
       return { revenue: productRevenue, productCost, shippingExpense, profit: productRevenue - productCost - shippingExpense };
     };
     const financials = delivered.map(getFinancials);
