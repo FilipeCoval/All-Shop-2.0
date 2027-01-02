@@ -1,4 +1,6 @@
 /* Filtros combináveis dos lotes e correção de receção. */
+.shipping-cost-heading { display: flex; align-items: center; gap: 4px; }
+.shipping-cost-heading .shipping-cost-pencil { flex-shrink: 0; width: 28px; height: 28px; min-height: 28px; padding: 5px; }
 .shipping-cost-editor { display: grid; gap: 12px; margin-top: 16px; }
 .shipping-cost-editor label { display: grid; gap: 7px; font-size: 13px; font-weight: 700; }
 .shipping-cost-editor input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: inherit; }
