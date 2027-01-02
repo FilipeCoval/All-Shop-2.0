@@ -1,4 +1,5 @@
 import { loyaltyWritesEnabled } from '../loyaltyActivation.js';
+import { prepareShippingCostCorrection } from '../orderShippingCost.js';
 import { sendPushToUsers } from '../../../services/server/push-delivery.js';
 import { prepareSaleSettlement, prepareLoyaltyReversal, hasLoyaltyEligibility } from '../loyaltyWallet.js';
 import { rewardProgress } from '../../domain/loyaltyRewards.js';
@@ -145,12 +146,11 @@ export default async function handler(request: VercelRequest, response: VercelRe
       const cents = request.body?.cents;
       if (!Number.isSafeInteger(cents) || cents < 0 || cents > 1000000 || request.body?.confirmed !== true) throw new ApiError(400, 'Indique o custo comprovado dos portes em cêntimos.');
       const key = reviewKey(row.id);
-      if (actualFreight(orders.docs.find(doc => doc.id === row.documentId)!, freight.get(key)) === cents) return rows;
-      const reverse=await prepareLoyaltyReversal(db,tx,row.id,now());
-      reverse();
+      const change=await prepareShippingCostCorrection(db,tx,orders.docs.find(doc=>doc.id===row.documentId)!,cents,admin,now());
+      change.apply();
       const record: Freight = { orderId: row.id, documentId: row.documentId, cents, recordedAt: new Date(now()).toISOString(), recordedBy: admin.uid };
-      tx.set(db.collection(FREIGHT_COLLECTION).doc(key), record);
       freight.set(key, record);
+      reviews.delete(key);
       return rebuild();
     }
     if (!row || row.outsideProgram || row.state !== 'eligible' || !row.userId || row.fingerprint !== request.body?.fingerprint) throw new ApiError(409, 'Os dados mudaram ou não estão completos. Atualize e confira a encomenda.');
@@ -171,6 +171,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
     }
     return rows;
   }, action === 'list' ? { readOnly: true } : undefined);
+  // Return fingerprints from committed timestamps, so the next confirmation is not stale.
+  if(action==='record_freight')return handler({...request,body:{...request.body,action:'list'}} as VercelRequest,response,dependencies);
   const event=notification as {uid:string;level:string;previousLevel:string;personal:number;referral:number;referrerUid:string|null;qualification:boolean}|null;
   if(event){try{const buyer=await db.collection('users').doc(event.uid).get();const link='https://www.all-shop.net/#allpoints';
     if(event.level!==event.previousLevel)await sendPushToUsers(db,[buyer],{title:'Novo escalão All-Shop',body:'O teu escalão foi atualizado para '+event.level+'.',link,data:{type:'loyalty_level'}});

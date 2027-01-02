@@ -52,7 +52,7 @@
     "test:push-browser": "node tests/pushBrowser.test.mjs",
     "test:clients": "tsx tests/clientInsights.test.ts",
     "test:traffic": "tsx tests/traffic.test.ts",
-    "test:reports": "tsx tests/reportTimeline.test.ts && tsx tests/orderProductValuation.test.ts",
+    "test:reports": "tsx tests/reportTimeline.test.ts && tsx tests/orderProductValuation.test.ts && tsx tests/orderShippingCost.test.ts",
     "test:after-sales": "tsx tests/afterSales.test.ts && tsx tests/afterSalesTransaction.test.ts",
     "test:pwa": "tsx tests/pwaConfig.test.ts && tsx tests/floatingAssistant.test.ts && npm run test:store-updates",
     "test:android": "tsx tests/nativeAndroid.test.ts",

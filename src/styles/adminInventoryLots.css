@@ -1,4 +1,7 @@
 /* Filtros combináveis dos lotes e correção de receção. */
+.shipping-cost-editor { display: grid; gap: 12px; margin-top: 16px; }
+.shipping-cost-editor label { display: grid; gap: 7px; font-size: 13px; font-weight: 700; }
+.shipping-cost-editor input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: inherit; }
 .lot-origin-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; margin: 0 0 12px; }
 .lot-origin-filters label { display: grid; gap: 5px; font-size: 11px; font-weight: 700; color: #526176; min-width: 0; }
 .lot-origin-filters select { width: 100%; min-width: 0; min-height: 36px; border: 1px solid #dbe3ed; border-radius: 9px; background: #fff; color: #152238; font: inherit; padding: 6px 9px; }

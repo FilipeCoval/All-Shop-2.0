@@ -159,6 +159,28 @@ try {
   await deny(()=>getDoc(doc(birthdayCustomer.firestore,'loyalty_birthday_runs_v1','2027-01-01')));
   await deny(()=>updateDoc(doc(birthdayCustomer.firestore,'users',birthdayCustomer.uid),{loyaltyPoints:10000}));
   console.log('Emulator birthdays: no login, dry run, recovery, concurrent cron/login and private audit: OK.');
+  const {prepareShippingCostCorrection}=await import('../src/server/orderShippingCost.ts');
+  const shippingUser=await makeClient('shipping-cost-client');
+  const shippingRef=db.collection('orders').doc('shipping-correction-fixture');
+  const shippingOrder={id:'AS-SHIPPING',userId:shippingUser.uid,date:'2027-01-01T10:00:00Z',status:'Entregue',total:104.99,subtotal:100,shippingCost:4.99,storeShippingCost:5.4,shippingInfo:{deliveryMethod:'Shipping'},items:[{name:'Fixture',isCustom:true,unitCost:60,price:100,quantity:1}]};
+  await shippingRef.set(shippingOrder);
+  await db.collection('users').doc(shippingUser.uid).set({uid:shippingUser.uid,email:shippingUser.email,tier:'Ouro',loyaltyPoints:50});
+  await profile(shippingUser.uid).set({balanceCents:200,legacyTier:'Ouro',contributionCents:4000,confirmedPaidCents:10000,confirmedOrders:1});
+  await db.collection('loyalty_sale_rewards_v1').doc('AS-SHIPPING').set({active:true,userId:shippingUser.uid,referrerUid:null,personal:100,referral:0,paid:10000,contribution:4000,revision:1,qualification:false});
+  await db.collection('loyalty_checkout_receipts_v1').doc('AS-SHIPPING').set({loyaltyVersion:2,userId:shippingUser.uid,coinsUsedCents:50,released:false});
+  const correctShipping=(cents,revision)=>db.runTransaction(async tx=>{const change=await prepareShippingCostCorrection(db,tx,await tx.get(shippingRef),cents,{uid:'fixture-admin'},Date.parse('2027-01-31T12:00:00Z'),revision);change.apply();return change.changed;});
+  const corrections=await Promise.all([correctShipping(850,0),correctShipping(850,0)]);
+  assert.equal(corrections.filter(Boolean).length,1);
+  const corrected=(await shippingRef.get()).data();
+  assert.equal(corrected.storeShippingCost,8.5);assert.equal(corrected.storeShippingCostRevision,1);
+  assert.equal(corrected.total,shippingOrder.total);assert.equal(corrected.shippingCost,shippingOrder.shippingCost);
+  assert.deepEqual(corrected.items,shippingOrder.items);
+  assert.equal((await profile(shippingUser.uid).get()).data().balanceCents,100,'Earned reward reversed once; checkout usage remains spent');
+  assert.equal((await db.collection('loyalty_checkout_receipts_v1').doc('AS-SHIPPING').get()).data().released,false);
+  await assert.rejects(correctShipping(900,0),/noutra sessão/);
+  assert.equal(await correctShipping(850,0),false);
+  await deny(()=>updateDoc(doc(shippingUser.firestore,'orders',shippingRef.id),{storeShippingCost:0}));
+  console.log('Emulator shipping cost: parallel retries, protected cost, unchanged customer total/items and one loyalty reversal: OK.');
   console.log('Emulator integration: Auth, Firestore, Storage, forged balances, concurrent debit and settlement, referral and repeat reversal passed.');
 } finally {
   await Promise.all(clients.map(terminate));
