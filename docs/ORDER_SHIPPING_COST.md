@@ -1,6 +1,6 @@
 # Correção do custo real dos portes
 
-Administração → Encomendas → abrir encomenda → Custo real do envio → lápis junto ao total pago à transportadora. Aceita vírgula ou ponto, até duas casas decimais, incluindo zero. É o custo total do envio original, não um acréscimo nem os portes de uma devolução/substituição.
+Administração → Encomendas → abrir encomenda → Resultado desta encomenda (ou Resultado previsto) → lápis junto a “Portes suportados”. O editor abre dentro do mesmo resumo e indica o total pago à transportadora e os portes cobrados ao cliente. Aceita vírgula ou ponto, até duas casas decimais, incluindo zero. É o custo total do envio original, não um acréscimo nem os portes de uma devolução/substituição.
 
 O endpoint administrativo `update_store_shipping_cost` só escreve `storeShippingCost` e os metadados de revisão na encomenda. Não altera `total`, `shippingCost`, artigos, estados, stock ou pagamentos. A revisão protege contra uma segunda sessão; repetir a mesma correção já concluída é idempotente. Cada alteração tem auditoria com custo anterior/novo.
 
